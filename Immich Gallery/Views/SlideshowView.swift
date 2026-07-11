@@ -781,9 +781,13 @@ struct SlideshowView: View {
         let assetService = self.assetService
 
         do {
+            let usePreview = enableShiftingTiles
             let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
                 group.addTask {
-                    try await assetService.loadFullImage(asset: asset)
+                    if usePreview {
+                        return try await assetService.loadImage(assetId: asset.id, size: "preview")
+                    }
+                    return try await assetService.loadFullImage(asset: asset)
                 }
                 group.addTask {
                     try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))

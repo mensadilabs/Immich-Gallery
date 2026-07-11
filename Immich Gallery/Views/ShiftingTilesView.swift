@@ -4,6 +4,10 @@ import UIKit
 /// A passive photo mosaic that continuously recomposes itself around the
 /// aspect ratios of the images currently on screen.
 struct ShiftingTilesView: View {
+    private enum PackingAxis {
+        case bottom, right
+    }
+
     private enum EntryEdge: CaseIterable {
         case left, top, bottom
 
@@ -18,6 +22,7 @@ struct ShiftingTilesView: View {
 
     private struct Tile: Identifiable {
         let id = UUID()
+        let addedAt = Date()
         let image: UIImage
         var frame: CGRect = .zero
         var isVisible = true
@@ -43,14 +48,20 @@ struct ShiftingTilesView: View {
     @State private var tiles: [Tile] = []
     @State private var timer: Timer?
     @State private var boardSize: CGSize = .zero
+    @State private var isActive = false
+    @State private var pendingPackingTiles: [Tile] = []
+    @State private var pendingPackingAxis: PackingAxis?
+    @State private var pendingPackingFrame: CGRect = .zero
 
     private let borderWidth: CGFloat = 7
     private let animationDuration = 1.15
+    private let minimumPackingBand: CGFloat = 150
+    private let emergencyTileLimit = 16
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                SharedGradientBackground()
+                Color.black
                 ForEach(tiles) { tile in
                     tileView(tile, in: geometry.size)
                 }
@@ -58,7 +69,10 @@ struct ShiftingTilesView: View {
             .clipped()
             .onAppear { configureIfNeeded(for: geometry.size) }
             .onChange(of: geometry.size) { _, size in relayout(for: size, randomize: false) }
-            .onDisappear { stopTimer() }
+            .onDisappear {
+                isActive = false
+                stopTimer()
+            }
         }
         .ignoresSafeArea()
     }
@@ -85,18 +99,26 @@ struct ShiftingTilesView: View {
 
     private func configureIfNeeded(for size: CGSize) {
         guard tiles.isEmpty, size.width > 0, size.height > 0 else { return }
+        isActive = true
         boardSize = size
         // Both photo order and row composition are randomized on first display.
         tiles = Array(images.prefix(9)).shuffled().map { Tile(image: $0) }
         relayout(for: size, randomize: true)
+        fillAvailableBand(for: size)
+        // The parent replenishes a small image queue asynchronously. Retry long
+        // enough to collect a complete packing row instead of stopping after the
+        // first image that happens to be ready.
+        scheduleInitialPackingRetry(for: size, attemptsRemaining: 8)
         startTimer()
     }
 
     private func advance() {
         guard tiles.count > 1, let replacement = nextImage() else { return }
 
-        // Any tile, including a tile in the middle, can dissolve into the board.
-        let removedIndex = Int.random(in: 0..<tiles.count)
+        // Retire the image that has occupied the mosaic the longest.
+        let removedIndex = tiles.indices.min {
+            tiles[$0].addedAt < tiles[$1].addedAt
+        } ?? tiles.startIndex
         let removedID = tiles[removedIndex].id
         withAnimation { tiles[removedIndex].isVisible = false }
 
@@ -108,10 +130,12 @@ struct ShiftingTilesView: View {
             // position is pushed forward into its neighbour's former place.
             tiles.insert(Tile(image: replacement, entryEdge: EntryEdge.allCases.randomElement() ?? .left), at: 0)
             relayout(for: boardSize, randomize: true)
+            fillAvailableBand(for: boardSize)
 
             DispatchQueue.main.async {
-                guard let incomingIndex = tiles.firstIndex(where: { $0.entryEdge != nil }) else { return }
-                tiles[incomingIndex].entryEdge = nil
+                for index in tiles.indices where tiles[index].entryEdge != nil {
+                    tiles[index].entryEdge = nil
+                }
             }
         }
     }
@@ -122,6 +146,148 @@ struct ShiftingTilesView: View {
         let frames = makeAspectPreservingFrames(size: size, randomize: randomize)
         for index in tiles.indices where frames.indices.contains(index) {
             tiles[index].frame = frames[index]
+        }
+    }
+
+    /// Consolidates symmetric whitespace at the bottom or right, then consumes
+    /// enough queued images to turn that band into a useful row or column.
+    private func fillAvailableBand(for size: CGSize) {
+        guard !tiles.isEmpty, tiles.count < emergencyTileLimit else { return }
+        if pendingPackingAxis != nil {
+            continuePendingPacking()
+            return
+        }
+        let bounds = occupiedBounds
+        // Measure total unused space across opposing edges. Keep the current
+        // mosaic centered while images for that band are still buffering.
+        let bottomSpace = max(0, size.height - bounds.height)
+        let rightSpace = max(0, size.width - bounds.width)
+
+        if bottomSpace >= minimumPackingBand {
+            fillBottomBand(height: bottomSpace, width: size.width, y: bounds.height)
+        } else if rightSpace >= minimumPackingBand {
+            fillRightBand(width: rightSpace, height: size.height, x: bounds.width)
+        }
+    }
+
+    private func scheduleInitialPackingRetry(for size: CGSize, attemptsRemaining: Int) {
+        guard attemptsRemaining > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) {
+            guard isActive, tiles.count < emergencyTileLimit else { return }
+            fillAvailableBand(for: size)
+            scheduleInitialPackingRetry(for: size, attemptsRemaining: attemptsRemaining - 1)
+        }
+    }
+
+    private func fillBottomBand(height: CGFloat, width: CGFloat, y: CGFloat) {
+        pendingPackingAxis = .bottom
+        pendingPackingFrame = CGRect(x: 0, y: y, width: width, height: height)
+        continuePendingPacking()
+    }
+
+    private func commitBottomBand() {
+        let aspectSum = pendingPackingTiles.reduce(CGFloat.zero) { $0 + $1.aspectRatio }
+        let rowHeight = min(pendingPackingFrame.height, pendingPackingFrame.width / max(0.1, aspectSum))
+        var x: CGFloat = 0
+        for index in pendingPackingTiles.indices {
+            let tileWidth = rowHeight * pendingPackingTiles[index].aspectRatio
+            pendingPackingTiles[index].frame = CGRect(
+                x: x,
+                y: pendingPackingFrame.minY,
+                width: tileWidth,
+                height: rowHeight
+            )
+            x += tileWidth
+        }
+        commitPendingPackingTiles()
+    }
+
+    private func fillRightBand(width: CGFloat, height: CGFloat, x: CGFloat) {
+        pendingPackingAxis = .right
+        pendingPackingFrame = CGRect(x: x, y: 0, width: width, height: height)
+        continuePendingPacking()
+    }
+
+    private func commitRightBand() {
+        let inverseAspectSum = pendingPackingTiles.reduce(CGFloat.zero) { $0 + (1 / $1.aspectRatio) }
+        let columnWidth = min(pendingPackingFrame.width, pendingPackingFrame.height / max(0.1, inverseAspectSum))
+        var y: CGFloat = 0
+        for index in pendingPackingTiles.indices {
+            let tileHeight = columnWidth / pendingPackingTiles[index].aspectRatio
+            pendingPackingTiles[index].frame = CGRect(
+                x: pendingPackingFrame.minX,
+                y: y,
+                width: columnWidth,
+                height: tileHeight
+            )
+            y += tileHeight
+        }
+        commitPendingPackingTiles()
+    }
+
+    private func continuePendingPacking() {
+        guard let axis = pendingPackingAxis else { return }
+        let target = axis == .bottom
+            ? pendingPackingFrame.width / pendingPackingFrame.height
+            : pendingPackingFrame.height / pendingPackingFrame.width
+        var filled = pendingPackingTiles.reduce(CGFloat.zero) {
+            $0 + (axis == .bottom ? $1.aspectRatio : 1 / $1.aspectRatio)
+        }
+
+        while filled < target,
+              tiles.count + pendingPackingTiles.count < packingLimit,
+              let image = nextImage() {
+            var tile = Tile(image: image)
+            tile.entryEdge = EntryEdge.allCases.randomElement() ?? (axis == .bottom ? .bottom : .left)
+            filled += axis == .bottom ? tile.aspectRatio : 1 / tile.aspectRatio
+            pendingPackingTiles.append(tile)
+        }
+
+        guard filled >= target || tiles.count + pendingPackingTiles.count >= packingLimit else { return }
+        guard !pendingPackingTiles.isEmpty else {
+            resetPendingPacking()
+            return
+        }
+        axis == .bottom ? commitBottomBand() : commitRightBand()
+    }
+
+    private func commitPendingPackingTiles() {
+        // Only move the existing board to an edge once the new row or column is
+        // complete and ready to occupy the consolidated space.
+        alignMosaicToTopLeading()
+        tiles.append(contentsOf: pendingPackingTiles)
+        resetPendingPacking()
+        revealIncomingTiles()
+    }
+
+    private func resetPendingPacking() {
+        pendingPackingTiles = []
+        pendingPackingAxis = nil
+        pendingPackingFrame = .zero
+    }
+
+    private var occupiedBounds: CGRect {
+        tiles.reduce(CGRect.null) { $0.union($1.frame) }
+    }
+
+    /// Once a packing band exists, it can bypass the former 14-tile preference.
+    private var packingLimit: Int {
+        emergencyTileLimit
+    }
+
+    private func alignMosaicToTopLeading() {
+        let bounds = occupiedBounds
+        guard !bounds.isNull, bounds.minX != 0 || bounds.minY != 0 else { return }
+        for index in tiles.indices {
+            tiles[index].frame = tiles[index].frame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+        }
+    }
+
+    private func revealIncomingTiles() {
+        DispatchQueue.main.async {
+            for index in tiles.indices where tiles[index].entryEdge != nil {
+                tiles[index].entryEdge = nil
+            }
         }
     }
 
