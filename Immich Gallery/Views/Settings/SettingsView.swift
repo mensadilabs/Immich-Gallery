@@ -90,6 +90,7 @@ struct SettingsView: View {
     @AppStorage("enableReflectionsInSlideshow") private var enableReflectionsInSlideshow = true
     @AppStorage("enableKenBurnsEffect") private var enableKenBurnsEffect = false
     @AppStorage("enableDynamicTransitions") private var enableDynamicTransitions = false
+    @AppStorage(UserDefaultsKeys.enableShiftingTiles) private var enableShiftingTiles = false
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
@@ -487,6 +488,7 @@ struct SettingsView: View {
                                     enableReflections: $enableReflectionsInSlideshow,
                                     enableKenBurns: $enableKenBurnsEffect,
                                     enableDynamicTransitions: $enableDynamicTransitions,
+                                    enableShiftingTiles: $enableShiftingTiles,
                                     enableShuffle: $enableSlideshowShuffle,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,

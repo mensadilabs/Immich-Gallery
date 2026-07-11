@@ -49,6 +49,7 @@ struct UserDefaultsKeys {
     static let enableReflectionsInSlideshow = "enableReflectionsInSlideshow"
     static let enableKenBurnsEffect = "enableKenBurnsEffect"
     static let enableDynamicTransitions = "enableDynamicTransitions"
+    static let enableShiftingTiles = "enableShiftingTiles"
     static let enableThumbnailAnimation = "enableThumbnailAnimation"
     static let enableSlideshowShuffle = "enableSlideshowShuffle"
     static let reverseFullscreenHorizontalNavigation = "reverseFullscreenHorizontalNavigation"

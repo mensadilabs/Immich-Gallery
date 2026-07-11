@@ -83,6 +83,11 @@ extension UserDefaults {
         get { bool(forKey: UserDefaultsKeys.enableDynamicTransitions) }
         set { set(newValue, forKey: UserDefaultsKeys.enableDynamicTransitions) }
     }
+
+    var enableShiftingTiles: Bool {
+        get { bool(forKey: UserDefaultsKeys.enableShiftingTiles) }
+        set { set(newValue, forKey: UserDefaultsKeys.enableShiftingTiles) }
+    }
     
     var enableSlideshowShuffle: Bool {
         get { bool(forKey: UserDefaultsKeys.enableSlideshowShuffle) }

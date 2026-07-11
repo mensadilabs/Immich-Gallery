@@ -82,6 +82,8 @@ struct SlideshowView: View {
     @State private var enableReflectionsInSlideshow: Bool = UserDefaults.standard.enableReflectionsInSlideshow
     @State private var enableKenBurnsEffect: Bool = UserDefaults.standard.enableKenBurnsEffect
     @State private var enableDynamicTransitions: Bool = UserDefaults.standard.enableDynamicTransitions
+    @State private var enableShiftingTiles: Bool = UserDefaults.standard.enableShiftingTiles
+    @State private var shiftingTileImages: [UIImage] = []
     @State private var dimensionMultiplier:Double = UserDefaults.standard.enableReflectionsInSlideshow ?  0.9 : 1.0
     @State private var kenBurnsScale: CGFloat = 1.0
     @State private var kenBurnsOffset: CGSize = .zero
@@ -230,6 +232,12 @@ struct SlideshowView: View {
                     ProgressView("Starting slideshow...")
                         .foregroundColor(.white)
                         .scaleEffect(1.5)
+                } else if enableShiftingTiles, currentImageData != nil {
+                    ShiftingTilesView(
+                        images: shiftingTileImages,
+                        interval: slideInterval,
+                        nextImage: takeNextTileImage
+                    )
                 } else if let imageData = currentImageData {
                     GeometryReader { geometry in
                         let imageWidth = geometry.size.width * dimensionMultiplier
@@ -407,6 +415,7 @@ struct SlideshowView: View {
             enableReflectionsInSlideshow = UserDefaults.standard.enableReflectionsInSlideshow
             enableKenBurnsEffect = UserDefaults.standard.enableKenBurnsEffect
             enableDynamicTransitions = UserDefaults.standard.enableDynamicTransitions
+            enableShiftingTiles = UserDefaults.standard.enableShiftingTiles
 
             // Update dominant color if background color setting changed to/from auto
             if newBackgroundColor != previousBackgroundColor {
@@ -835,6 +844,12 @@ struct SlideshowView: View {
             self.currentImageData = self.imageQueue.removeFirst()
             self.isLoading = false
 
+            if self.enableShiftingTiles {
+                let additionalImages = self.imageQueue.prefix(8).map(\.image)
+                self.shiftingTileImages = [self.currentImageData!.image] + additionalImages
+                self.imageQueue.removeFirst(additionalImages.count)
+            }
+
             // Set dominant color if available
             if let dominantColor = self.currentImageData?.dominantColor,
                self.slideshowBackgroundColor == "auto" {
@@ -844,8 +859,10 @@ struct SlideshowView: View {
             // Start Ken Burns effect
             self.startKenBurnsEffect()
 
-            // Start slideshow timer
-            self.startAutoAdvance()
+            // Tile mode owns its timer because it advances one board cell at a time.
+            if !self.enableShiftingTiles {
+                self.startAutoAdvance()
+            }
 
             // Preload more images if needed
             Task {
@@ -855,9 +872,9 @@ struct SlideshowView: View {
     }
 
     private func maintainImageQueue() async {
-        // If we have fewer than 2 images in queue, load more
+        let minimumQueueDepth = enableShiftingTiles ? 6 : 2
         await MainActor.run {
-            if self.imageQueue.count < 2 {
+            if self.imageQueue.count < minimumQueueDepth {
                 Task {
                     await self.loadMoreImagesIfNeeded()
                 }
@@ -888,7 +905,8 @@ struct SlideshowView: View {
 
         // Load images from asset queue
         let assetsToLoad = await MainActor.run {
-            return Array(self.assetQueue.prefix(min(2, self.assetQueue.count)))
+            let batchSize = self.enableShiftingTiles ? 8 : 2
+            return Array(self.assetQueue.prefix(min(batchSize, self.assetQueue.count)))
         }
 
         var failedAssets: [ImmichAsset] = []
@@ -968,6 +986,17 @@ struct SlideshowView: View {
 
             print("SlideshowView: Advanced to next image, queue size: \(self.imageQueue.count)")
         }
+    }
+
+    @MainActor
+    private func takeNextTileImage() -> UIImage? {
+        guard !imageQueue.isEmpty else {
+            Task { await maintainImageQueue() }
+            return nil
+        }
+        let next = imageQueue.removeFirst().image
+        Task { await maintainImageQueue() }
+        return next
     }
 
     private func startAutoAdvance() {

@@ -16,6 +16,7 @@ private enum SlideshowImageEffect: String {
     case reflections
     case kenBurns
     case kenBurnsPlus
+    case shiftingTiles
 }
 
 struct SlideshowSettings: View {
@@ -29,6 +30,7 @@ struct SlideshowSettings: View {
     @Binding var enableReflections: Bool
     @Binding var enableKenBurns: Bool
     @Binding var enableDynamicTransitions: Bool
+    @Binding var enableShiftingTiles: Bool
     @Binding var enableShuffle: Bool
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
@@ -38,7 +40,9 @@ struct SlideshowSettings: View {
     private var imageEffectSelection: Binding<SlideshowImageEffect> {
         Binding(
             get: {
-                if enableKenBurns && enableDynamicTransitions {
+                if enableShiftingTiles {
+                    return .shiftingTiles
+                } else if enableKenBurns && enableDynamicTransitions {
                     return .kenBurnsPlus
                 } else if enableKenBurns {
                     return .kenBurns
@@ -50,19 +54,28 @@ struct SlideshowSettings: View {
             },
             set: { newValue in
                 switch newValue {
+                case .shiftingTiles:
+                    enableShiftingTiles = true
+                    enableKenBurns = false
+                    enableReflections = false
+                    enableDynamicTransitions = false
                 case .kenBurnsPlus:
+                    enableShiftingTiles = false
                     enableKenBurns = true
                     enableReflections = false
                     enableDynamicTransitions = true
                 case .kenBurns:
+                    enableShiftingTiles = false
                     enableKenBurns = true
                     enableReflections = false
                     enableDynamicTransitions = false
                 case .reflections:
+                    enableShiftingTiles = false
                     enableKenBurns = false
                     enableReflections = true
                     enableDynamicTransitions = false
                 case .none:
+                    enableShiftingTiles = false
                     enableKenBurns = false
                     enableReflections = false
                     enableDynamicTransitions = false
@@ -187,6 +200,7 @@ struct SlideshowSettings: View {
                         Text("Reflections").tag(SlideshowImageEffect.reflections)
                         Text("Pan and Zoom").tag(SlideshowImageEffect.kenBurns)
                         Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
+                        Text("Shifting Tiles").tag(SlideshowImageEffect.shiftingTiles)
                     }
                     .pickerStyle(.menu)
                     .frame(width: 400, alignment: .trailing)
@@ -321,6 +335,7 @@ struct SlideshowSettings: View {
     @State var enableReflections = true
     @State var enableKenBurns = false
     @State var enableDynamicTransitions = false
+    @State var enableShiftingTiles = false
     @State var enableShuffle = false
     @FocusState var isMinusFocused: Bool
     @FocusState var isPlusFocused: Bool
@@ -337,6 +352,7 @@ struct SlideshowSettings: View {
         enableReflections: $enableReflections,
         enableKenBurns: $enableKenBurns,
         enableDynamicTransitions: $enableDynamicTransitions,
+        enableShiftingTiles: $enableShiftingTiles,
         enableShuffle: $enableShuffle,
         isMinusFocused: $isMinusFocused,
         isPlusFocused: $isPlusFocused,
