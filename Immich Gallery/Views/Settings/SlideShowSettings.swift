@@ -11,14 +11,6 @@ import SwiftUI
 
 // MARK: - Slideshow Settings Component
 
-private enum SlideshowImageEffect: String {
-    case none
-    case reflections
-    case kenBurns
-    case kenBurnsPlus
-    case shiftingTiles
-}
-
 struct SlideshowSettings: View {
     @Binding var slideshowInterval: Double
     @Binding var slideshowBackgroundColor: String
@@ -27,10 +19,7 @@ struct SlideshowSettings: View {
     @Binding var showCurrentTimeWidget: Bool
     @Binding var photoDateDisplayMode: String
     @Binding var showLocationOverlay: Bool
-    @Binding var enableReflections: Bool
-    @Binding var enableKenBurns: Bool
-    @Binding var enableDynamicTransitions: Bool
-    @Binding var enableShiftingTiles: Bool
+    @Binding var imageEffect: String
     @Binding var enableShuffle: Bool
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
@@ -40,46 +29,10 @@ struct SlideshowSettings: View {
     private var imageEffectSelection: Binding<SlideshowImageEffect> {
         Binding(
             get: {
-                if enableShiftingTiles {
-                    return .shiftingTiles
-                } else if enableKenBurns && enableDynamicTransitions {
-                    return .kenBurnsPlus
-                } else if enableKenBurns {
-                    return .kenBurns
-                } else if enableReflections {
-                    return .reflections
-                } else {
-                    return .none
-                }
+                SlideshowImageEffect(rawValue: imageEffect) ?? .none
             },
             set: { newValue in
-                switch newValue {
-                case .shiftingTiles:
-                    enableShiftingTiles = true
-                    enableKenBurns = false
-                    enableReflections = false
-                    enableDynamicTransitions = false
-                case .kenBurnsPlus:
-                    enableShiftingTiles = false
-                    enableKenBurns = true
-                    enableReflections = false
-                    enableDynamicTransitions = true
-                case .kenBurns:
-                    enableShiftingTiles = false
-                    enableKenBurns = true
-                    enableReflections = false
-                    enableDynamicTransitions = false
-                case .reflections:
-                    enableShiftingTiles = false
-                    enableKenBurns = false
-                    enableReflections = true
-                    enableDynamicTransitions = false
-                case .none:
-                    enableShiftingTiles = false
-                    enableKenBurns = false
-                    enableReflections = false
-                    enableDynamicTransitions = false
-                }
+                imageEffect = newValue.rawValue
             }
         )
     }
@@ -201,6 +154,7 @@ struct SlideshowSettings: View {
                         Text("Pan and Zoom").tag(SlideshowImageEffect.kenBurns)
                         Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
                         Text("Shifting Tiles").tag(SlideshowImageEffect.shiftingTiles)
+                        Text("Cover Flow").tag(SlideshowImageEffect.coverFlow)
                     }
                     .pickerStyle(.menu)
                     .frame(width: 400, alignment: .trailing)
@@ -332,10 +286,7 @@ struct SlideshowSettings: View {
     @State var showCurrentTimeWidget = true
     @State var photoDateDisplayMode = "dateAndTime"
     @State var showLocationOverlay = true
-    @State var enableReflections = true
-    @State var enableKenBurns = false
-    @State var enableDynamicTransitions = false
-    @State var enableShiftingTiles = false
+    @State var imageEffect = SlideshowImageEffect.reflections.rawValue
     @State var enableShuffle = false
     @FocusState var isMinusFocused: Bool
     @FocusState var isPlusFocused: Bool
@@ -349,10 +300,7 @@ struct SlideshowSettings: View {
         showCurrentTimeWidget: $showCurrentTimeWidget,
         photoDateDisplayMode: $photoDateDisplayMode,
         showLocationOverlay: $showLocationOverlay,
-        enableReflections: $enableReflections,
-        enableKenBurns: $enableKenBurns,
-        enableDynamicTransitions: $enableDynamicTransitions,
-        enableShiftingTiles: $enableShiftingTiles,
+        imageEffect: $imageEffect,
         enableShuffle: $enableShuffle,
         isMinusFocused: $isMinusFocused,
         isPlusFocused: $isPlusFocused,

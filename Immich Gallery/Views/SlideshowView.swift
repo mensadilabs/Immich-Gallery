@@ -66,6 +66,7 @@ struct SlideshowView: View {
     @State private var imageQueue: [(asset: ImmichAsset, image: UIImage, dominantColor: Color?)] = []
     @State private var assetQueue: [ImmichAsset] = []
     @State private var currentImageData: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
+    @State private var previousImageData: [(asset: ImmichAsset, image: UIImage)] = []
     @State private var isLoading = true
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
@@ -79,12 +80,8 @@ struct SlideshowView: View {
     @State private var loadAssetsTask: Task<Void, Never>?
     @State private var slideshowBackgroundColor: String = UserDefaults.standard.slideshowBackgroundColor
     @State private var hideImageOverlay: Bool = UserDefaults.standard.hideImageOverlay
-    @State private var enableReflectionsInSlideshow: Bool = UserDefaults.standard.enableReflectionsInSlideshow
-    @State private var enableKenBurnsEffect: Bool = UserDefaults.standard.enableKenBurnsEffect
-    @State private var enableDynamicTransitions: Bool = UserDefaults.standard.enableDynamicTransitions
-    @State private var enableShiftingTiles: Bool = UserDefaults.standard.enableShiftingTiles
+    @State private var imageEffect: SlideshowImageEffect = UserDefaults.standard.slideshowImageEffect
     @State private var shiftingTileImages: [UIImage] = []
-    @State private var dimensionMultiplier:Double = UserDefaults.standard.enableReflectionsInSlideshow ?  0.9 : 1.0
     @State private var kenBurnsScale: CGFloat = 1.0
     @State private var kenBurnsOffset: CGSize = .zero
     @State private var enableShuffle: Bool = UserDefaults.standard.enableSlideshowShuffle
@@ -100,6 +97,12 @@ struct SlideshowView: View {
         let levelString = UserDefaults.standard.artModeLevel
         return ArtModeLevel(rawValue: levelString) ?? .off
     }
+
+    private var enableReflectionsInSlideshow: Bool { imageEffect == .reflections }
+    private var enableKenBurnsEffect: Bool { imageEffect == .kenBurns || imageEffect == .kenBurnsPlus }
+    private var enableDynamicTransitions: Bool { imageEffect == .kenBurnsPlus }
+    private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
+    private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
 
     enum SlideDirection: CaseIterable {
         case left, right, up, down, diagonal_up_left, diagonal_up_right, diagonal_down_left, diagonal_down_right, zoom_out
@@ -237,6 +240,13 @@ struct SlideshowView: View {
                         images: shiftingTileImages,
                         interval: slideInterval,
                         nextImage: takeNextTileImage
+                    )
+                } else if imageEffect == .coverFlow, let imageData = currentImageData {
+                    CoverFlowSlideshowView(
+                        previous: previousImageData.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
+                        current: CoverFlowPhoto(asset: imageData.asset, image: imageData.image),
+                        upcoming: imageQueue.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
+                        slideInterval: slideInterval
                     )
                 } else if let imageData = currentImageData {
                     GeometryReader { geometry in
@@ -412,10 +422,7 @@ struct SlideshowView: View {
             slideshowBackgroundColor = newBackgroundColor
 
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
-            enableReflectionsInSlideshow = UserDefaults.standard.enableReflectionsInSlideshow
-            enableKenBurnsEffect = UserDefaults.standard.enableKenBurnsEffect
-            enableDynamicTransitions = UserDefaults.standard.enableDynamicTransitions
-            enableShiftingTiles = UserDefaults.standard.enableShiftingTiles
+            imageEffect = UserDefaults.standard.slideshowImageEffect
 
             // Update dominant color if background color setting changed to/from auto
             if newBackgroundColor != previousBackgroundColor {
@@ -768,7 +775,8 @@ struct SlideshowView: View {
     /// it like any other load failure.
     private struct ImageLoadTimeout: Error {}
 
-    /// Loads one asset's full-size image into the display queue.
+    /// Loads one asset image into the display queue. Cover Flow and Shifting
+    /// Tiles use Immich previews; the standard slideshow uses the original.
     /// Returns false when the load failed, timed out, or produced no image, so the
     /// caller can decide what to do with the asset instead of silently dropping it.
     private func loadImageIntoQueue(asset: ImmichAsset) async -> Bool {
@@ -781,7 +789,7 @@ struct SlideshowView: View {
         let assetService = self.assetService
 
         do {
-            let usePreview = enableShiftingTiles
+            let usePreview = enableShiftingTiles || imageEffect == .coverFlow
             let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
                 group.addTask {
                     if usePreview {
@@ -876,7 +884,7 @@ struct SlideshowView: View {
     }
 
     private func maintainImageQueue() async {
-        let minimumQueueDepth = enableShiftingTiles ? 6 : 2
+        let minimumQueueDepth = enableShiftingTiles ? 6 : (imageEffect == .coverFlow ? 3 : 2)
         await MainActor.run {
             if self.imageQueue.count < minimumQueueDepth {
                 Task {
@@ -909,7 +917,7 @@ struct SlideshowView: View {
 
         // Load images from asset queue
         let assetsToLoad = await MainActor.run {
-            let batchSize = self.enableShiftingTiles ? 8 : 2
+            let batchSize = self.enableShiftingTiles ? 8 : (self.imageEffect == .coverFlow ? 3 : 2)
             return Array(self.assetQueue.prefix(min(batchSize, self.assetQueue.count)))
         }
 
@@ -935,6 +943,11 @@ struct SlideshowView: View {
         guard !imageQueue.isEmpty else {
             print("SlideshowView: No more images in queue")
             scheduleEmptyQueueRetry()
+            return
+        }
+
+        if imageEffect == .coverFlow {
+            advanceCoverFlow()
             return
         }
 
@@ -990,6 +1003,36 @@ struct SlideshowView: View {
 
             print("SlideshowView: Advanced to next image, queue size: \(self.imageQueue.count)")
         }
+    }
+
+    private func advanceCoverFlow() {
+        guard !imageQueue.isEmpty else {
+            scheduleEmptyQueueRetry()
+            return
+        }
+
+        let next = imageQueue.removeFirst()
+        withAnimation(.spring(response: 0.9, dampingFraction: 0.82)) {
+            if let currentImageData {
+                previousImageData.insert(
+                    (asset: currentImageData.asset, image: currentImageData.image),
+                    at: 0
+                )
+                if previousImageData.count > 3 {
+                    previousImageData.removeLast(previousImageData.count - 3)
+                }
+            }
+            currentImageData = next
+            emptyQueueRetryCount = 0
+
+            if let nextColor = next.dominantColor, slideshowBackgroundColor == "auto" {
+                dominantColor = nextColor
+            }
+        }
+
+        startAutoAdvance()
+        Task { await maintainImageQueue() }
+        print("SlideshowView: Advanced Cover Flow, queue size: \(imageQueue.count)")
     }
 
     @MainActor

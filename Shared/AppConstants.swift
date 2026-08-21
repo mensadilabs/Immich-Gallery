@@ -50,6 +50,7 @@ struct UserDefaultsKeys {
     static let enableKenBurnsEffect = "enableKenBurnsEffect"
     static let enableDynamicTransitions = "enableDynamicTransitions"
     static let enableShiftingTiles = "enableShiftingTiles"
+    static let slideshowImageEffect = "slideshowImageEffect"
     static let enableThumbnailAnimation = "enableThumbnailAnimation"
     static let enableSlideshowShuffle = "enableSlideshowShuffle"
     static let reverseFullscreenHorizontalNavigation = "reverseFullscreenHorizontalNavigation"

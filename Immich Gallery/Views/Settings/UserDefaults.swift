@@ -6,6 +6,16 @@
 //
 
 import Foundation
+
+enum SlideshowImageEffect: String, CaseIterable {
+    case none
+    case reflections
+    case kenBurns
+    case kenBurnsPlus
+    case shiftingTiles
+    case coverFlow
+}
+
 // Extension to make overlay setting easily accessible throughout the app
 extension UserDefaults {
     var autoSlideshowTimeout: Int {
@@ -87,6 +97,28 @@ extension UserDefaults {
     var enableShiftingTiles: Bool {
         get { bool(forKey: UserDefaultsKeys.enableShiftingTiles) }
         set { set(newValue, forKey: UserDefaultsKeys.enableShiftingTiles) }
+    }
+
+    var slideshowImageEffect: SlideshowImageEffect {
+        get {
+            if let rawValue = string(forKey: UserDefaultsKeys.slideshowImageEffect),
+               let effect = SlideshowImageEffect(rawValue: rawValue) {
+                return effect
+            }
+            // Builds containing the first draft used this temporary value.
+            if string(forKey: UserDefaultsKeys.slideshowImageEffect) == "ipodAlbum" {
+                return .coverFlow
+            }
+
+            // Preserve the user's existing effect when upgrading from the legacy
+            // set of mutually-exclusive Boolean preferences.
+            if enableShiftingTiles { return .shiftingTiles }
+            if enableKenBurnsEffect && enableDynamicTransitions { return .kenBurnsPlus }
+            if enableKenBurnsEffect { return .kenBurns }
+            if enableReflectionsInSlideshow { return .reflections }
+            return .none
+        }
+        set { set(newValue.rawValue, forKey: UserDefaultsKeys.slideshowImageEffect) }
     }
     
     var enableSlideshowShuffle: Bool {

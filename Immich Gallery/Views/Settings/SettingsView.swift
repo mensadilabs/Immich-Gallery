@@ -87,10 +87,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
-    @AppStorage("enableReflectionsInSlideshow") private var enableReflectionsInSlideshow = true
-    @AppStorage("enableKenBurnsEffect") private var enableKenBurnsEffect = false
-    @AppStorage("enableDynamicTransitions") private var enableDynamicTransitions = false
-    @AppStorage(UserDefaultsKeys.enableShiftingTiles) private var enableShiftingTiles = false
+    @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
@@ -485,10 +482,7 @@ struct SettingsView: View {
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
                                     photoDateDisplayMode: $photoDateDisplayMode,
                                     showLocationOverlay: $showLocationOverlay,
-                                    enableReflections: $enableReflectionsInSlideshow,
-                                    enableKenBurns: $enableKenBurnsEffect,
-                                    enableDynamicTransitions: $enableDynamicTransitions,
-                                    enableShiftingTiles: $enableShiftingTiles,
+                                    imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
