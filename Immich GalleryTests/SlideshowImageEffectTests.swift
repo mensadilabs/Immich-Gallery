@@ -6,9 +6,17 @@ struct SlideshowImageEffectTests {
     @Test func storedEffectTakesPriorityOverLegacyPreferences() {
         withDefaults { defaults in
             defaults.enableShiftingTiles = true
-        defaults.slideshowImageEffect = .coverFlow
+            defaults.slideshowImageEffect = .coverFlow
 
             #expect(defaults.slideshowImageEffect == .coverFlow)
+        }
+    }
+
+    @Test func storesPhotoWallEffect() {
+        withDefaults { defaults in
+            defaults.slideshowImageEffect = .photoWall
+
+            #expect(defaults.slideshowImageEffect == .photoWall)
         }
     }
 

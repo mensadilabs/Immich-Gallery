@@ -155,6 +155,7 @@ struct SlideshowSettings: View {
                         Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
                         Text("Shifting Tiles").tag(SlideshowImageEffect.shiftingTiles)
                         Text("Cover Flow").tag(SlideshowImageEffect.coverFlow)
+                        Text("Photo Wall").tag(SlideshowImageEffect.photoWall)
                     }
                     .pickerStyle(.menu)
                     .frame(width: 400, alignment: .trailing)

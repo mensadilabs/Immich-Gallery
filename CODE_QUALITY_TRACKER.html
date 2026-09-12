@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Immich Gallery — Code Quality Field Report</title>
+  <style>
+    :root {
+      --ink: #f4f0e6;
+      --muted: #aaa79e;
+      --paper: #131514;
+      --panel: #1b1e1c;
+      --line: #343833;
+      --signal: #ff6138;
+      --amber: #e2b84b;
+      --mint: #82d1a6;
+      --blue: #8ebae8;
+      --max: 1180px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        linear-gradient(rgba(255, 255, 255, .018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .018) 1px, transparent 1px),
+        radial-gradient(circle at 82% 4%, rgba(255, 97, 56, .13), transparent 32rem),
+        var(--paper);
+      background-size: 42px 42px, 42px 42px, auto, auto;
+      font-family: "Avenir Next Condensed", "Helvetica Neue", sans-serif;
+      line-height: 1.55;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: .18;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E");
+      z-index: -1;
+    }
+
+    a { color: inherit; }
+
+    .shell {
+      width: min(calc(100% - 40px), var(--max));
+      margin: 0 auto;
+      padding: 40px 0 88px;
+    }
+
+    .masthead {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 32px;
+      align-items: end;
+      padding: 28px 0 30px;
+      border-top: 6px solid var(--signal);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .kicker,
+    .eyebrow,
+    .meta-label,
+    .priority,
+    .status-label {
+      margin: 0;
+      font-size: .74rem;
+      font-weight: 700;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+
+    .kicker { color: var(--signal); }
+
+    h1 {
+      max-width: 850px;
+      margin: 12px 0 0;
+      font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+      font-size: clamp(3.3rem, 8vw, 7.6rem);
+      font-weight: 600;
+      letter-spacing: -.055em;
+      line-height: .84;
+    }
+
+    .edition {
+      min-width: 190px;
+      text-align: right;
+      color: var(--muted);
+    }
+
+    .edition strong {
+      display: block;
+      margin-top: 5px;
+      color: var(--ink);
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: 1.35rem;
+      font-weight: 400;
+    }
+
+    .brief {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(260px, .6fr);
+      gap: 60px;
+      padding: 48px 0 58px;
+    }
+
+    .brief-copy {
+      margin: 0;
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: clamp(1.45rem, 2.8vw, 2.35rem);
+      line-height: 1.25;
+    }
+
+    .brief-copy::first-letter {
+      float: left;
+      margin: .04em .12em 0 0;
+      color: var(--signal);
+      font-size: 3.4em;
+      line-height: .74;
+    }
+
+    .facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-content: start;
+    }
+
+    .fact {
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+    }
+
+    .fact strong {
+      display: block;
+      margin-top: 4px;
+      font-size: 1.08rem;
+      font-weight: 600;
+    }
+
+    .section-rule {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      margin: 0 0 18px;
+    }
+
+    .section-rule::after {
+      content: "";
+      height: 1px;
+      flex: 1;
+      background: var(--line);
+    }
+
+    .issues { display: grid; gap: 20px; }
+
+    .issue {
+      position: relative;
+      display: grid;
+      grid-template-columns: 116px minmax(0, 1fr);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: rgba(27, 30, 28, .88);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, .16);
+      transition: border-color .2s ease, transform .2s ease;
+    }
+
+    .issue:hover {
+      transform: translateY(-2px);
+      border-color: #555a52;
+    }
+
+    .issue-rail {
+      padding: 24px 18px;
+      border-right: 1px solid var(--line);
+      background: rgba(255, 255, 255, .02);
+    }
+
+    .rank {
+      display: block;
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: 4.6rem;
+      line-height: .85;
+      letter-spacing: -.06em;
+    }
+
+    .priority { margin-top: 16px; color: var(--signal); }
+    .p1 .priority { color: var(--amber); }
+
+    .issue-body { padding: 26px clamp(24px, 4vw, 52px) 34px; }
+
+    .issue-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: start;
+    }
+
+    h2 {
+      margin: 0;
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: clamp(1.8rem, 3.5vw, 3.15rem);
+      font-weight: 500;
+      letter-spacing: -.035em;
+      line-height: 1;
+    }
+
+    .status {
+      display: inline-flex;
+      gap: 9px;
+      align-items: center;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      background: #151715;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .status::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--signal);
+      box-shadow: 0 0 0 4px rgba(255, 97, 56, .12);
+    }
+
+    .issue-summary {
+      max-width: 850px;
+      margin: 18px 0 28px;
+      color: #d5d2ca;
+      font-size: 1.08rem;
+    }
+
+    .columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 34px;
+    }
+
+    h3 {
+      margin: 0 0 10px;
+      color: var(--muted);
+      font-size: .75rem;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    ul { margin: 0; padding-left: 1.2rem; }
+    li + li { margin-top: 8px; }
+
+    code {
+      color: var(--blue);
+      font-family: "SFMono-Regular", Consolas, monospace;
+      font-size: .86em;
+      overflow-wrap: anywhere;
+    }
+
+    .acceptance {
+      margin-top: 28px;
+      padding-top: 22px;
+      border-top: 1px solid var(--line);
+    }
+
+    .checklist {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 24px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .checklist label {
+      display: grid;
+      grid-template-columns: 20px 1fr;
+      gap: 10px;
+      align-items: start;
+      cursor: pointer;
+    }
+
+    input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin: 3px 0 0;
+      accent-color: var(--mint);
+    }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      margin-top: 64px;
+      border: 1px solid var(--line);
+      background: var(--line);
+    }
+
+    .phase {
+      min-height: 190px;
+      padding: 24px;
+      background: var(--panel);
+    }
+
+    .phase strong {
+      display: block;
+      margin: 10px 0 8px;
+      font-family: "Iowan Old Style", Georgia, serif;
+      font-size: 1.55rem;
+      font-weight: 500;
+      line-height: 1.1;
+    }
+
+    .phase p { margin: 0; color: var(--muted); }
+
+    footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      margin-top: 44px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .86rem;
+    }
+
+    .build-ok { color: var(--mint); }
+
+    @media (max-width: 760px) {
+      .shell { width: min(calc(100% - 24px), var(--max)); padding-top: 20px; }
+      .masthead, .brief, .issue-head { grid-template-columns: 1fr; }
+      .edition { text-align: left; }
+      .brief { gap: 30px; padding: 36px 0 44px; }
+      .issue { grid-template-columns: 76px minmax(0, 1fr); }
+      .issue-rail { padding: 22px 12px; }
+      .rank { font-size: 3rem; }
+      .columns, .checklist, .roadmap { grid-template-columns: 1fr; }
+      .status { justify-self: start; }
+      footer { flex-direction: column; }
+    }
+
+    @media print {
+      :root { --ink: #171917; --muted: #555; --paper: #fff; --panel: #fff; --line: #bbb; }
+      body { background: #fff; }
+      body::before { display: none; }
+      .shell { width: 100%; padding: 0; }
+      .issue { break-inside: avoid; box-shadow: none; }
+      .issue-summary { color: #333; }
+      .roadmap { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div>
+        <p class="kicker">Engineering field report · Current tree</p>
+        <h1>Code quality,<br>in priority order.</h1>
+      </div>
+      <div class="edition">
+        <span class="meta-label">Project</span>
+        <strong>Immich Gallery</strong>
+        <span class="meta-label">Branch</span>
+        <strong>labs/topShelf</strong>
+      </div>
+    </header>
+
+    <section class="brief" aria-labelledby="brief-title">
+      <p class="brief-copy" id="brief-title">The codebase builds, but its highest-risk seams share one cause: identity, networking, and asynchronous feature state are not owned by clear boundaries. These three initiatives reduce privacy risk first, then make future work safer and easier to test.</p>
+      <div class="facts" aria-label="Review facts">
+        <div class="fact"><span class="meta-label">Reviewed</span><strong>20 Jul 2026</strong></div>
+        <div class="fact"><span class="meta-label">Swift</span><strong>~18.9k lines</strong></div>
+        <div class="fact"><span class="meta-label">Build</span><strong class="build-ok">Succeeded</strong></div>
+        <div class="fact"><span class="meta-label">Scope</span><strong>Whole repository</strong></div>
+      </div>
+    </section>
+
+    <div class="section-rule"><p class="eyebrow">The top three</p></div>
+
+    <section class="issues" aria-label="Top code quality priorities">
+      <article class="issue p0" id="priority-1">
+        <aside class="issue-rail"><span class="rank">01</span><p class="priority">P0 · Now</p></aside>
+        <div class="issue-body">
+          <header class="issue-head">
+            <h2>Make authentication and networking atomic, private, and testable</h2>
+            <span class="status"><span class="status-label">Not started</span></span>
+          </header>
+          <p class="issue-summary">Credential changes are queued asynchronously while requests immediately read mutable fields. The same boundary logs token prefixes, server details, and raw response bodies. That creates both an account-switch race and a production privacy leak.</p>
+          <div class="columns">
+            <div>
+              <h3>Evidence</h3>
+              <ul>
+                <li><code>NetworkService.swift:26–50, 70–99</code> — credentials update through <code>DispatchQueue.main.async</code>, then requests read them synchronously.</li>
+                <li><code>AuthenticationService.swift:43–75, 104–123, 199–212</code> — validation and profile fetches immediately follow credential updates.</li>
+                <li><code>ContentProvider.swift:231–235</code> and <code>VideoPlayerView.swift:204–215</code> — the first 20 characters of credentials are printed.</li>
+                <li><code>NetworkService.swift:111–116, 174–182</code> — raw server responses are printed on failure.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Cleanup direction</h3>
+              <ul>
+                <li>Represent credentials as one immutable snapshot and replace it atomically.</li>
+                <li>Isolate auth/UI state on <code>@MainActor</code> or put request state behind an actor.</li>
+                <li>Inject an HTTP client/session instead of hard-wiring <code>URLSession.shared</code>.</li>
+                <li>Replace <code>print</code> diagnostics with privacy-aware logging; never emit secrets or raw bodies.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="acceptance">
+            <h3>Done when</h3>
+            <ul class="checklist">
+              <li><label><input data-track="p1-atomic" type="checkbox">Login and account switch cannot issue a request with old or empty credentials.</label></li>
+              <li><label><input data-track="p1-logs" type="checkbox">Repository search finds no token material or unrestricted response-body logging.</label></li>
+              <li><label><input data-track="p1-http" type="checkbox">401, 403, 5xx, decoding, and transport failures have deterministic unit tests.</label></li>
+              <li><label><input data-track="p1-auth" type="checkbox">Auth lifecycle work is awaited rather than launched from initialization.</label></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <article class="issue p1" id="priority-2">
+        <aside class="issue-rail"><span class="rank">02</span><p class="priority">P1 · Next</p></aside>
+        <div class="issue-body">
+          <header class="issue-head">
+            <h2>Scope services and caches to the active account</h2>
+            <span class="status"><span class="status-label">Not started</span></span>
+          </header>
+          <p class="issue-summary">The app has more than one service graph, while global caches have no user/server namespace. After switching accounts, stale statistics or thumbnails can cross the account boundary, and a slideshow can operate through a separately constructed credential stack.</p>
+          <div class="columns">
+            <div>
+              <h3>Evidence</h3>
+              <ul>
+                <li><code>ContentView.swift:78–120</code> builds the main service graph.</li>
+                <li><code>SlideshowView.swift:21–57</code> independently creates another <code>UserManager</code>, <code>NetworkService</code>, and feature services.</li>
+                <li><code>StatsCache.swift:32–62</code> uses one singleton and one fixed <code>stats_cache.json</code> for every account.</li>
+                <li><code>StatsService.swift:14, 22–25</code> always trusts that shared cache for up to 24 hours.</li>
+                <li><code>ThumbnailCache.swift</code> keys cached images by asset and size, without server or user identity.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Cleanup direction</h3>
+              <ul>
+                <li>Create one composition root, such as <code>AppServices</code>, and inject dependencies into every feature.</li>
+                <li>Make stable server/user identity part of every persisted and in-memory cache key.</li>
+                <li>Atomically rebind or clear account-owned state during switch, removal, and logout.</li>
+                <li>Avoid process-wide singletons for state that belongs to a signed-in user.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="acceptance">
+            <h3>Done when</h3>
+            <ul class="checklist">
+              <li><label><input data-track="p2-root" type="checkbox">Only the composition root constructs production persistence and network services.</label></li>
+              <li><label><input data-track="p2-cache" type="checkbox">Stats and thumbnails are partitioned by server and account.</label></li>
+              <li><label><input data-track="p2-switch" type="checkbox">Account-switch tests prove no data from account A is visible in account B.</label></li>
+              <li><label><input data-track="p2-slideshow" type="checkbox">Slideshow receives the current app dependencies instead of creating its own.</label></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+
+      <article class="issue p1" id="priority-3">
+        <aside class="issue-rail"><span class="rank">03</span><p class="priority">P1 · Next</p></aside>
+        <div class="issue-body">
+          <header class="issue-head">
+            <h2>Move asynchronous state machines out of SwiftUI views</h2>
+            <span class="status"><span class="status-label">Not started</span></span>
+          </header>
+          <p class="issue-summary">Several views own rendering, networking, pagination, timers, queues, caching, cancellation, and preferences at once. This concentrates regression risk in files that are difficult to test without rendering the whole feature.</p>
+          <div class="columns">
+            <div>
+              <h3>Evidence</h3>
+              <ul>
+                <li><code>SlideshowView.swift</code> is 923 lines and owns image queues, paging, timers, transitions, task lifetimes, and I/O.</li>
+                <li><code>TimelineView.swift:27–67, 413–551</code> owns roughly twenty state fields plus request/pagination orchestration.</li>
+                <li><code>AssetGridView.swift:27–42, 338–439</code> repeats loading and pagination responsibilities.</li>
+                <li><code>MockImmichService.swift:39–99</code> has drifted from the production asset API and still performs real internet requests.</li>
+                <li>The meaningful unit tests mainly cover decoding and pure helpers, not auth, caching, cancellation, or these feature lifecycles.</li>
+              </ul>
+            </div>
+            <div>
+              <h3>Cleanup direction</h3>
+              <ul>
+                <li>Extract <code>@MainActor</code> models/controllers for slideshow, timeline, and asset grid.</li>
+                <li>Use structured tasks with explicit cancellation and generation ownership.</li>
+                <li>Replace subclass mocks with small protocols and deterministic in-memory fixtures.</li>
+                <li>Model mutually exclusive asset sources with an exhaustive enum instead of parallel optionals and booleans.</li>
+              </ul>
+            </div>
+          </div>
+          <div class="acceptance">
+            <h3>Done when</h3>
+            <ul class="checklist">
+              <li><label><input data-track="p3-models" type="checkbox">Views render state and forward intent; feature models own effects and transitions.</label></li>
+              <li><label><input data-track="p3-tests" type="checkbox">Cancellation, retry, stale-response, paging, and timer paths have unit tests.</label></li>
+              <li><label><input data-track="p3-mocks" type="checkbox">Mocks cannot silently fall through to production networking.</label></li>
+              <li><label><input data-track="p3-source" type="checkbox">One typed asset source replaces contradictory source flags.</label></li>
+            </ul>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="roadmap" aria-label="Suggested cleanup sequence">
+      <div class="phase"><span class="eyebrow">Phase A</span><strong>Close the privacy and race window.</strong><p>Redact logging, define the credential snapshot, and make auth transitions awaitable.</p></div>
+      <div class="phase"><span class="eyebrow">Phase B</span><strong>Establish ownership.</strong><p>Introduce one service graph and account-scoped cache namespaces.</p></div>
+      <div class="phase"><span class="eyebrow">Phase C</span><strong>Extract and prove behavior.</strong><p>Move feature workflows into testable models and replace drifting mocks.</p></div>
+    </section>
+
+    <footer>
+      <span>Review artifact only — no production source files changed.</span>
+      <span>Checklist state is stored locally in this browser.</span>
+    </footer>
+  </main>
+
+  <script>
+    const storageKey = "immich-code-quality-tracker-v1";
+    const boxes = [...document.querySelectorAll("[data-track]")];
+    let saved = {};
+
+    try {
+      saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    } catch (_) {
+      saved = {};
+    }
+
+    boxes.forEach((box) => {
+      box.checked = Boolean(saved[box.dataset.track]);
+      box.addEventListener("change", () => {
+        saved[box.dataset.track] = box.checked;
+        localStorage.setItem(storageKey, JSON.stringify(saved));
+      });
+    });
+  </script>
+</body>
+</html>

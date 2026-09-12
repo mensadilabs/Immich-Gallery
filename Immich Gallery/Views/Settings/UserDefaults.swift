@@ -14,6 +14,7 @@ enum SlideshowImageEffect: String, CaseIterable {
     case kenBurnsPlus
     case shiftingTiles
     case coverFlow
+    case photoWall
 }
 
 // Extension to make overlay setting easily accessible throughout the app

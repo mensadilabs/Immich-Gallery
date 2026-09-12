@@ -104,6 +104,44 @@ struct SlideshowView: View {
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
 
+    private var usesPreviewImages: Bool {
+        switch imageEffect {
+        case .shiftingTiles, .coverFlow, .photoWall: true
+        default: false
+        }
+    }
+
+    private var keepsPreviousImages: Bool {
+        imageEffect == .coverFlow || imageEffect == .photoWall
+    }
+
+    private var initialImageTarget: Int {
+        switch imageEffect {
+        case .shiftingTiles: 10
+        case .photoWall: 12
+        case .coverFlow: 4
+        default: 3
+        }
+    }
+
+    private var minimumImageQueueDepth: Int {
+        switch imageEffect {
+        case .shiftingTiles: 6
+        case .photoWall: 7
+        case .coverFlow: 3
+        default: 2
+        }
+    }
+
+    private var imageLoadBatchSize: Int {
+        switch imageEffect {
+        case .shiftingTiles: 8
+        case .photoWall: 8
+        case .coverFlow: 3
+        default: 2
+        }
+    }
+
     enum SlideDirection: CaseIterable {
         case left, right, up, down, diagonal_up_left, diagonal_up_right, diagonal_down_left, diagonal_down_right, zoom_out
         case zoom_in, fade, rotate, flip_horizontal, flip_vertical
@@ -246,6 +284,13 @@ struct SlideshowView: View {
                         previous: previousImageData.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
                         current: CoverFlowPhoto(asset: imageData.asset, image: imageData.image),
                         upcoming: imageQueue.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
+                        slideInterval: slideInterval
+                    )
+                } else if imageEffect == .photoWall, let imageData = currentImageData {
+                    PhotoWallSlideshowView(
+                        previous: previousImageData.prefix(7).map { PhotoWallPhoto(asset: $0.asset, image: $0.image) },
+                        current: PhotoWallPhoto(asset: imageData.asset, image: imageData.image),
+                        upcoming: imageQueue.prefix(7).map { PhotoWallPhoto(asset: $0.asset, image: $0.image) },
                         slideInterval: slideInterval
                     )
                 } else if let imageData = currentImageData {
@@ -775,8 +820,8 @@ struct SlideshowView: View {
     /// it like any other load failure.
     private struct ImageLoadTimeout: Error {}
 
-    /// Loads one asset image into the display queue. Cover Flow and Shifting
-    /// Tiles use Immich previews; the standard slideshow uses the original.
+    /// Loads one asset image into the display queue. Multi-image effects use
+    /// Immich previews; the standard slideshow uses the original.
     /// Returns false when the load failed, timed out, or produced no image, so the
     /// caller can decide what to do with the asset instead of silently dropping it.
     private func loadImageIntoQueue(asset: ImmichAsset) async -> Bool {
@@ -787,12 +832,12 @@ struct SlideshowView: View {
         // intervals don't cut off legitimate loads.
         let deadline = max(slideInterval * 2, 15)
         let assetService = self.assetService
+        let usePreviewImages = self.usesPreviewImages
 
         do {
-            let usePreview = enableShiftingTiles || imageEffect == .coverFlow
             let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
                 group.addTask {
-                    if usePreview {
+                    if usePreviewImages {
                         return try await assetService.loadImage(assetId: asset.id, size: "preview")
                     }
                     return try await assetService.loadFullImage(asset: asset)
@@ -884,7 +929,7 @@ struct SlideshowView: View {
     }
 
     private func maintainImageQueue() async {
-        let minimumQueueDepth = enableShiftingTiles ? 6 : (imageEffect == .coverFlow ? 3 : 2)
+        let minimumQueueDepth = minimumImageQueueDepth
         await MainActor.run {
             if self.imageQueue.count < minimumQueueDepth {
                 Task {
@@ -917,7 +962,7 @@ struct SlideshowView: View {
 
         // Load images from asset queue
         let assetsToLoad = await MainActor.run {
-            let batchSize = self.enableShiftingTiles ? 8 : (self.imageEffect == .coverFlow ? 3 : 2)
+            let batchSize = self.imageLoadBatchSize
             return Array(self.assetQueue.prefix(min(batchSize, self.assetQueue.count)))
         }
 
@@ -946,8 +991,8 @@ struct SlideshowView: View {
             return
         }
 
-        if imageEffect == .coverFlow {
-            advanceCoverFlow()
+        if keepsPreviousImages {
+            advanceMultiImageEffect()
             return
         }
 
@@ -1005,7 +1050,7 @@ struct SlideshowView: View {
         }
     }
 
-    private func advanceCoverFlow() {
+    private func advanceMultiImageEffect() {
         guard !imageQueue.isEmpty else {
             scheduleEmptyQueueRetry()
             return
@@ -1018,8 +1063,9 @@ struct SlideshowView: View {
                     (asset: currentImageData.asset, image: currentImageData.image),
                     at: 0
                 )
-                if previousImageData.count > 3 {
-                    previousImageData.removeLast(previousImageData.count - 3)
+                let historyLimit = imageEffect == .photoWall ? 7 : 3
+                if previousImageData.count > historyLimit {
+                    previousImageData.removeLast(previousImageData.count - historyLimit)
                 }
             }
             currentImageData = next
@@ -1032,7 +1078,7 @@ struct SlideshowView: View {
 
         startAutoAdvance()
         Task { await maintainImageQueue() }
-        print("SlideshowView: Advanced Cover Flow, queue size: \(imageQueue.count)")
+        print("SlideshowView: Advanced \(imageEffect.rawValue), queue size: \(imageQueue.count)")
     }
 
     @MainActor
