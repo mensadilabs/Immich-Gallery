@@ -13,6 +13,7 @@ struct CoverFlowPhoto: Identifiable {
 struct CoverFlowSlideshowView: View {
     let previous: [CoverFlowPhoto]
     let current: CoverFlowPhoto
+    let featuredImage: UIImage
     let upcoming: [CoverFlowPhoto]
     let slideInterval: TimeInterval
 
@@ -85,7 +86,7 @@ struct CoverFlowSlideshowView: View {
 
     private var ambientBackground: some View {
         ZStack {
-            Image(uiImage: current.image)
+            Image(uiImage: featuredImage)
                 .resizable()
                 .scaledToFill()
                 .blur(radius: 82)
@@ -110,9 +111,9 @@ struct CoverFlowSlideshowView: View {
 
     private func cover(_ photo: CoverFlowPhoto, side: CGFloat, isCurrent: Bool) -> some View {
         VStack(spacing: 0) {
-            artwork(photo.image, side: side, isCurrent: isCurrent)
+            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
 
-            artwork(photo.image, side: side, isCurrent: isCurrent)
+            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
                 .scaleEffect(y: -1)
                 .frame(height: side * 0.2, alignment: .top)
                 .clipped()

@@ -9,20 +9,43 @@ struct PhotoWallPhoto: Identifiable {
 }
 
 /// A passive gallery wall where a selected tile opens into the featured image.
-/// Stable, irregular frame layouts keep the arrangement organic while the
-/// selected tile is replaced in place by the next queued photo.
+/// Irregular frame layouts keep the arrangement organic. The selected tile
+/// is replaced in place; the wall can reshuffle after the feature ends.
 struct PhotoWallSlideshowView: View {
     let photos: [PhotoWallPhoto?]
     let current: PhotoWallPhoto
+    let featuredImage: UIImage
     let selectedSlot: Int
     let slideInterval: TimeInterval
+    let onFeaturedPresented: (String, Int) -> Void
+    let onFeaturedFinished: () -> Void
 
     @Namespace private var photoTransition
     @State private var isFeatured = false
+    @State private var hasFeaturedCurrent = false
+    @State private var entrance: FeaturedEntrance = .expand
+
+    private enum FeaturedEntrance: CaseIterable {
+        case expand, slideLeft, slideRight, slideUp, slideDown, fade, zoom
+
+        func transition(in size: CGSize) -> AnyTransition {
+            let offset: CGSize
+            switch self {
+            case .slideLeft: offset = CGSize(width: -size.width, height: 0)
+            case .slideRight: offset = CGSize(width: size.width, height: 0)
+            case .slideUp: offset = CGSize(width: 0, height: -size.height)
+            case .slideDown: offset = CGSize(width: 0, height: size.height)
+            case .zoom: return .scale(scale: 0.55).combined(with: .opacity)
+            case .expand, .fade: return .opacity
+            }
+            return .offset(offset).combined(with: .opacity)
+        }
+    }
 
     private let columnCount = 5
     private let rowCount = 3
     private let initialWallDuration: TimeInterval = 0.55
+    private let featuredEntranceDuration: TimeInterval = 0.9
     private let wallReturnDuration: TimeInterval = 0.65
     private let wallPauseBeforeAdvance: TimeInterval = 2
 
@@ -30,7 +53,9 @@ struct PhotoWallSlideshowView: View {
         let index: Int
         let photo: PhotoWallPhoto?
 
-        var id: Int { index }
+        // Preserve image identity across a shuffle so photos animate to their
+        // new wall positions instead of simply swapping images in each slot.
+        var id: String { photo?.id ?? "empty-\(index)" }
     }
 
     private struct FrameLayout {
@@ -68,8 +93,18 @@ struct PhotoWallSlideshowView: View {
                 .blur(radius: isFeatured ? 5 : 0)
 
                 if isFeatured {
-                    featuredPhoto(in: geometry.size)
-                        .zIndex(10)
+                    if entrance == .expand {
+                        featuredPhoto(in: geometry.size)
+                            .matchedGeometryEffect(id: current.id, in: photoTransition)
+                            .zIndex(10)
+                    } else {
+                        featuredPhoto(in: geometry.size)
+                            .transition(.asymmetric(
+                                insertion: entrance.transition(in: geometry.size),
+                                removal: .opacity
+                            ))
+                            .zIndex(10)
+                    }
                 }
 
                 if isFeatured {
@@ -93,16 +128,22 @@ struct PhotoWallSlideshowView: View {
 
     @ViewBuilder
     private func wallSlot(_ slot: WallSlot, layout: FrameLayout) -> some View {
-        let photo = slot.index == selectedSlot && !isFeatured
+        // Show the selected tile until the feature opens. Hide its contents
+        // behind the featured image while the parent installs the replacement.
+        let photo = slot.index == selectedSlot && !hasFeaturedCurrent
             ? current
             : slot.photo
         if let photo {
-            if photo.id == current.id && isFeatured {
+            if slot.index == selectedSlot && isFeatured {
                 Color.clear
                     .frame(width: layout.size.width, height: layout.size.height)
             } else {
-                framedPhoto(photo, slot: slot.index, size: layout.size)
-                    .matchedGeometryEffect(id: photo.id, in: photoTransition)
+                if entrance == .expand {
+                    framedPhoto(photo, slot: slot.index, size: layout.size)
+                        .matchedGeometryEffect(id: photo.id, in: photoTransition)
+                } else {
+                    framedPhoto(photo, slot: slot.index, size: layout.size)
+                }
             }
         }
     }
@@ -138,7 +179,7 @@ struct PhotoWallSlideshowView: View {
 
     private func featuredPhoto(in size: CGSize) -> some View {
         ZStack {
-            Image(uiImage: current.image)
+            Image(uiImage: featuredImage)
                 .resizable()
                 .scaledToFill()
                 .blur(radius: 30)
@@ -146,7 +187,7 @@ struct PhotoWallSlideshowView: View {
 
             Color.black.opacity(0.16)
 
-            Image(uiImage: current.image)
+            Image(uiImage: featuredImage)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
@@ -158,7 +199,6 @@ struct PhotoWallSlideshowView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .shadow(color: .black.opacity(0.9), radius: 48, y: 26)
-        .matchedGeometryEffect(id: current.id, in: photoTransition)
     }
 
     private var wallBackground: some View {
@@ -258,6 +298,8 @@ struct PhotoWallSlideshowView: View {
     @MainActor
     private func runCurrentPhotoAnimation() async {
         isFeatured = false
+        hasFeaturedCurrent = false
+        entrance = FeaturedEntrance.allCases.randomElement() ?? .expand
 
         await Task.yield()
         guard !Task.isCancelled else { return }
@@ -265,21 +307,30 @@ struct PhotoWallSlideshowView: View {
         do {
             try await Task.sleep(nanoseconds: UInt64(initialWallDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: 0.9, dampingFraction: 0.86)) {
+            withAnimation(.spring(response: featuredEntranceDuration, dampingFraction: 0.86)) {
                 isFeatured = true
+                hasFeaturedCurrent = true
             }
 
-            // Finish returning the photo to its tile with two seconds left in
-            // the slide interval, giving the complete wall its own visual beat.
+            // Replace the hidden tile only after the featured image is in front.
+            try await Task.sleep(nanoseconds: UInt64(featuredEntranceDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            onFeaturedPresented(current.id, selectedSlot)
+
+            // Fade the featured photo away before the next slide; it must not
+            // return to the wall and cover the replacement in its old tile.
             let featuredDuration = max(
                 1,
                 slideInterval - initialWallDuration - wallReturnDuration - wallPauseBeforeAdvance
             )
-            try await Task.sleep(nanoseconds: UInt64(featuredDuration * 1_000_000_000))
+            try await Task.sleep(nanoseconds: UInt64(max(0, featuredDuration - featuredEntranceDuration) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: wallReturnDuration)) {
                 isFeatured = false
             }
+            try await Task.sleep(nanoseconds: UInt64(wallReturnDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            onFeaturedFinished()
         } catch {
             return
         }

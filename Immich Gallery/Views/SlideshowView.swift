@@ -70,6 +70,7 @@ struct SlideshowView: View {
     @State private var photoWallPhotos: [PhotoWallPhoto?] = []
     @State private var photoWallDominantColors: [Color?] = []
     @State private var photoWallSelectedSlot = 7
+    @State private var featuredPreview: UIImage?
     @State private var isLoading = true
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
@@ -107,10 +108,10 @@ struct SlideshowView: View {
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
 
-    private var usesPreviewImages: Bool {
+    private var queuedImageSize: String? {
         switch imageEffect {
-        case .shiftingTiles, .coverFlow, .photoWall: true
-        default: false
+        case .shiftingTiles, .photoWall, .coverFlow: "thumbnail"
+        default: nil // Standard effects retain the original image.
         }
     }
 
@@ -121,7 +122,7 @@ struct SlideshowView: View {
     private var initialImageTarget: Int {
         switch imageEffect {
         case .shiftingTiles: 10
-        case .photoWall: 15
+        case .photoWall: 16 // 15 wall photos plus the first featured tile's replacement
         case .coverFlow: 4
         default: 3
         }
@@ -286,6 +287,7 @@ struct SlideshowView: View {
                     CoverFlowSlideshowView(
                         previous: previousImageData.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
                         current: CoverFlowPhoto(asset: imageData.asset, image: imageData.image),
+                        featuredImage: featuredPreview ?? imageData.image,
                         upcoming: imageQueue.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
                         slideInterval: slideInterval
                     )
@@ -293,8 +295,11 @@ struct SlideshowView: View {
                     PhotoWallSlideshowView(
                         photos: photoWallPhotos,
                         current: PhotoWallPhoto(asset: imageData.asset, image: imageData.image),
+                        featuredImage: featuredPreview ?? imageData.image,
                         selectedSlot: photoWallSelectedSlot,
-                        slideInterval: slideInterval
+                        slideInterval: slideInterval,
+                        onFeaturedPresented: replaceFeaturedWallPhoto,
+                        onFeaturedFinished: shufflePhotoWall
                     )
                 } else if let imageData = currentImageData {
                     GeometryReader { geometry in
@@ -435,6 +440,15 @@ struct SlideshowView: View {
                     }
                 }
             }
+        }
+        .task(id: currentAsset?.id) {
+            guard (imageEffect == .photoWall || imageEffect == .coverFlow),
+                  let assetID = currentAsset?.id else { return }
+            // Multi-image effects retain thumbnails for the wall/covers. Only
+            // the featured asset needs a preview; cache it for later reuse.
+            let preview = try? await assetService.loadCachedImage(assetId: assetID, size: "preview")
+            guard !Task.isCancelled, currentAsset?.id == assetID else { return }
+            featuredPreview = preview
         }
         .focusable(true)
         .focused($isFocused)
@@ -698,6 +712,9 @@ struct SlideshowView: View {
 
         // Clear all image data to free memory
         currentImageData = nil
+        featuredPreview = nil
+        photoWallPhotos.removeAll()
+        photoWallDominantColors.removeAll()
         imageQueue.removeAll()
         assetQueue.removeAll()
 
@@ -823,8 +840,8 @@ struct SlideshowView: View {
     /// it like any other load failure.
     private struct ImageLoadTimeout: Error {}
 
-    /// Loads one asset image into the display queue. Multi-image effects use
-    /// Immich previews; the standard slideshow uses the original.
+    /// Loads one asset image into the display queue. Mosaic effects use
+    /// thumbnails, Cover Flow uses previews, and standard effects use originals.
     /// Returns false when the load failed, timed out, or produced no image, so the
     /// caller can decide what to do with the asset instead of silently dropping it.
     private func loadImageIntoQueue(asset: ImmichAsset) async -> Bool {
@@ -835,13 +852,13 @@ struct SlideshowView: View {
         // intervals don't cut off legitimate loads.
         let deadline = max(slideInterval * 2, 15)
         let assetService = self.assetService
-        let usePreviewImages = self.usesPreviewImages
+        let queuedImageSize = self.queuedImageSize
 
         do {
             let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
                 group.addTask {
-                    if usePreviewImages {
-                        return try await assetService.loadImage(assetId: asset.id, size: "preview")
+                    if let queuedImageSize {
+                        return try await assetService.loadCachedImage(assetId: asset.id, size: queuedImageSize)
                     }
                     return try await assetService.loadFullImage(asset: asset)
                 }
@@ -902,6 +919,7 @@ struct SlideshowView: View {
                 return
             }
             self.currentImageData = self.imageQueue.removeFirst()
+            self.featuredPreview = nil
             self.isLoading = false
 
             if self.imageEffect == .photoWall, let currentImageData = self.currentImageData {
@@ -921,6 +939,8 @@ struct SlideshowView: View {
                 self.photoWallDominantColors = wallColors
                 self.photoWallSelectedSlot = selectedSlot
                 self.imageQueue.removeFirst(min(slotCount - 1, self.imageQueue.count))
+                // The selected photo stays in the wall until its entrance is
+                // complete; then its tile is replaced out of sight.
             }
 
             if self.enableShiftingTiles {
@@ -1072,6 +1092,31 @@ struct SlideshowView: View {
         }
     }
 
+    private func replaceFeaturedWallPhoto(assetID: String, slot: Int) {
+        guard currentImageData?.asset.id == assetID,
+              photoWallPhotos.indices.contains(slot),
+              photoWallPhotos[slot]?.id == assetID else { return }
+
+        if !imageQueue.isEmpty {
+            let replacement = imageQueue.removeFirst()
+            photoWallPhotos[slot] = PhotoWallPhoto(asset: replacement.asset, image: replacement.image)
+            photoWallDominantColors[slot] = replacement.dominantColor
+        } else {
+            photoWallPhotos[slot] = nil
+            photoWallDominantColors[slot] = nil
+        }
+        Task { await maintainImageQueue() }
+    }
+
+    private func shufflePhotoWall() {
+        guard photoWallPhotos.count == photoWallDominantColors.count else { return }
+        let order = photoWallPhotos.indices.shuffled()
+        withAnimation(.easeInOut(duration: 0.8)) {
+            photoWallPhotos = order.map { photoWallPhotos[$0] }
+            photoWallDominantColors = order.map { photoWallDominantColors[$0] }
+        }
+    }
+
     private func advanceMultiImageEffect() {
         if imageEffect == .photoWall {
             guard !imageQueue.isEmpty else {
@@ -1089,18 +1134,11 @@ struct SlideshowView: View {
                 return
             }
 
-            let replacement = imageQueue.removeFirst()
+            featuredPreview = nil
             let selectedColor = photoWallDominantColors.indices.contains(selectedSlot)
                 ? photoWallDominantColors[selectedSlot]
                 : nil
             withAnimation(.spring(response: 0.9, dampingFraction: 0.82)) {
-                photoWallPhotos[selectedSlot] = PhotoWallPhoto(
-                    asset: replacement.asset,
-                    image: replacement.image
-                )
-                if photoWallDominantColors.indices.contains(selectedSlot) {
-                    photoWallDominantColors[selectedSlot] = replacement.dominantColor
-                }
                 photoWallSelectedSlot = selectedSlot
                 currentImageData = (
                     asset: selectedPhoto.asset,
@@ -1138,6 +1176,7 @@ struct SlideshowView: View {
                 }
             }
             currentImageData = next
+            featuredPreview = nil
             emptyQueueRetryCount = 0
 
             if let nextColor = next.dominantColor, slideshowBackgroundColor == "auto" {

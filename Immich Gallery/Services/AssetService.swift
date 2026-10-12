@@ -466,6 +466,14 @@ class AssetService: ObservableObject {
         return UIImage(data: data)
     }
 
+    /// Shared cached Immich image variants for views that need a small tile
+    /// and a higher-resolution featured image of the same asset.
+    func loadCachedImage(assetId: String, size: String) async throws -> UIImage? {
+        try await ThumbnailCache.shared.getThumbnail(for: assetId, size: size) {
+            try await self.loadImage(assetId: assetId, size: size)
+        }
+    }
+
     func loadFullImage(asset: ImmichAsset) async throws -> UIImage? {
         guard asset.type == .image else {
             print("AssetService: Skipping full image load for non-image asset \(asset.id)")
