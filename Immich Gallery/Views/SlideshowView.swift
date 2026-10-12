@@ -67,6 +67,9 @@ struct SlideshowView: View {
     @State private var assetQueue: [ImmichAsset] = []
     @State private var currentImageData: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
     @State private var previousImageData: [(asset: ImmichAsset, image: UIImage)] = []
+    @State private var photoWallPhotos: [PhotoWallPhoto?] = []
+    @State private var photoWallDominantColors: [Color?] = []
+    @State private var photoWallSelectedSlot = 7
     @State private var isLoading = true
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
@@ -118,7 +121,7 @@ struct SlideshowView: View {
     private var initialImageTarget: Int {
         switch imageEffect {
         case .shiftingTiles: 10
-        case .photoWall: 12
+        case .photoWall: 15
         case .coverFlow: 4
         default: 3
         }
@@ -288,9 +291,9 @@ struct SlideshowView: View {
                     )
                 } else if imageEffect == .photoWall, let imageData = currentImageData {
                     PhotoWallSlideshowView(
-                        previous: previousImageData.prefix(7).map { PhotoWallPhoto(asset: $0.asset, image: $0.image) },
+                        photos: photoWallPhotos,
                         current: PhotoWallPhoto(asset: imageData.asset, image: imageData.image),
-                        upcoming: imageQueue.prefix(7).map { PhotoWallPhoto(asset: $0.asset, image: $0.image) },
+                        selectedSlot: photoWallSelectedSlot,
                         slideInterval: slideInterval
                     )
                 } else if let imageData = currentImageData {
@@ -901,6 +904,25 @@ struct SlideshowView: View {
             self.currentImageData = self.imageQueue.removeFirst()
             self.isLoading = false
 
+            if self.imageEffect == .photoWall, let currentImageData = self.currentImageData {
+                let slotCount = 15
+                let selectedSlot = 7
+                var surroundingImages = Array(self.imageQueue.prefix(slotCount - 1))
+                surroundingImages.shuffle()
+                var wallPhotos = Array<PhotoWallPhoto?>(repeating: nil, count: slotCount)
+                var wallColors = Array<Color?>(repeating: nil, count: slotCount)
+                wallPhotos[selectedSlot] = PhotoWallPhoto(asset: currentImageData.asset, image: currentImageData.image)
+                wallColors[selectedSlot] = currentImageData.dominantColor
+                for (slot, image) in zip((0..<slotCount).filter { $0 != selectedSlot }, surroundingImages) {
+                    wallPhotos[slot] = PhotoWallPhoto(asset: image.asset, image: image.image)
+                    wallColors[slot] = image.dominantColor
+                }
+                self.photoWallPhotos = wallPhotos
+                self.photoWallDominantColors = wallColors
+                self.photoWallSelectedSlot = selectedSlot
+                self.imageQueue.removeFirst(min(slotCount - 1, self.imageQueue.count))
+            }
+
             if self.enableShiftingTiles {
                 let additionalImages = self.imageQueue.prefix(8).map(\.image)
                 self.shiftingTileImages = [self.currentImageData!.image] + additionalImages
@@ -1051,6 +1073,53 @@ struct SlideshowView: View {
     }
 
     private func advanceMultiImageEffect() {
+        if imageEffect == .photoWall {
+            guard !imageQueue.isEmpty else {
+                scheduleEmptyQueueRetry()
+                return
+            }
+
+            let candidates = photoWallPhotos.indices.filter { index in
+                guard let photo = photoWallPhotos[index] else { return false }
+                return photo.id != currentImageData?.asset.id
+            }
+            guard let selectedSlot = candidates.randomElement(),
+                  let selectedPhoto = photoWallPhotos[selectedSlot] else {
+                scheduleEmptyQueueRetry()
+                return
+            }
+
+            let replacement = imageQueue.removeFirst()
+            let selectedColor = photoWallDominantColors.indices.contains(selectedSlot)
+                ? photoWallDominantColors[selectedSlot]
+                : nil
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.82)) {
+                photoWallPhotos[selectedSlot] = PhotoWallPhoto(
+                    asset: replacement.asset,
+                    image: replacement.image
+                )
+                if photoWallDominantColors.indices.contains(selectedSlot) {
+                    photoWallDominantColors[selectedSlot] = replacement.dominantColor
+                }
+                photoWallSelectedSlot = selectedSlot
+                currentImageData = (
+                    asset: selectedPhoto.asset,
+                    image: selectedPhoto.image,
+                    dominantColor: selectedColor
+                )
+                emptyQueueRetryCount = 0
+
+                if let selectedColor, slideshowBackgroundColor == "auto" {
+                    dominantColor = selectedColor
+                }
+            }
+
+            startAutoAdvance()
+            Task { await maintainImageQueue() }
+            print("SlideshowView: Advanced Photo Wall to a random tile, queue size: \(imageQueue.count)")
+            return
+        }
+
         guard !imageQueue.isEmpty else {
             scheduleEmptyQueueRetry()
             return

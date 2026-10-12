@@ -8,22 +8,20 @@ struct PhotoWallPhoto: Identifiable {
     var id: String { asset.id }
 }
 
-/// A passive gallery wall whose center photo opens into the featured image.
-/// Stable, irregular frame layouts keep the arrangement organic without making
-/// the wall jump around while a slide is on screen.
+/// A passive gallery wall where a selected tile opens into the featured image.
+/// Stable, irregular frame layouts keep the arrangement organic while the
+/// selected tile is replaced in place by the next queued photo.
 struct PhotoWallSlideshowView: View {
-    let previous: [PhotoWallPhoto]
+    let photos: [PhotoWallPhoto?]
     let current: PhotoWallPhoto
-    let upcoming: [PhotoWallPhoto]
+    let selectedSlot: Int
     let slideInterval: TimeInterval
 
     @Namespace private var photoTransition
     @State private var isFeatured = false
-    @State private var wallOffset: CGSize = .zero
 
     private let columnCount = 5
     private let rowCount = 3
-    private let centerIndex = 7
     private let initialWallDuration: TimeInterval = 0.55
     private let wallReturnDuration: TimeInterval = 0.65
     private let wallPauseBeforeAdvance: TimeInterval = 2
@@ -43,16 +41,8 @@ struct PhotoWallSlideshowView: View {
     }
 
     private var slots: [WallSlot] {
-        let olderPhotos = Array(previous.prefix(centerIndex).reversed())
-        let leadingEmptyCount = centerIndex - olderPhotos.count
-        let wallPhotos: [PhotoWallPhoto?] =
-            Array(repeating: nil, count: leadingEmptyCount) +
-            olderPhotos.map(Optional.some) +
-            [current] +
-            upcoming.prefix(rowCount * columnCount - centerIndex - 1).map(Optional.some)
-
-        return (0..<(rowCount * columnCount)).map { index in
-            WallSlot(index: index, photo: index < wallPhotos.count ? wallPhotos[index] : nil)
+        (0..<(rowCount * columnCount)).map { index in
+            WallSlot(index: index, photo: index < photos.count ? photos[index] : nil)
         }
     }
 
@@ -73,7 +63,6 @@ struct PhotoWallSlideshowView: View {
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .offset(wallOffset)
                 .scaleEffect(isFeatured ? 1.018 : 1)
                 .opacity(isFeatured ? 0.28 : 1)
                 .blur(radius: isFeatured ? 5 : 0)
@@ -104,7 +93,10 @@ struct PhotoWallSlideshowView: View {
 
     @ViewBuilder
     private func wallSlot(_ slot: WallSlot, layout: FrameLayout) -> some View {
-        if let photo = slot.photo {
+        let photo = slot.index == selectedSlot && !isFeatured
+            ? current
+            : slot.photo
+        if let photo {
             if photo.id == current.id && isFeatured {
                 Color.clear
                     .frame(width: layout.size.width, height: layout.size.height)
@@ -266,15 +258,9 @@ struct PhotoWallSlideshowView: View {
     @MainActor
     private func runCurrentPhotoAnimation() async {
         isFeatured = false
-        let startsLeft = Bool.random()
-        wallOffset = CGSize(width: startsLeft ? -28 : 28, height: -8)
 
         await Task.yield()
         guard !Task.isCancelled else { return }
-
-        withAnimation(.linear(duration: max(1, slideInterval))) {
-            wallOffset = CGSize(width: startsLeft ? 28 : -28, height: 8)
-        }
 
         do {
             try await Task.sleep(nanoseconds: UInt64(initialWallDuration * 1_000_000_000))
