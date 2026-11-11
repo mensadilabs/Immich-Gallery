@@ -808,12 +808,14 @@ struct SlideshowView: View {
     }
 
     private func loadInitialImages() async {
-        // Try assets in order until one is ready to display. The remaining images
-        // are preloaded by maintainImageQueue after showFirstImage, so a slow
-        // second or third original can't delay the slideshow's first frame.
+        // Standard effects show the first available image promptly. Multi-image
+        // effects need a populated queue before composing their initial layout.
+        let target = queuedImageSize == nil ? 1 : initialImageTarget
         let initialAttemptCount = await MainActor.run {
-            min(3, self.assetQueue.count)
+            min(target == 1 ? 3 : target, self.assetQueue.count)
         }
+        var loadedCount = 0
+        var failedAssets: [ImmichAsset] = []
 
         for _ in 0..<initialAttemptCount {
             guard let asset = await MainActor.run(body: { self.assetQueue.first }) else {
@@ -825,15 +827,16 @@ struct SlideshowView: View {
                 if self.assetQueue.first?.id == asset.id {
                     self.assetQueue.removeFirst()
                 }
-                if !loaded {
-                    self.requeueFailedAssets([asset])
-                }
             }
 
             if loaded {
-                return
+                loadedCount += 1
+                if loadedCount >= target { break }
+            } else {
+                failedAssets.append(asset)
             }
         }
+        await MainActor.run { self.requeueFailedAssets(failedAssets) }
     }
 
     /// Raised when a full-image load outlives its deadline so the caller can treat
