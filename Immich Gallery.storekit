@@ -3,7 +3,7 @@
   "nonRenewingSubscriptions": [],
   "products": [
     {
-      "displayPrice": "2.99",
+      "displayPrice": "9.99",
       "familyShareable": false,
       "internalID": "slideshow-pack-local-test",
       "localizations": [
@@ -13,7 +13,7 @@
           "locale": "en_US"
         }
       ],
-      "productID": "com.mensadi.immich-gallery.slideshow-pack",
+      "productID": "com.mensadi.immich_gallery.slideshow_pack",
       "referenceName": "Slideshow Pack One-Time Unlock",
       "type": "NonConsumable"
     }

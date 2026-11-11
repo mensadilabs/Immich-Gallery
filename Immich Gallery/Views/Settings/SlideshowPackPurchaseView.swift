@@ -29,10 +29,6 @@ struct SlideshowPackPurchaseView: View {
                 }
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
 
-                Text("Three effects. One purchase.")
-                    .font(.headline)
-                    .foregroundStyle(.white.opacity(0.8))
-
                 VStack(spacing: 18) {
                     if purchaseManager.hasSlideshowPack {
                         Label("Immich Gallery+ Unlocked", systemImage: "checkmark.seal.fill")
@@ -55,7 +51,7 @@ struct SlideshowPackPurchaseView: View {
                             }
                             .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
                         .focused($focusedAction, equals: .purchase)
                         .disabled(purchaseManager.isPurchasing || purchaseManager.product == nil)
                     }
@@ -66,6 +62,7 @@ struct SlideshowPackPurchaseView: View {
                         Label("Preview Effects", systemImage: "play.rectangle")
                             .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(SettingsActionButtonStyle())
                     .focused($focusedAction, equals: .preview)
 
                     if !purchaseManager.hasSlideshowPack {
@@ -78,10 +75,12 @@ struct SlideshowPackPurchaseView: View {
                                 }
                             }
                         }
+                        .buttonStyle(SettingsActionButtonStyle())
                         .focused($focusedAction, equals: .restore)
 
                         if purchaseManager.product == nil {
                             Button("Retry Loading") { Task { await purchaseManager.loadProduct() } }
+                                .buttonStyle(SettingsActionButtonStyle())
                                 .focused($focusedAction, equals: .retry)
                         }
                     }
@@ -93,6 +92,7 @@ struct SlideshowPackPurchaseView: View {
                             .multilineTextAlignment(.center)
                     }
                     Button("Close") { dismiss() }
+                        .buttonStyle(SettingsActionButtonStyle())
                         .focused($focusedAction, equals: .close)
                 }
             }

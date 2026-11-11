@@ -141,6 +141,7 @@ struct SlideshowSettings: View {
                     Button((SlideshowImageEffect(rawValue: imageEffect) ?? .none).displayName) {
                         showEffectBrowser = true
                     }
+                    .buttonStyle(SettingsActionButtonStyle())
                     .frame(width: 400, alignment: .trailing)
                 )
             )

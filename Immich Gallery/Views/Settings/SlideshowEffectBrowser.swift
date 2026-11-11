@@ -46,6 +46,7 @@ struct SlideshowEffectBrowser: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                         }
+                        .buttonStyle(SettingsActionButtonStyle())
                         .focused($focusedEffect, equals: effect)
                     }
                 }
@@ -65,6 +66,7 @@ struct SlideshowEffectBrowser: View {
                         Button("Get Immich Gallery+") {
                             if returnToPurchase { dismiss() } else { showingPurchase = true }
                         }
+                        .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
                         .padding(.horizontal, 20)
                     }
                 }
