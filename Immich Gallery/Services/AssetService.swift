@@ -17,6 +17,10 @@ enum SearchSuggestionType: String, CaseIterable {
     case cameraLensModel = "camera-lens-model"
 }
 
+enum AssetImageQuality {
+    case thumbnail, preview, original
+}
+
 /// Service responsible for asset fetching, searching, and image loading
 class AssetService: ObservableObject {
     private let networkService: NetworkService
@@ -466,11 +470,19 @@ class AssetService: ObservableObject {
         return UIImage(data: data)
     }
 
-    /// Shared cached Immich image variants for views that need a small tile
-    /// and a higher-resolution featured image of the same asset.
-    func loadCachedImage(assetId: String, size: String) async throws -> UIImage? {
-        try await ThumbnailCache.shared.getThumbnail(for: assetId, size: size) {
-            try await self.loadImage(assetId: assetId, size: size)
+    /// Unified cached image entry point. Originals are memory-only; smaller
+    /// server-generated variants share the thumbnail memory and disk cache.
+    func image(for asset: ImmichAsset, quality: AssetImageQuality) async throws -> UIImage? {
+        switch quality {
+        case .original:
+            return try await ThumbnailCache.shared.getOriginal(for: asset.id) {
+                try await self.loadFullImage(asset: asset)
+            }
+        case .thumbnail, .preview:
+            let size = quality == .thumbnail ? "thumbnail" : "preview"
+            return try await ThumbnailCache.shared.getThumbnail(for: asset.id, size: size) {
+                try await self.loadImage(assetId: asset.id, size: size)
+            }
         }
     }
 

@@ -17,6 +17,7 @@ struct SlideshowView: View {
     let isFavorite: Bool
     let isLocked: Bool
     let launchContext: SlideshowLaunchContext?
+    private let previewEffect: SlideshowImageEffect?
     @Environment(\.dismiss) private var dismiss
 
     // Services created internally
@@ -28,7 +29,7 @@ struct SlideshowView: View {
     @State private var slideshowConfig: SlideshowConfig?
     @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, previewEffect: SlideshowImageEffect? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
@@ -37,6 +38,7 @@ struct SlideshowView: View {
         self.isFavorite = isFavorite
         self.isLocked = isLocked
         self.launchContext = launchContext
+        self.previewEffect = previewEffect
 
         // Create services internally
         let userManager = UserManager()
@@ -58,7 +60,9 @@ struct SlideshowView: View {
             config: nil
         )
         _assetProvider = State(initialValue: initialProvider)
-        _enableShuffle = State(initialValue: launchContext == nil && UserDefaults.standard.enableSlideshowShuffle)
+        // Keep a stable set of photos across effect previews so cached variants
+        // can be reused even when shuffle is enabled for normal playback.
+        _enableShuffle = State(initialValue: previewEffect == nil && launchContext == nil && UserDefaults.standard.enableSlideshowShuffle)
     }
     
 
@@ -84,7 +88,8 @@ struct SlideshowView: View {
     @State private var loadAssetsTask: Task<Void, Never>?
     @State private var slideshowBackgroundColor: String = UserDefaults.standard.slideshowBackgroundColor
     @State private var hideImageOverlay: Bool = UserDefaults.standard.hideImageOverlay
-    @State private var imageEffect: SlideshowImageEffect = UserDefaults.standard.slideshowImageEffect
+    @State private var imageEffect: SlideshowImageEffect = .none
+    @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
     @State private var shiftingTileImages: [UIImage] = []
     @State private var kenBurnsScale: CGFloat = 1.0
     @State private var kenBurnsOffset: CGSize = .zero
@@ -108,10 +113,11 @@ struct SlideshowView: View {
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
 
-    private var queuedImageSize: String? {
+    private var queuedImageQuality: AssetImageQuality {
+        if previewEffect != nil { return .preview }
         switch imageEffect {
-        case .shiftingTiles, .photoWall, .coverFlow: "thumbnail"
-        default: nil // Standard effects retain the original image.
+        case .shiftingTiles, .photoWall, .coverFlow: return .thumbnail
+        default: return .original
         }
     }
 
@@ -327,7 +333,7 @@ struct SlideshowView: View {
                                 .animation(.linear(duration: slideInterval), value: kenBurnsOffset)
                                 .overlay(
                                     Group {
-                                        if !hideImageOverlay {
+                                        if previewEffect == nil && !hideImageOverlay {
                                             // Calculate actual image display size within the frame
                                             GeometryReader { imageGeometry in
                                                 let actualImageSize = calculateActualImageSize(
@@ -443,20 +449,21 @@ struct SlideshowView: View {
         }
         .task(id: currentAsset?.id) {
             guard (imageEffect == .photoWall || imageEffect == .coverFlow),
-                  let assetID = currentAsset?.id else { return }
+                  let asset = currentAsset else { return }
+            let assetID = asset.id
             // Multi-image effects retain thumbnails for the wall/covers. Only
             // the featured asset needs a preview; cache it for later reuse.
-            let preview = try? await assetService.loadCachedImage(assetId: assetID, size: "preview")
+            let preview = try? await assetService.image(for: asset, quality: .preview)
             guard !Task.isCancelled, currentAsset?.id == assetID else { return }
             featuredPreview = preview
         }
-        .focusable(true)
+        .focusable(previewEffect == nil)
         .focused($isFocused)
         .onAppear {
-            isFocused = true
+            if previewEffect == nil { isFocused = true }
 
-            // Prevent display from sleeping during slideshow
-            UIApplication.shared.isIdleTimerDisabled = true
+            // Prevent display from sleeping during full-screen slideshow playback.
+            if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = true }
             print("SlideshowView: Display sleep disabled")
 
             // Initialize slideshow (this will handle shared album detection)
@@ -467,12 +474,12 @@ struct SlideshowView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             // Re-enable display sleep when app goes to background
-            UIApplication.shared.isIdleTimerDisabled = false
+            if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = false }
             print("SlideshowView: Display sleep re-enabled (app backgrounded)")
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             // Re-disable display sleep when app becomes active again (if slideshow is still running)
-            UIApplication.shared.isIdleTimerDisabled = true
+            if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = true }
             print("SlideshowView: Display sleep disabled (app foregrounded)")
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
@@ -484,7 +491,8 @@ struct SlideshowView: View {
             slideshowBackgroundColor = newBackgroundColor
 
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
-            imageEffect = UserDefaults.standard.slideshowImageEffect
+            let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
+            imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
 
             // Update dominant color if background color setting changed to/from auto
             if newBackgroundColor != previousBackgroundColor {
@@ -505,6 +513,7 @@ struct SlideshowView: View {
             }
         }
         .onTapGesture {
+            guard previewEffect == nil else { return }
             // Re-enable display sleep before dismissing
             UIApplication.shared.isIdleTimerDisabled = false
             print("SlideshowView: Display sleep re-enabled (tap dismiss)")
@@ -515,7 +524,10 @@ struct SlideshowView: View {
 
     private func initializeSlideshow() {
         loadAssetsTask = Task {
-            guard await fetchConfigAndUpdateProvider() else { return }
+            if previewEffect == nil { await purchaseManager.refreshEntitlements() }
+            let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
+            imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
+            guard !Task.isCancelled, await fetchConfigAndUpdateProvider() else { return }
             await checkIfAlbumIsShared()
 
             if let launchContext {
@@ -718,11 +730,11 @@ struct SlideshowView: View {
         imageQueue.removeAll()
         assetQueue.removeAll()
 
-        // Re-enable display sleep when slideshow ends
-        UIApplication.shared.isIdleTimerDisabled = false
-        print("SlideshowView: Display sleep re-enabled")
-
-        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring), object: nil)
+        // Embedded previews do not control display sleep or inactivity monitoring.
+        if previewEffect == nil {
+            UIApplication.shared.isIdleTimerDisabled = false
+            NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring), object: nil)
+        }
     }
 
     /// Fetches the first page of assets. `fromStartingIndex` only applies to the
@@ -810,7 +822,7 @@ struct SlideshowView: View {
     private func loadInitialImages() async {
         // Standard effects show the first available image promptly. Multi-image
         // effects need a populated queue before composing their initial layout.
-        let target = queuedImageSize == nil ? 1 : initialImageTarget
+        let target = (imageEffect == .shiftingTiles || imageEffect == .coverFlow || imageEffect == .photoWall) ? initialImageTarget : 1
         let initialAttemptCount = await MainActor.run {
             min(target == 1 ? 3 : target, self.assetQueue.count)
         }
@@ -855,15 +867,12 @@ struct SlideshowView: View {
         // intervals don't cut off legitimate loads.
         let deadline = max(slideInterval * 2, 15)
         let assetService = self.assetService
-        let queuedImageSize = self.queuedImageSize
+        let quality = self.queuedImageQuality
 
         do {
             let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
                 group.addTask {
-                    if let queuedImageSize {
-                        return try await assetService.loadCachedImage(assetId: asset.id, size: queuedImageSize)
-                    }
-                    return try await assetService.loadFullImage(asset: asset)
+                    try await assetService.image(for: asset, quality: quality)
                 }
                 group.addTask {
                     try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))

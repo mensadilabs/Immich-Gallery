@@ -50,6 +50,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		2F03932530A4F77D007E7BA0 /* Immich Gallery.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Immich Gallery.storekit"; sourceTree = "<group>"; };
 		2F23BA6D2E1234C8005C563C /* Immich Gallery.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Immich Gallery.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F23BA7D2E1234CA005C563C /* Immich GalleryTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Immich GalleryTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		2F23BA872E1234CA005C563C /* Immich GalleryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Immich GalleryUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -166,6 +167,7 @@
 		2F23BA642E1234C8005C563C = {
 			isa = PBXGroup;
 			children = (
+				2F03932530A4F77D007E7BA0 /* Immich Gallery.storekit */,
 				2FDBDAF32E4AC9D200344677 /* Shared */,
 				2F23BA6F2E1234C8005C563C /* Immich Gallery */,
 				2F23BA802E1234CA005C563C /* Immich GalleryTests */,

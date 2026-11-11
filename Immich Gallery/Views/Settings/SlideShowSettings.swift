@@ -25,17 +25,7 @@ struct SlideshowSettings: View {
     @FocusState.Binding var isPlusFocused: Bool
     @FocusState.Binding var focusedColor: String?
     @State private var showPerformanceAlert = false
-
-    private var imageEffectSelection: Binding<SlideshowImageEffect> {
-        Binding(
-            get: {
-                SlideshowImageEffect(rawValue: imageEffect) ?? .none
-            },
-            set: { newValue in
-                imageEffect = newValue.rawValue
-            }
-        )
-    }
+    @State private var showEffectBrowser = false
     
     
     var body: some View {
@@ -148,16 +138,9 @@ struct SlideshowSettings: View {
                 title: "Image Effects",
                 subtitle: "Choose visual effects for slideshow images",
                 content: AnyView(
-                    Picker("Image Effects", selection: imageEffectSelection) {
-                        Text("None").tag(SlideshowImageEffect.none)
-                        Text("Reflections").tag(SlideshowImageEffect.reflections)
-                        Text("Pan and Zoom").tag(SlideshowImageEffect.kenBurns)
-                        Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
-                        Text("Shifting Tiles").tag(SlideshowImageEffect.shiftingTiles)
-                        Text("Cover Flow").tag(SlideshowImageEffect.coverFlow)
-                        Text("Photo Wall").tag(SlideshowImageEffect.photoWall)
+                    Button((SlideshowImageEffect(rawValue: imageEffect) ?? .none).displayName) {
+                        showEffectBrowser = true
                     }
-                    .pickerStyle(.menu)
                     .frame(width: 400, alignment: .trailing)
                 )
             )
@@ -254,6 +237,9 @@ struct SlideshowSettings: View {
             }
             .opacity(hideOverlay ? 0.4 : 1.0)
             .disabled(hideOverlay)
+        }
+        .fullScreenCover(isPresented: $showEffectBrowser) {
+            SlideshowEffectBrowser(imageEffect: $imageEffect)
         }
         .alert("Performance Warning", isPresented: $showPerformanceAlert) {
             Button("Cancel", role: .cancel) { }

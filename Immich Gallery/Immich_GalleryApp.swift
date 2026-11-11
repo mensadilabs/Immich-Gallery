@@ -9,6 +9,11 @@ import SwiftUI
 
 @main
 struct Immich_GalleryApp: App {
+    init() {
+        // Listen for StoreKit updates even if the user never opens Settings.
+        _ = SlideshowPurchaseManager.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

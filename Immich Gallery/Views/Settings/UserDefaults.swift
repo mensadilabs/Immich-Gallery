@@ -15,6 +15,22 @@ enum SlideshowImageEffect: String, CaseIterable {
     case shiftingTiles
     case coverFlow
     case photoWall
+
+    var displayName: String {
+        switch self {
+        case .none: "None"
+        case .reflections: "Reflections"
+        case .kenBurns: "Pan and Zoom"
+        case .kenBurnsPlus: "Pan & Zoom+"
+        case .shiftingTiles: "Shifting Tiles"
+        case .coverFlow: "Cover Flow"
+        case .photoWall: "Photo Wall"
+        }
+    }
+
+    var requiresSlideshowPack: Bool {
+        self == .shiftingTiles || self == .coverFlow || self == .photoWall
+    }
 }
 
 // Extension to make overlay setting easily accessible throughout the app

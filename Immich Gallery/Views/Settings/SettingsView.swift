@@ -59,6 +59,8 @@ struct SettingsRow: View {
 
 struct SettingsView: View {
     @ObservedObject private var thumbnailCache = ThumbnailCache.shared
+    @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
+    @State private var showingSlideshowPack = false
     @ObservedObject var authService: AuthenticationService
     @ObservedObject var userManager: UserManager
     @State private var showingClearCacheAlert = false
@@ -172,6 +174,39 @@ struct SettingsView: View {
         }
         .buttonStyle(CardButtonStyle())
     }
+    private var slideshowPackSection: some View {
+        Button {
+            showingSlideshowPack = true
+        } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .fill(Color.blue.opacity(0.1))
+                        .frame(width: 100, height: 100)
+                    Image(systemName: "sparkles.tv")
+                        .foregroundColor(.blue)
+                        .font(.system(size: 40))
+                }
+                .padding(.trailing, 10)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(purchaseManager.hasSlideshowPack ? "Immich Gallery+" : "Get Immich Gallery+")
+                        .font(.headline)
+                    Text(purchaseManager.hasSlideshowPack ? "Unlocked" : "Unlock three slideshow effects")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: purchaseManager.hasSlideshowPack ? "checkmark.circle.fill" : "chevron.right")
+                    .foregroundColor(purchaseManager.hasSlideshowPack ? .green : .blue)
+                    .font(.title3)
+            }
+            .padding()
+            .background(Color.blue.opacity(0.05))
+            .cornerRadius(12)
+        }
+        .buttonStyle(CardButtonStyle())
+    }
+
     private var userActionsSection: some View {
         VStack(spacing: 16) {
             if userManager.savedUsers.count > 0 {
@@ -300,6 +335,7 @@ struct SettingsView: View {
                     LazyVStack(spacing: 30) {
                         
                         serverInfoSection
+                        slideshowPackSection
                         userActionsSection
                         
                         // Interface Settings Section
@@ -752,6 +788,9 @@ struct SettingsView: View {
                 WhatsNewView(onDismiss: {
                     showingWhatsNew = false
                 })
+            }
+            .sheet(isPresented: $showingSlideshowPack) {
+                SlideshowPackPurchaseView()
             }
             .sheet(isPresented: $showingVisibleTabs) {
                 VisibleTabsSettingsView(

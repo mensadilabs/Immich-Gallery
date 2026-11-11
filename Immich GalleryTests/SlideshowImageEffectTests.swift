@@ -3,6 +3,12 @@ import Testing
 @testable import Immich_Gallery
 
 struct SlideshowImageEffectTests {
+    @Test func onlyNewEffectsRequireThePack() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.requiresSlideshowPack == [.shiftingTiles, .coverFlow, .photoWall].contains(effect))
+        }
+    }
+
     @Test func storedEffectTakesPriorityOverLegacyPreferences() {
         withDefaults { defaults in
             defaults.enableShiftingTiles = true
