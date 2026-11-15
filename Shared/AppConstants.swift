@@ -54,6 +54,7 @@ struct UserDefaultsKeys {
     static let enableThumbnailAnimation = "enableThumbnailAnimation"
     static let enableSlideshowShuffle = "enableSlideshowShuffle"
     static let reverseFullscreenHorizontalNavigation = "reverseFullscreenHorizontalNavigation"
+    static let videoPlaybackMode = "videoPlaybackMode"
     static let photosViewMode = "photosViewMode" // "grid" | "timeline"
     static let lockupThumbnailMode = "lockupThumbnailMode" // "current" | "random"
     static let allPhotosSortOrder = "allPhotosSortOrder"

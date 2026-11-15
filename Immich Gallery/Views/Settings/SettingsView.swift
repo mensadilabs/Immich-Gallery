@@ -92,6 +92,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
+    @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -434,6 +435,35 @@ struct SettingsView: View {
                             )
                         }
                         
+                        SettingsSection(title: "Video Playback") {
+                            AnyView(VStack(alignment: .leading, spacing: 12) {
+                                SettingsRow(
+                                    icon: "play.rectangle",
+                                    title: "Video Source",
+                                    subtitle: "Prefer transcoded uses the original when no transcode is available.",
+                                    content: AnyView(
+                                        Picker("Video Source", selection: Binding(
+                                            get: { VideoPlaybackMode(rawValue: videoPlaybackMode) ?? .preferTranscoded },
+                                            set: { videoPlaybackMode = $0.rawValue }
+                                        )) {
+                                            ForEach(VideoPlaybackMode.allCases, id: \.self) { mode in
+                                                Text(mode.displayName).tag(mode)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 350, alignment: .trailing)
+                                    )
+                                )
+                                if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
+                                    Label("Original videos may not play if their format isn't supported by Apple TV. No transcoded fallback will be used. Original access requires download permission.", systemImage: "exclamationmark.triangle.fill")
+                                        .font(.callout)
+                                        .foregroundStyle(.yellow)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 12)
+                                }
+                            })
+                        }
+
                         // TopShelf Settings Section
                         SettingsSection(title: "Top Shelf") {
                             AnyView(VStack(spacing: 12) {

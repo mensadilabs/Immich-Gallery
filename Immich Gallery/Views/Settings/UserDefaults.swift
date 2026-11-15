@@ -33,8 +33,25 @@ enum SlideshowImageEffect: String, CaseIterable {
     }
 }
 
+enum VideoPlaybackMode: String, CaseIterable {
+    case preferTranscoded
+    case originalOnly
+
+    var displayName: String {
+        switch self {
+        case .preferTranscoded: "Prefer transcoded"
+        case .originalOnly: "Original only"
+        }
+    }
+}
+
 // Extension to make overlay setting easily accessible throughout the app
 extension UserDefaults {
+    var videoPlaybackMode: VideoPlaybackMode {
+        get { VideoPlaybackMode(rawValue: string(forKey: UserDefaultsKeys.videoPlaybackMode) ?? "") ?? .preferTranscoded }
+        set { set(newValue.rawValue, forKey: UserDefaultsKeys.videoPlaybackMode) }
+    }
+
     var autoSlideshowTimeout: Int {
         get {
             let value = integer(forKey: UserDefaultsKeys.autoSlideshowTimeout)

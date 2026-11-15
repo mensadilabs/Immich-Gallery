@@ -58,12 +58,9 @@ class PlayerManager: NSObject, ObservableObject, AVAssetResourceLoaderDelegate {
     }
     
     private func setupPlayer(with url: URL) {
-        // Determine MIME type based on asset properties
-        let mimeType = determineVideoMimeType()
-        
-        // Create AVURLAsset with custom options including auth headers
+        // The playback endpoint may return a transcode with a different MIME
+        // type from the original, so let AVFoundation inspect the response.
         let asset = AVURLAsset(url: url, options: [
-            "AVURLAssetOutOfBandMIMETypeKey": mimeType,
             "AVURLAssetHTTPHeaderFieldsKey": getVideoAuthHeaders()
         ])
         
@@ -158,34 +155,6 @@ class PlayerManager: NSObject, ObservableObject, AVAssetResourceLoaderDelegate {
             isLoading = false
         }
     }
-    
-    private func determineVideoMimeType() -> String {
-        // Try to determine MIME type from asset properties
-        if let mimeType = asset.originalMimeType {
-            // Validate that it's a video MIME type
-            if mimeType.hasPrefix("video/") {
-                return mimeType
-            }
-        }
-        
-        // Fallback to common video formats
-        let fileName = asset.originalFileName.lowercased()
-        if fileName.hasSuffix(".mp4") {
-            return "video/mp4"
-        } else if fileName.hasSuffix(".mov") {
-            return "video/quicktime"
-        } else if fileName.hasSuffix(".avi") {
-            return "video/x-msvideo"
-        } else if fileName.hasSuffix(".mkv") {
-            return "video/x-matroska"
-        } else if fileName.hasSuffix(".webm") {
-            return "video/webm"
-        } else {
-            // Default to MP4
-            return "video/mp4"
-        }
-    }
-    
     
     func cleanup() {
         // Remove all cancellables
