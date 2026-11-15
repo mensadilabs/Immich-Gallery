@@ -482,6 +482,11 @@ struct SlideshowView: View {
             if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = true }
             print("SlideshowView: Display sleep disabled (app foregrounded)")
         }
+        .onChange(of: purchaseManager.hasSlideshowPack) { _, hasPack in
+            guard previewEffect == nil else { return }
+            let selectedEffect = UserDefaults.standard.slideshowImageEffect
+            imageEffect = selectedEffect.requiresSlideshowPack && !hasPack ? .none : selectedEffect
+        }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             // Update all settings if they changed
             slideInterval = UserDefaults.standard.slideshowInterval

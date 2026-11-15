@@ -18,6 +18,9 @@ struct SlideshowPackPurchaseView: View {
                 VStack(spacing: 12) {
                     Text("Immich Gallery+")
                         .font(.largeTitle.bold())
+                    Text("One-time purchase")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
 
                 VStack(spacing: 0) {
@@ -53,7 +56,7 @@ struct SlideshowPackPurchaseView: View {
                         }
                         .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
                         .focused($focusedAction, equals: .purchase)
-                        .disabled(purchaseManager.isPurchasing || purchaseManager.product == nil)
+                        .disabled(purchaseManager.isPurchasing || purchaseManager.isRestoring || purchaseManager.product == nil)
                     }
 
                     Button {
@@ -66,7 +69,7 @@ struct SlideshowPackPurchaseView: View {
                     .focused($focusedAction, equals: .preview)
 
                     if !purchaseManager.hasSlideshowPack {
-                        Button("Restore Purchases") {
+                        Button(purchaseManager.isRestoring ? "Restoring…" : "Restore Purchases") {
                             Task {
                                 await purchaseManager.restorePurchases()
                                 if purchaseManager.hasSlideshowPack {
@@ -77,15 +80,19 @@ struct SlideshowPackPurchaseView: View {
                         }
                         .buttonStyle(SettingsActionButtonStyle())
                         .focused($focusedAction, equals: .restore)
+                        .disabled(purchaseManager.isRestoring || purchaseManager.isPurchasing)
 
                         if purchaseManager.product == nil {
-                            Button("Retry Loading") { Task { await purchaseManager.loadProduct() } }
-                                .buttonStyle(SettingsActionButtonStyle())
-                                .focused($focusedAction, equals: .retry)
+                            Button(purchaseManager.isLoading ? "Loading…" : "Retry Loading") {
+                                Task { await purchaseManager.loadProduct() }
+                            }
+                            .buttonStyle(SettingsActionButtonStyle())
+                            .focused($focusedAction, equals: .retry)
+                            .disabled(purchaseManager.isLoading)
                         }
                     }
 
-                    if let message = purchaseManager.errorMessage {
+                    if let message = purchaseManager.errorMessage ?? purchaseManager.statusMessage {
                         Text(message)
                             .font(.callout)
                             .foregroundStyle(.secondary)

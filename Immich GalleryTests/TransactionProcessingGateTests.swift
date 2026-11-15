@@ -36,9 +36,30 @@ struct TransactionProcessingGateTests {
         #expect(calls == 2)
     }
 
-    @Test func doesNotCoalesceRevocationWithOriginalDelivery() async {
+    @Test func revocationIsProcessedWhileOriginalDeliveryIsInFlight() async throws {
+        let gate = TransactionProcessingGate()
         let original = TransactionDeliveryKey(id: 123, revocationDate: nil)
         let revoked = TransactionDeliveryKey(id: 123, revocationDate: Date())
-        #expect(original != revoked)
+        var resumeOriginal: CheckedContinuation<Void, Never>?
+        let first = Task {
+            await gate.run(key: original) {
+                await withCheckedContinuation { resumeOriginal = $0 }
+            }
+        }
+        while resumeOriginal == nil { await Task.yield() }
+
+        var revocationProcessed = false
+        let second = Task {
+            await gate.run(key: revoked) { revocationProcessed = true }
+        }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(2))
+        while !revocationProcessed && clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(revocationProcessed)
+        resumeOriginal?.resume()
+        await first.value
+        await second.value
     }
 }

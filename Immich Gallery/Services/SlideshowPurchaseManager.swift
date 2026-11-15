@@ -11,18 +11,18 @@ final class SlideshowPurchaseManager: ObservableObject {
     @Published private(set) var hasSlideshowPack = false
     @Published private(set) var isLoading = false
     @Published private(set) var isPurchasing = false
+    @Published private(set) var isRestoring = false
+    @Published private(set) var statusMessage: String?
     @Published var errorMessage: String?
 
     private var transactionUpdatesTask: Task<Void, Never>?
     private let transactionGate = TransactionProcessingGate()
+    private var entitlementRefreshVersion = 0
+    private var entitlementRefreshTask: Task<Void, Never>?
 
-    private init() {
-        transactionUpdatesTask = Task { [weak self] in
-            for await update in Transaction.updates {
-                guard let self else { return }
-                await self.process(update)
-            }
-        }
+    init(startAutomatically: Bool = true) {
+        guard startAutomatically else { return }
+        startTransactionListener()
 
         Task {
             // Updates cover new transactions; unfinished also recovers purchases
@@ -33,39 +33,70 @@ final class SlideshowPurchaseManager: ObservableObject {
         }
     }
 
+    func startTransactionListener() {
+        guard transactionUpdatesTask == nil else { return }
+        transactionUpdatesTask = Task { [weak self] in
+            for await update in Transaction.updates {
+                guard let self else { return }
+                await self.process(update)
+            }
+        }
+    }
+
     deinit {
         transactionUpdatesTask?.cancel()
     }
 
     func loadProduct() async {
-        guard product == nil else { return }
+        guard product == nil, !isLoading else { return }
         isLoading = true
         errorMessage = nil
+        statusMessage = nil
         defer { isLoading = false }
 
         do {
             product = try await Product.products(for: [Self.productID]).first
             if product == nil {
-                errorMessage = "Purchase item unavailable. Check the StoreKit test configuration or App Store Connect product."
+                errorMessage = "Immich Gallery+ is currently unavailable. Please try again later."
             }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "Unable to load Immich Gallery+. Please check your connection and try again."
         }
     }
 
     func refreshEntitlements() async {
-        var isUnlocked = false
-        for await result in Transaction.currentEntitlements {
-            guard case .verified(let transaction) = result else { continue }
-            if transaction.productID == Self.productID,
-               transaction.revocationDate == nil {
-                isUnlocked = true
+        // A newer refresh supersedes an older snapshot. Wait for the newer
+        // refresh before returning so purchase/restore callers see its result.
+        entitlementRefreshVersion += 1
+        let version = entitlementRefreshVersion
+        let task = Task { @MainActor in
+            var isUnlocked = false
+            for await result in Transaction.currentEntitlements {
+                guard case .verified(let transaction) = result else { continue }
+                if transaction.productID == Self.productID,
+                   transaction.revocationDate == nil {
+                    isUnlocked = true
+                }
+            }
+            guard version == self.entitlementRefreshVersion else { return }
+            self.hasSlideshowPack = isUnlocked
+            if isUnlocked {
+                self.statusMessage = nil
+                self.errorMessage = nil
             }
         }
-        hasSlideshowPack = isUnlocked
+        entitlementRefreshTask = task
+        await task.value
+        while version != entitlementRefreshVersion, let latest = entitlementRefreshTask {
+            let observedVersion = entitlementRefreshVersion
+            await latest.value
+            if observedVersion == entitlementRefreshVersion { break }
+        }
+        if version == entitlementRefreshVersion { entitlementRefreshTask = nil }
     }
 
     func purchaseSlideshowPack() async -> Bool {
+        guard !isPurchasing, !isRestoring else { return false }
         guard let product else {
             await loadProduct()
             return false
@@ -73,6 +104,7 @@ final class SlideshowPurchaseManager: ObservableObject {
 
         isPurchasing = true
         errorMessage = nil
+        statusMessage = nil
         defer { isPurchasing = false }
 
         do {
@@ -80,6 +112,9 @@ final class SlideshowPurchaseManager: ObservableObject {
             case .success(let result):
                 _ = try Self.verified(result)
                 await process(result)
+                if !hasSlideshowPack {
+                    statusMessage = "Purchase completed. If the effects don't unlock, try Restore Purchases."
+                }
                 return hasSlideshowPack
             case .pending:
                 errorMessage = "Purchase pending approval. The pack will unlock when the purchase completes."
@@ -87,6 +122,7 @@ final class SlideshowPurchaseManager: ObservableObject {
             case .userCancelled:
                 return false
             @unknown default:
+                errorMessage = "The purchase could not be completed. Please try again."
                 return false
             }
         } catch {
@@ -96,12 +132,19 @@ final class SlideshowPurchaseManager: ObservableObject {
     }
 
     func restorePurchases() async {
+        guard !isRestoring, !isPurchasing else { return }
+        isRestoring = true
         errorMessage = nil
+        statusMessage = nil
+        defer { isRestoring = false }
         do {
             try await AppStore.sync()
             await refreshEntitlements()
+            if !hasSlideshowPack {
+                statusMessage = "No Immich Gallery+ purchase found for this Apple Account."
+            }
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "Unable to restore purchases. Please check your connection and try again."
         }
     }
 
