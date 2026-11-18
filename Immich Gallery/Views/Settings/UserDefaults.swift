@@ -40,7 +40,7 @@ enum VideoPlaybackMode: String, CaseIterable {
     var displayName: String {
         switch self {
         case .preferTranscoded: "Prefer transcoded"
-        case .originalOnly: "Original only"
+        case .originalOnly: "Original only - Experimental"
         }
     }
 }

@@ -9,7 +9,7 @@ struct SlideshowPackPurchaseView: View {
     var onUnlock: () -> Void = {}
 
     private enum Action: Hashable {
-        case preview, purchase, restore, retry, close
+        case introduction, preview, purchase, restore, retry, close
     }
 
     var body: some View {
@@ -23,13 +23,23 @@ struct SlideshowPackPurchaseView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                VStack(spacing: 0) {
-                    featureRow("square.grid.3x3.fill", title: "Shifting Tiles", subtitle: "A dynamic mosaic of your photos")
-                    Divider().overlay(.white.opacity(0.12))
-                    featureRow("rectangle.on.rectangle.angled", title: "Cover Flow", subtitle: "Browse your memories in motion")
-                    Divider().overlay(.white.opacity(0.12))
-                    featureRow("photo.on.rectangle.angled", title: "Photo Wall", subtitle: "A wall of moments, one at a time")
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("What do you get?")
+                        .font(.title2.bold())
+                        .foregroundStyle(.primary)
+                        .focusable()
+                        .focused($focusedAction, equals: .introduction)
+
+                    Text("For the most part, this is a donation and helps cover App Store costs. Having said that, as a thank you, currently you get three different slideshow options and the gratitude of everyone who benefits from it. You can preview the effects below.")
+
+                    Text("If you don't feel like buying, that's okay too. I have no plans to stop supporting any existing features. The app will continue to be supported as it is today.")
+
+                    Text("Have a question before you buy? Create a GitHub issue or email me if you’d like to keep it private.")
                 }
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(30)
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
 
                 VStack(spacing: 18) {
@@ -111,25 +121,10 @@ struct SlideshowPackPurchaseView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .presentationBackground(.black)
-        .onAppear { focusedAction = .preview }
+        .onAppear { focusedAction = .introduction }
         .fullScreenCover(isPresented: $showingPreview) {
             SlideshowEffectBrowser(imageEffect: $imageEffect, returnToPurchase: true)
         }
     }
 
-    private func featureRow(_ symbol: String, title: String, subtitle: String) -> some View {
-        HStack(spacing: 22) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(.blue)
-                .frame(width: 48)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(subtitle).font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 18)
-    }
 }

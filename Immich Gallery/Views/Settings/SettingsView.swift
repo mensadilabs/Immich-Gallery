@@ -148,6 +148,13 @@ struct SettingsView: View {
                     Text(authService.baseURL)
                         .font(.headline)
                         .foregroundColor(.primary)
+
+                    if purchaseManager.hasSlideshowPack {
+                        Text("Immich Gallery+")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.blue)
+                            .accessibilityLabel("Immich Gallery Plus unlocked")
+                    }
                 }
                 
                 Spacer()
@@ -190,15 +197,15 @@ struct SettingsView: View {
                 }
                 .padding(.trailing, 10)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(purchaseManager.hasSlideshowPack ? "Immich Gallery+" : "Get Immich Gallery+")
+                    Text("Get Immich Gallery+")
                         .font(.headline)
-                    Text(purchaseManager.hasSlideshowPack ? "Unlocked" : "Unlock three slideshow effects")
+                    Text("Unlock three slideshow effects")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
                 Spacer()
-                Image(systemName: purchaseManager.hasSlideshowPack ? "checkmark.circle.fill" : "chevron.right")
-                    .foregroundColor(purchaseManager.hasSlideshowPack ? .green : .blue)
+                Image(systemName: "chevron.right")
+                    .foregroundColor(.blue)
                     .font(.title3)
             }
             .padding()
@@ -336,7 +343,9 @@ struct SettingsView: View {
                     LazyVStack(spacing: 30) {
                         
                         serverInfoSection
-                        slideshowPackSection
+                        if !purchaseManager.hasSlideshowPack {
+                            slideshowPackSection
+                        }
                         userActionsSection
                         
                         // Interface Settings Section
@@ -455,7 +464,7 @@ struct SettingsView: View {
                                     )
                                 )
                                 if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
-                                    Label("Original videos may not play if their format isn't supported by Apple TV. No transcoded fallback will be used. Original access requires download permission.", systemImage: "exclamationmark.triangle.fill")
+                                    Label("Expect playback issues; please report them. No transcoded fallback. Requires download permission.", systemImage: "exclamationmark.triangle.fill")
                                         .font(.callout)
                                         .foregroundStyle(.yellow)
                                         .padding(.horizontal, 20)
