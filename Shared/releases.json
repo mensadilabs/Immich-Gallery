@@ -1,5 +1,33 @@
 [
   {
+    "version": "1.3.9",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "Immich Gallery+ slideshow effects",
+        "items": [
+          "Slideshows now support previews",
+          "Donate to unlock three new effects with an one-time purchase. Existing features remain free."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "Privacy Screen recovery",
+        "items": [
+          "Forgot your PIN? Reset the Privacy Screen by signing out all saved users."
+        ]
+      },
+      {
+        "type": "experimental",
+        "title": "Original video playback",
+        "items": [
+          "Choose to play original videos instead of preferring transcoded versions in Settings."
+        ]
+      }
+    ],
+    "releaseDate": "2026-11-18T00:00:00"
+  },
+  {
     "version": "1.3.8",
     "changes": [
       {

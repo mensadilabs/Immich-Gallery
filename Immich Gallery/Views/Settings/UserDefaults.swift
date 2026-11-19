@@ -23,7 +23,7 @@ enum SlideshowImageEffect: String, CaseIterable {
         case .kenBurns: "Pan and Zoom"
         case .kenBurnsPlus: "Pan & Zoom+"
         case .shiftingTiles: "Shifting Tiles"
-        case .coverFlow: "Cover Flow"
+        case .coverFlow: "Album Covers"
         case .photoWall: "Photo Wall"
         }
     }

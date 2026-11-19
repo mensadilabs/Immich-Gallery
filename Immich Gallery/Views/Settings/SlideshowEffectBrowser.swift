@@ -76,15 +76,19 @@ struct SlideshowEffectBrowser: View {
                     Color.black
                     if let previewEffect {
                         SlideshowView(previewEffect: previewEffect)
-                        .id(previewID)
-                        .allowsHitTesting(false)
+                            .id(previewID)
+                            .allowsHitTesting(false)
                     } else {
                         ProgressView("Loading preview…").foregroundStyle(.white)
                     }
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)
-                .clipped()
-                .cornerRadius(16)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .stroke(.white.opacity(0.35), lineWidth: 2)
+                        .allowsHitTesting(false)
+                }
 
                 if let effect = highlightedEffect {
                     Text(effect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack
@@ -105,7 +109,7 @@ struct SlideshowEffectBrowser: View {
         .task(id: focusedEffect) {
             guard let effect = focusedEffect else { return }
             highlightedEffect = effect
-            previewEffect = nil
+            // Keep the current preview and its frame visible during quick swipes.
             // Avoid starting image downloads for each item during a quick swipe.
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }

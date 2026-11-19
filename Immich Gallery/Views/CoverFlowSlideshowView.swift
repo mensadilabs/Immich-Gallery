@@ -68,10 +68,14 @@ struct CoverFlowSlideshowView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                currentDetails
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.horizontal, 68)
-                    .padding(.bottom, 54)
+                Color.clear
+                    .frame(width: coverSide, height: coverSide * 1.2)
+                    .overlay(alignment: .top) {
+                        SlideshowPhotoDetails(asset: current.asset)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .alignmentGuide(.top) { $0[.bottom] + 12 }
+                    }
+                    .offset(y: coverSide * 0.05)
                     .zIndex(50)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
@@ -164,18 +168,6 @@ struct CoverFlowSlideshowView: View {
             radius: isCurrent ? 38 : 22,
             y: isCurrent ? 24 : 14
         )
-    }
-
-    private var currentDetails: some View {
-        HStack(spacing: 18) {
-            Text(displayDate(for: current.asset))
-            if let location = displayLocation(for: current.asset) {
-                Text("•")
-                Text(location).lineLimit(1)
-            }
-        }
-        .font(.system(size: 31, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.opacity(0.72))
     }
 
     private func horizontalOffset(for position: Int) -> CGFloat {

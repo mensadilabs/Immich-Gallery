@@ -71,14 +71,28 @@ final class SlideshowPurchaseManager: ObservableObject {
         let version = entitlementRefreshVersion
         let task = Task { @MainActor in
             var isUnlocked = false
+            #if DEBUG
+            print("[Gallery+ diagnostics] Refreshing current entitlements")
+            #endif
             for await result in Transaction.currentEntitlements {
-                guard case .verified(let transaction) = result else { continue }
-                if transaction.productID == Self.productID,
-                   transaction.revocationDate == nil {
+                guard case .verified(let transaction) = result else {
+                    #if DEBUG
+                    print("[Gallery+ diagnostics] Ignored an unverified entitlement")
+                    #endif
+                    continue
+                }
+                guard transaction.productID == Self.productID else { continue }
+                #if DEBUG
+                print("[Gallery+ diagnostics] Verified Plus entitlement: environment=\(transaction.environment), revoked=\(transaction.revocationDate != nil)")
+                #endif
+                if transaction.revocationDate == nil {
                     isUnlocked = true
                 }
             }
             guard version == self.entitlementRefreshVersion else { return }
+            #if DEBUG
+            print("[Gallery+ diagnostics] Entitlement refresh complete: unlocked=\(isUnlocked)")
+            #endif
             self.hasSlideshowPack = isUnlocked
             if isUnlocked {
                 self.statusMessage = nil

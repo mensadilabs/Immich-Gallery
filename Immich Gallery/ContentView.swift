@@ -76,6 +76,8 @@ struct ContentView: View {
     @State private var isPrivacyScreenLocked = UserDefaults.standard.bool(forKey: "privacyScreenEnabled")
     @State private var privacyPINEntry = ""
     @State private var privacyPINError: String?
+    @State private var showingPrivacyResetConfirmation = false
+    @State private var isResettingPrivacyScreen = false
     @FocusState private var isPrivacyPINFocused: Bool
     @State private var inactivityTask: Task<Void, Never>?
     @State private var isInactivityMonitoringPaused = false
@@ -130,7 +132,11 @@ struct ContentView: View {
         NavigationStyle(rawValue: navigationStyle) ?? .tabs
     }
 
-    var body: some View {
+    private var isPrivacyLockVisible: Bool {
+        privacyScreenEnabled && !privacyScreenPIN.isEmpty && isPrivacyScreenLocked
+    }
+
+    private var appNavigation: some View {
         NavigationView {
             ZStack {
                 if !authService.isAuthenticated {
@@ -273,11 +279,22 @@ struct ContentView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+    }
+
+    var body: some View {
+        Group {
+            if isPrivacyLockVisible {
+                privacyScreenLockView
+            } else {
+                appNavigation
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .refreshAllTabs)) { _ in
             folderService.invalidateCache()
             refreshTrigger = UUID()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name(NotificationNames.openAsset))) { notification in
+            guard !isPrivacyLockVisible else { return }
             if let assetId = notification.userInfo?["assetId"] as? String {
                 print("ContentView: Received OpenAsset notification for asset: \(assetId)")
                 
@@ -289,6 +306,7 @@ struct ContentView: View {
                     do {
                         let asset = try await assetService.fetchAssetDetails(assetId: assetId)
                         await MainActor.run {
+                            guard !isPrivacyLockVisible else { return }
                             deepLinkedAssetIndex = 0
                             deepLinkedAsset = asset
                             deepLinkAssetId = nil
@@ -334,6 +352,10 @@ struct ContentView: View {
                     isPrivacyScreenLocked = true
                     privacyPINEntry = ""
                     privacyPINError = nil
+                    showingAutoSlideshow = false
+                    deepLinkedAsset = nil
+                    deepLinkAssetId = nil
+                    showWhatsNew = false
                 }
             @unknown default:
                 cancelIdleSlideshowTasks()
@@ -359,13 +381,6 @@ struct ContentView: View {
                 authenticationService: authService,
                 currentAssetIndex: $deepLinkedAssetIndex
             )
-        }
-        .overlay {
-            if privacyScreenEnabled && !privacyScreenPIN.isEmpty && isPrivacyScreenLocked {
-                privacyScreenLockView
-                    .transition(.opacity)
-                    .zIndex(10)
-            }
         }
     }
 
@@ -402,9 +417,26 @@ struct ContentView: View {
                     .foregroundStyle(.red)
             }
 
-            Button("Unlock", action: unlockPrivacyScreen)
-                .buttonStyle(.borderedProminent)
-                .disabled(privacyPINEntry.count != 4)
+            HStack(spacing: 24) {
+                Button("Unlock", action: unlockPrivacyScreen)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(privacyPINEntry.count != 4 || isResettingPrivacyScreen)
+
+                Button("Forgot PIN?") {
+                    showingPrivacyResetConfirmation = true
+                }
+                .buttonStyle(.bordered)
+                .foregroundStyle(.red)
+                .disabled(isResettingPrivacyScreen)
+            }
+        }
+        .alert("Reset Privacy Screen?", isPresented: $showingPrivacyResetConfirmation) {
+            Button("Cancel", role: .cancel) { }
+            Button("Clear PIN and Sign Out All Users", role: .destructive) {
+                Task { await resetPrivacyScreen() }
+            }
+        } message: {
+            Text("This clears the PIN and removes all saved users from this Apple TV. Everyone will need to sign in again. Your Immich data will not be deleted.")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
@@ -414,8 +446,30 @@ struct ContentView: View {
         .onExitCommand {}
     }
 
+    @MainActor
+    private func resetPrivacyScreen() async {
+        guard !isResettingPrivacyScreen else { return }
+        isResettingPrivacyScreen = true
+        defer { isResettingPrivacyScreen = false }
+
+        do {
+            try await authService.signOutAllUsers()
+            cancelIdleSlideshowTasks()
+            showingAutoSlideshow = false
+            deepLinkedAsset = nil
+            showWhatsNew = false
+            privacyPINEntry = ""
+            privacyPINError = nil
+            privacyScreenPIN = ""
+            privacyScreenEnabled = false
+            isPrivacyScreenLocked = false
+        } catch {
+            privacyPINError = "Could not remove saved users. Please try again."
+        }
+    }
+
     private func unlockPrivacyScreen() {
-        guard privacyPINEntry.count == 4 else { return }
+        guard !isResettingPrivacyScreen, privacyPINEntry.count == 4 else { return }
         if privacyPINEntry == privacyScreenPIN {
             isPrivacyScreenLocked = false
             privacyPINEntry = ""

@@ -23,25 +23,6 @@ struct PhotoWallSlideshowView: View {
     @Namespace private var photoTransition
     @State private var isFeatured = false
     @State private var hasFeaturedCurrent = false
-    @State private var entrance: FeaturedEntrance = .expand
-
-    private enum FeaturedEntrance: CaseIterable {
-        case expand, slideLeft, slideRight, slideUp, slideDown, fade, zoom
-
-        func transition(in size: CGSize) -> AnyTransition {
-            let offset: CGSize
-            switch self {
-            case .slideLeft: offset = CGSize(width: -size.width, height: 0)
-            case .slideRight: offset = CGSize(width: size.width, height: 0)
-            case .slideUp: offset = CGSize(width: 0, height: -size.height)
-            case .slideDown: offset = CGSize(width: 0, height: size.height)
-            case .zoom: return .scale(scale: 0.55).combined(with: .opacity)
-            case .expand, .fade: return .opacity
-            }
-            return .offset(offset).combined(with: .opacity)
-        }
-    }
-
     private let columnCount = 5
     private let rowCount = 3
     private let initialWallDuration: TimeInterval = 0.55
@@ -74,8 +55,6 @@ struct PhotoWallSlideshowView: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                wallBackground
-
                 ZStack {
                     ForEach(slots) { slot in
                         if let photo = slot.photo {
@@ -93,25 +72,17 @@ struct PhotoWallSlideshowView: View {
                 .blur(radius: isFeatured ? 5 : 0)
 
                 if isFeatured {
-                    if entrance == .expand {
-                        featuredPhoto(in: geometry.size)
-                            .matchedGeometryEffect(id: current.id, in: photoTransition)
-                            .zIndex(10)
-                    } else {
-                        featuredPhoto(in: geometry.size)
-                            .transition(.asymmetric(
-                                insertion: entrance.transition(in: geometry.size),
-                                removal: .opacity
-                            ))
-                            .zIndex(10)
-                    }
-                }
+                    featuredPhoto(in: geometry.size)
+                        .matchedGeometryEffect(id: current.id, in: photoTransition)
+                        .zIndex(10)
 
-                if isFeatured {
-                    currentDetails
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                        .padding(.horizontal, 68)
-                        .padding(.bottom, 52)
+                    Color.clear
+                        .frame(width: geometry.size.width * 0.78, height: geometry.size.height * 0.76)
+                        .overlay(alignment: .top) {
+                            SlideshowPhotoDetails(asset: current.asset)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .alignmentGuide(.top) { $0[.bottom] + 12 }
+                        }
                         .zIndex(20)
                         .transition(.opacity)
                 }
@@ -119,6 +90,7 @@ struct PhotoWallSlideshowView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
+        .background(wallBackground)
         .task(id: current.id) {
             await runCurrentPhotoAnimation()
         }
@@ -138,12 +110,8 @@ struct PhotoWallSlideshowView: View {
                 Color.clear
                     .frame(width: layout.size.width, height: layout.size.height)
             } else {
-                if entrance == .expand {
-                    framedPhoto(photo, slot: slot.index, size: layout.size)
-                        .matchedGeometryEffect(id: photo.id, in: photoTransition)
-                } else {
-                    framedPhoto(photo, slot: slot.index, size: layout.size)
-                }
+                framedPhoto(photo, slot: slot.index, size: layout.size)
+                    .matchedGeometryEffect(id: photo.id, in: photoTransition)
             }
         }
     }
@@ -283,23 +251,10 @@ struct PhotoWallSlideshowView: View {
         }
     }
 
-    private var currentDetails: some View {
-        HStack(spacing: 18) {
-            Text(displayDate(for: current.asset))
-            if let location = displayLocation(for: current.asset) {
-                Text("•")
-                Text(location).lineLimit(1)
-            }
-        }
-        .font(.system(size: 31, weight: .medium, design: .rounded))
-        .foregroundStyle(.white.opacity(0.8))
-    }
-
     @MainActor
     private func runCurrentPhotoAnimation() async {
         isFeatured = false
         hasFeaturedCurrent = false
-        entrance = FeaturedEntrance.allCases.randomElement() ?? .expand
 
         await Task.yield()
         guard !Task.isCancelled else { return }
