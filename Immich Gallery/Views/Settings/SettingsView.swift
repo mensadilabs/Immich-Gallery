@@ -93,6 +93,7 @@ struct SettingsView: View {
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
+    @AppStorage(UserDefaultsKeys.loopVideos) private var loopVideos = false
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -474,6 +475,20 @@ struct SettingsView: View {
                                         .padding(.horizontal, 20)
                                         .padding(.vertical, 12)
                                 }
+                                SettingsRow(
+                                    icon: "repeat",
+                                    title: "Loop Videos",
+                                    subtitle: "Restart videos from the beginning when they finish.",
+                                    content: AnyView(
+                                        Picker("Loop Videos", selection: $loopVideos) {
+                                            Text("Off").tag(false)
+                                            Text("On").tag(true)
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: loopVideos
+                                )
                             })
                         }
 
