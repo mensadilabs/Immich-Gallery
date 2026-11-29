@@ -256,6 +256,9 @@ class UserManager: ObservableObject {
         try storage.removeAllUserData()
         
         await MainActor.run {
+            for user in savedUsers {
+                clearHTTPCookies(for: user.serverURL)
+            }
             savedUsers.removeAll()
             currentUser = nil
             clearCurrentUserId()

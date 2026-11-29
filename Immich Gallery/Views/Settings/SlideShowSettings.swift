@@ -11,13 +11,6 @@ import SwiftUI
 
 // MARK: - Slideshow Settings Component
 
-private enum SlideshowImageEffect: String {
-    case none
-    case reflections
-    case kenBurns
-    case kenBurnsPlus
-}
-
 struct SlideshowSettings: View {
     @Binding var slideshowInterval: Double
     @Binding var slideshowBackgroundColor: String
@@ -26,50 +19,13 @@ struct SlideshowSettings: View {
     @Binding var showCurrentTimeWidget: Bool
     @Binding var photoDateDisplayMode: String
     @Binding var showLocationOverlay: Bool
-    @Binding var enableReflections: Bool
-    @Binding var enableKenBurns: Bool
-    @Binding var enableDynamicTransitions: Bool
+    @Binding var imageEffect: String
     @Binding var enableShuffle: Bool
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
     @FocusState.Binding var focusedColor: String?
     @State private var showPerformanceAlert = false
-
-    private var imageEffectSelection: Binding<SlideshowImageEffect> {
-        Binding(
-            get: {
-                if enableKenBurns && enableDynamicTransitions {
-                    return .kenBurnsPlus
-                } else if enableKenBurns {
-                    return .kenBurns
-                } else if enableReflections {
-                    return .reflections
-                } else {
-                    return .none
-                }
-            },
-            set: { newValue in
-                switch newValue {
-                case .kenBurnsPlus:
-                    enableKenBurns = true
-                    enableReflections = false
-                    enableDynamicTransitions = true
-                case .kenBurns:
-                    enableKenBurns = true
-                    enableReflections = false
-                    enableDynamicTransitions = false
-                case .reflections:
-                    enableKenBurns = false
-                    enableReflections = true
-                    enableDynamicTransitions = false
-                case .none:
-                    enableKenBurns = false
-                    enableReflections = false
-                    enableDynamicTransitions = false
-                }
-            }
-        )
-    }
+    @State private var showEffectBrowser = false
     
     
     var body: some View {
@@ -182,13 +138,10 @@ struct SlideshowSettings: View {
                 title: "Image Effects",
                 subtitle: "Choose visual effects for slideshow images",
                 content: AnyView(
-                    Picker("Image Effects", selection: imageEffectSelection) {
-                        Text("None").tag(SlideshowImageEffect.none)
-                        Text("Reflections").tag(SlideshowImageEffect.reflections)
-                        Text("Pan and Zoom").tag(SlideshowImageEffect.kenBurns)
-                        Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
+                    Button((SlideshowImageEffect(rawValue: imageEffect) ?? .none).displayName) {
+                        showEffectBrowser = true
                     }
-                    .pickerStyle(.menu)
+                    .buttonStyle(SettingsActionButtonStyle())
                     .frame(width: 400, alignment: .trailing)
                 )
             )
@@ -286,6 +239,9 @@ struct SlideshowSettings: View {
             .opacity(hideOverlay ? 0.4 : 1.0)
             .disabled(hideOverlay)
         }
+        .fullScreenCover(isPresented: $showEffectBrowser) {
+            SlideshowEffectBrowser(imageEffect: $imageEffect)
+        }
         .alert("Performance Warning", isPresented: $showPerformanceAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Enable Auto Color") {
@@ -318,9 +274,7 @@ struct SlideshowSettings: View {
     @State var showCurrentTimeWidget = true
     @State var photoDateDisplayMode = "dateAndTime"
     @State var showLocationOverlay = true
-    @State var enableReflections = true
-    @State var enableKenBurns = false
-    @State var enableDynamicTransitions = false
+    @State var imageEffect = SlideshowImageEffect.reflections.rawValue
     @State var enableShuffle = false
     @FocusState var isMinusFocused: Bool
     @FocusState var isPlusFocused: Bool
@@ -334,9 +288,7 @@ struct SlideshowSettings: View {
         showCurrentTimeWidget: $showCurrentTimeWidget,
         photoDateDisplayMode: $photoDateDisplayMode,
         showLocationOverlay: $showLocationOverlay,
-        enableReflections: $enableReflections,
-        enableKenBurns: $enableKenBurns,
-        enableDynamicTransitions: $enableDynamicTransitions,
+        imageEffect: $imageEffect,
         enableShuffle: $enableShuffle,
         isMinusFocused: $isMinusFocused,
         isPlusFocused: $isPlusFocused,

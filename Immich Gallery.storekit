@@ -1,0 +1,29 @@
+{
+  "identifier": "ImmichGalleryLocalPurchases",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "9.99",
+      "familyShareable": false,
+      "internalID": "slideshow-pack-local-test",
+      "localizations": [
+        {
+          "description": "Unlock Shifting Tiles, Album Covers, and Photo Wall slideshow effects.",
+          "displayName": "Slideshow Pack",
+          "locale": "en_US"
+        }
+      ],
+      "productID": "com.mensadi.immich_gallery.slideshow_pack",
+      "referenceName": "Slideshow Pack One-Time Unlock",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_applicationInternalID": "",
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": []
+}

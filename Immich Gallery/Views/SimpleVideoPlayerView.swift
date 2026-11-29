@@ -7,31 +7,100 @@
 
 import SwiftUI
 import AVKit
+import Combine
 
-/// Lightweight video player that relies on AVPlayer without custom observers.
+@MainActor
+private final class SimpleVideoPlayerModel: ObservableObject {
+    @Published private(set) var player: AVPlayer?
+    @Published private(set) var isLoading = true
+    @Published private(set) var errorMessage: String?
+
+    private var observers = Set<AnyCancellable>()
+    private var loadID = UUID()
+
+    func load(asset: ImmichAsset, assetService: AssetService, authenticationService: AuthenticationService) async {
+        stop()
+        let requestID = loadID
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            let url = try await assetService.loadVideoURL(asset: asset)
+            guard !Task.isCancelled, requestID == loadID else { return }
+            let headers = authenticationService.getAuthHeaders()
+            let options: [String: Any]? = headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
+            let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+            // Observe before attaching the item, so fast failures are not lost.
+            let player = AVPlayer()
+            self.player = player
+
+            item.publisher(for: \.status, options: [.initial, .new])
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self, weak item] status in
+                    guard let self, let item, self.loadID == requestID, self.player?.currentItem === item, self.errorMessage == nil else { return }
+                    switch status {
+                    case .readyToPlay:
+                        self.isLoading = false
+                        self.player?.play()
+                    case .failed:
+                        self.showFailure(item.error)
+                    case .unknown:
+                        break
+                    @unknown default:
+                        break
+                    }
+                }
+                .store(in: &observers)
+
+            NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime, object: item)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self, weak item] notification in
+                    guard let self, let item, self.loadID == requestID, self.player?.currentItem === item else { return }
+                    let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                    self.showFailure(error ?? item.error)
+                }
+                .store(in: &observers)
+            player.replaceCurrentItem(with: item)
+        } catch {
+            guard !Task.isCancelled, requestID == loadID else { return }
+            showFailure(error)
+        }
+    }
+
+    func stop() {
+        loadID = UUID()
+        isLoading = false
+        observers.removeAll()
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+    }
+
+    private func showFailure(_ error: Error?) {
+        debugLog("Video playback failed: \(error?.localizedDescription ?? "unknown error")")
+        player?.pause()
+        isLoading = false
+        errorMessage = "Check your connection and access permissions. This video format may not be supported by Apple TV."
+    }
+}
+
 struct SimpleVideoPlayerView: View {
     let asset: ImmichAsset
     @ObservedObject var assetService: AssetService
     @ObservedObject var authenticationService: AuthenticationService
-
-    @State private var player: AVPlayer?
-    @State private var isLoading = true
-    @State private var errorMessage: String?
-    @State private var hasAttemptedLoad = false
+    @StateObject private var model = SimpleVideoPlayerModel()
+    @FocusState private var retryFocused: Bool
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let player = player {
+            if let player = model.player, model.errorMessage == nil {
                 VideoPlayer(player: player)
                     .ignoresSafeArea()
-                    .onAppear {
-                        player.play()
-                    }
             }
 
-            if isLoading {
+            if model.isLoading {
                 VStack(spacing: 16) {
                     ProgressView()
                         .progressViewStyle(CircularProgressViewStyle(tint: .white))
@@ -42,7 +111,7 @@ struct SimpleVideoPlayerView: View {
                 }
             }
 
-            if let message = errorMessage {
+            if let message = model.errorMessage {
                 VStack(spacing: 20) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 60))
@@ -55,60 +124,17 @@ struct SimpleVideoPlayerView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                     Button("Try Again") {
-                        Task {
-                            await loadVideoIfNeeded(force: true)
-                        }
+                        Task { await model.load(asset: asset, assetService: assetService, authenticationService: authenticationService) }
                     }
                     .buttonStyle(.borderedProminent)
+                    .focused($retryFocused)
                 }
+                .onAppear { retryFocused = true }
             }
         }
-        .task {
-            await loadVideoIfNeeded()
+        .task(id: asset.id) {
+            await model.load(asset: asset, assetService: assetService, authenticationService: authenticationService)
         }
-        .onDisappear {
-            player?.pause()
-            player = nil
-            hasAttemptedLoad = false
-        }
-    }
-
-    private func loadVideoIfNeeded(force: Bool = false) async {
-        guard (!hasAttemptedLoad || force) else { return }
-
-        await MainActor.run {
-            hasAttemptedLoad = true
-            isLoading = true
-            errorMessage = nil
-        }
-
-        do {
-            let videoURL = try await assetService.loadVideoURL(asset: asset)
-            let headers = authenticationService.getAuthHeaders()
-
-            let urlAsset: AVURLAsset
-            if headers.isEmpty {
-                urlAsset = AVURLAsset(url: videoURL)
-            } else {
-                urlAsset = AVURLAsset(
-                    url: videoURL,
-                    options: ["AVURLAssetHTTPHeaderFieldsKey": headers]
-                )
-            }
-
-            let playerItem = AVPlayerItem(asset: urlAsset)
-            let player = AVPlayer(playerItem: playerItem)
-
-            await MainActor.run {
-                self.player = player
-                self.player?.play()
-                self.isLoading = false
-            }
-        } catch {
-            await MainActor.run {
-                self.errorMessage = error.localizedDescription
-                self.isLoading = false
-            }
-        }
+        .onDisappear { model.stop() }
     }
 }

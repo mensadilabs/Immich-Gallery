@@ -72,11 +72,9 @@ class HybridUserStorage: UserStorage {
     // MARK: - Cleanup
     
     func removeAllUserData() throws {
-        // Remove all user data from UserDefaults
-        try userStorage.removeAllUserData()
-        
-        // Remove all tokens from Keychain
+        // Keep the account records available for retry if Keychain removal fails.
         try tokenStorage.removeAllTokens()
+        try userStorage.removeAllUserData()
         
         print("HybridUserStorage: Removed all data from UserDefaults and Keychain")
     }

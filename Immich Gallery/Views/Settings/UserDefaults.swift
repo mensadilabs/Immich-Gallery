@@ -6,8 +6,52 @@
 //
 
 import Foundation
+
+enum SlideshowImageEffect: String, CaseIterable {
+    case none
+    case reflections
+    case kenBurns
+    case kenBurnsPlus
+    case shiftingTiles
+    case coverFlow
+    case photoWall
+
+    var displayName: String {
+        switch self {
+        case .none: "None"
+        case .reflections: "Reflections"
+        case .kenBurns: "Pan and Zoom"
+        case .kenBurnsPlus: "Pan & Zoom+"
+        case .shiftingTiles: "Shifting Tiles"
+        case .coverFlow: "Album Covers"
+        case .photoWall: "Photo Wall"
+        }
+    }
+
+    var requiresSlideshowPack: Bool {
+        self == .shiftingTiles || self == .coverFlow || self == .photoWall
+    }
+}
+
+enum VideoPlaybackMode: String, CaseIterable {
+    case preferTranscoded
+    case originalOnly
+
+    var displayName: String {
+        switch self {
+        case .preferTranscoded: "Prefer transcoded"
+        case .originalOnly: "Original only - Experimental"
+        }
+    }
+}
+
 // Extension to make overlay setting easily accessible throughout the app
 extension UserDefaults {
+    var videoPlaybackMode: VideoPlaybackMode {
+        get { VideoPlaybackMode(rawValue: string(forKey: UserDefaultsKeys.videoPlaybackMode) ?? "") ?? .preferTranscoded }
+        set { set(newValue.rawValue, forKey: UserDefaultsKeys.videoPlaybackMode) }
+    }
+
     var autoSlideshowTimeout: Int {
         get {
             let value = integer(forKey: UserDefaultsKeys.autoSlideshowTimeout)
@@ -82,6 +126,33 @@ extension UserDefaults {
     var enableDynamicTransitions: Bool {
         get { bool(forKey: UserDefaultsKeys.enableDynamicTransitions) }
         set { set(newValue, forKey: UserDefaultsKeys.enableDynamicTransitions) }
+    }
+
+    var enableShiftingTiles: Bool {
+        get { bool(forKey: UserDefaultsKeys.enableShiftingTiles) }
+        set { set(newValue, forKey: UserDefaultsKeys.enableShiftingTiles) }
+    }
+
+    var slideshowImageEffect: SlideshowImageEffect {
+        get {
+            if let rawValue = string(forKey: UserDefaultsKeys.slideshowImageEffect),
+               let effect = SlideshowImageEffect(rawValue: rawValue) {
+                return effect
+            }
+            // Builds containing the first draft used this temporary value.
+            if string(forKey: UserDefaultsKeys.slideshowImageEffect) == "ipodAlbum" {
+                return .coverFlow
+            }
+
+            // Preserve the user's existing effect when upgrading from the legacy
+            // set of mutually-exclusive Boolean preferences.
+            if enableShiftingTiles { return .shiftingTiles }
+            if enableKenBurnsEffect && enableDynamicTransitions { return .kenBurnsPlus }
+            if enableKenBurnsEffect { return .kenBurns }
+            if enableReflectionsInSlideshow { return .reflections }
+            return .none
+        }
+        set { set(newValue.rawValue, forKey: UserDefaultsKeys.slideshowImageEffect) }
     }
     
     var enableSlideshowShuffle: Bool {

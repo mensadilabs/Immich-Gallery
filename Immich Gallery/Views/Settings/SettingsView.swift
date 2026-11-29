@@ -59,6 +59,8 @@ struct SettingsRow: View {
 
 struct SettingsView: View {
     @ObservedObject private var thumbnailCache = ThumbnailCache.shared
+    @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
+    @State private var showingSlideshowPack = false
     @ObservedObject var authService: AuthenticationService
     @ObservedObject var userManager: UserManager
     @State private var showingClearCacheAlert = false
@@ -87,11 +89,10 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
-    @AppStorage("enableReflectionsInSlideshow") private var enableReflectionsInSlideshow = true
-    @AppStorage("enableKenBurnsEffect") private var enableKenBurnsEffect = false
-    @AppStorage("enableDynamicTransitions") private var enableDynamicTransitions = false
+    @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
+    @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -147,6 +148,13 @@ struct SettingsView: View {
                     Text(authService.baseURL)
                         .font(.headline)
                         .foregroundColor(.primary)
+
+                    if purchaseManager.hasSlideshowPack {
+                        Text("Immich Gallery+")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.blue)
+                            .accessibilityLabel("Immich Gallery Plus unlocked")
+                    }
                 }
                 
                 Spacer()
@@ -174,6 +182,39 @@ struct SettingsView: View {
         }
         .buttonStyle(CardButtonStyle())
     }
+    private var slideshowPackSection: some View {
+        Button {
+            showingSlideshowPack = true
+        } label: {
+            HStack(spacing: 16) {
+                ZStack {
+                    Circle()
+                        .fill(Color.blue.opacity(0.1))
+                        .frame(width: 100, height: 100)
+                    Image(systemName: "sparkles.tv")
+                        .foregroundColor(.blue)
+                        .font(.system(size: 40))
+                }
+                .padding(.trailing, 10)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Get Immich Gallery+")
+                        .font(.headline)
+                    Text("Unlock three slideshow effects")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .foregroundColor(.blue)
+                    .font(.title3)
+            }
+            .padding()
+            .background(Color.blue.opacity(0.05))
+            .cornerRadius(12)
+        }
+        .buttonStyle(CardButtonStyle())
+    }
+
     private var userActionsSection: some View {
         VStack(spacing: 16) {
             if userManager.savedUsers.count > 0 {
@@ -302,6 +343,9 @@ struct SettingsView: View {
                     LazyVStack(spacing: 30) {
                         
                         serverInfoSection
+                        if !purchaseManager.hasSlideshowPack {
+                            slideshowPackSection
+                        }
                         userActionsSection
                         
                         // Interface Settings Section
@@ -400,6 +444,35 @@ struct SettingsView: View {
                             )
                         }
                         
+                        SettingsSection(title: "Video Playback") {
+                            AnyView(VStack(alignment: .leading, spacing: 12) {
+                                SettingsRow(
+                                    icon: "play.rectangle",
+                                    title: "Video Source",
+                                    subtitle: "Prefer transcoded uses the original when no transcode is available.",
+                                    content: AnyView(
+                                        Picker("Video Source", selection: Binding(
+                                            get: { VideoPlaybackMode(rawValue: videoPlaybackMode) ?? .preferTranscoded },
+                                            set: { videoPlaybackMode = $0.rawValue }
+                                        )) {
+                                            ForEach(VideoPlaybackMode.allCases, id: \.self) { mode in
+                                                Text(mode.displayName).tag(mode)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 350, alignment: .trailing)
+                                    )
+                                )
+                                if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
+                                    Label("Expect playback issues; please report them. No transcoded fallback. Requires download permission.", systemImage: "exclamationmark.triangle.fill")
+                                        .font(.callout)
+                                        .foregroundStyle(.yellow)
+                                        .padding(.horizontal, 20)
+                                        .padding(.vertical, 12)
+                                }
+                            })
+                        }
+
                         // TopShelf Settings Section
                         SettingsSection(title: "Top Shelf") {
                             AnyView(VStack(spacing: 12) {
@@ -484,9 +557,7 @@ struct SettingsView: View {
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
                                     photoDateDisplayMode: $photoDateDisplayMode,
                                     showLocationOverlay: $showLocationOverlay,
-                                    enableReflections: $enableReflectionsInSlideshow,
-                                    enableKenBurns: $enableKenBurnsEffect,
-                                    enableDynamicTransitions: $enableDynamicTransitions,
+                                    imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
@@ -756,6 +827,9 @@ struct SettingsView: View {
                 WhatsNewView(onDismiss: {
                     showingWhatsNew = false
                 })
+            }
+            .sheet(isPresented: $showingSlideshowPack) {
+                SlideshowPackPurchaseView()
             }
             .sheet(isPresented: $showingVisibleTabs) {
                 VisibleTabsSettingsView(
@@ -1042,7 +1116,6 @@ private struct PrivacyPINSetupView: View {
     
     let networkService = NetworkService(userManager: userManager)
     let authService = AuthenticationService(networkService: networkService, userManager: userManager)
-    let assetService = AssetService(networkService: networkService)
     
     return SettingsView(authService: authService, userManager: userManager)
 }

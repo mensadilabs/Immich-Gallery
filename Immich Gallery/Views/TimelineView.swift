@@ -35,7 +35,7 @@ struct TimelineView: View {
 
         var iconName: String {
             switch self {
-            case .all: "photo.on.rectangle.angled"
+            case .all: "video"
             case .video: "video.fill"
             }
         }
@@ -331,6 +331,7 @@ struct TimelineView: View {
 
             Button(action: toggleMediaFilter) {
                 Image(systemName: mediaFilter.iconName)
+                    .foregroundStyle(mediaFilter == .video ? Color.accentColor : Color.primary)
             }
             .buttonStyle(.bordered)
             .focused($focusedToolbarButton, equals: .mediaType)
