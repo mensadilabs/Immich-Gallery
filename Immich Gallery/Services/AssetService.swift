@@ -17,6 +17,10 @@ enum SearchSuggestionType: String, CaseIterable {
     case cameraLensModel = "camera-lens-model"
 }
 
+enum AssetImageQuality {
+    case thumbnail, preview, original
+}
+
 /// Service responsible for asset fetching, searching, and image loading
 class AssetService: ObservableObject {
     private let networkService: NetworkService
@@ -466,6 +470,22 @@ class AssetService: ObservableObject {
         return UIImage(data: data)
     }
 
+    /// Unified cached image entry point. Originals are memory-only; smaller
+    /// server-generated variants share the thumbnail memory and disk cache.
+    func image(for asset: ImmichAsset, quality: AssetImageQuality) async throws -> UIImage? {
+        switch quality {
+        case .original:
+            return try await ThumbnailCache.shared.getOriginal(for: asset.id) {
+                try await self.loadFullImage(asset: asset)
+            }
+        case .thumbnail, .preview:
+            let size = quality == .thumbnail ? "thumbnail" : "preview"
+            return try await ThumbnailCache.shared.getThumbnail(for: asset.id, size: size) {
+                try await self.loadImage(assetId: asset.id, size: size)
+            }
+        }
+    }
+
     func loadFullImage(asset: ImmichAsset) async throws -> UIImage? {
         guard asset.type == .image else {
             print("AssetService: Skipping full image load for non-image asset \(asset.id)")
@@ -552,7 +572,13 @@ class AssetService: ObservableObject {
 
     func loadVideoURL(asset: ImmichAsset) async throws -> URL {
         guard asset.type == .video else { throw ImmichError.clientError(400) }
-        let endpoint = "/api/assets/\(asset.id)/video/playback"
+        let endpoint: String
+        switch UserDefaults.standard.videoPlaybackMode {
+        case .preferTranscoded:
+            endpoint = "/api/assets/\(asset.id)/video/playback"
+        case .originalOnly:
+            endpoint = "/api/assets/\(asset.id)/original"
+        }
         guard let url = URL(string: "\(networkService.baseURL)\(endpoint)") else {
             throw ImmichError.invalidURL
         }

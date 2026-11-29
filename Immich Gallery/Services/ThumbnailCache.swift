@@ -19,6 +19,10 @@ class ThumbnailCache: NSObject, ObservableObject {
     
     // MARK: - Cache Storage
     private var memoryCache = NSCache<NSString, CachedImage>()
+    // Originals are much larger than thumbnails; never put them on disk or let
+    // them evict the thumbnail cache. NSCache can discard them under pressure.
+    private let originalCache = NSCache<NSString, UIImage>()
+    private let maxOriginalMemoryCost = 128 * 1024 * 1024
     private let diskCacheQueue = DispatchQueue(label: "com.immich.thumbnailcache.disk", qos: .utility)
     private let cacheDirectory: URL
 
@@ -44,6 +48,8 @@ class ThumbnailCache: NSObject, ObservableObject {
         memoryCache.totalCostLimit = maxMemoryCacheSize
         memoryCache.countLimit = maxMemoryCacheCount
         memoryCache.delegate = self
+        originalCache.totalCostLimit = maxOriginalMemoryCost
+        originalCache.countLimit = 4
         
         // Create cache directory if it doesn't exist
         do {
@@ -110,6 +116,18 @@ class ThumbnailCache: NSObject, ObservableObject {
         return serverImage
     }
 
+    /// Originals use a separate, bounded memory-only cache.
+    func getOriginal(for assetId: String, loadFromServer: () async throws -> UIImage?) async throws -> UIImage? {
+        if let image = originalCache.object(forKey: assetId as NSString) { return image }
+        guard let image = try await loadFromServer() else { return nil }
+        guard !Task.isCancelled else { return image }
+        let cost = image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+        if cost > 0 && cost <= maxOriginalMemoryCost {
+            originalCache.setObject(image, forKey: assetId as NSString, cost: cost)
+        }
+        return image
+    }
+
     /// Returns a cached image only. This avoids a network request when another
     /// view wants to reuse an already-loaded thumbnail as a temporary preview.
     func cachedThumbnail(for assetId: String, size: String = "thumbnail") async -> UIImage? {
@@ -166,6 +184,7 @@ class ThumbnailCache: NSObject, ObservableObject {
     func clearAllCaches() {
         // Clear memory cache
         memoryCache.removeAllObjects()
+        originalCache.removeAllObjects()
         
         // Reset memory cache statistics
         DispatchQueue.main.async {

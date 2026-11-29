@@ -202,6 +202,15 @@ class AuthenticationService: ObservableObject {
         }
     }
     
+    /// Remove all saved accounts before returning to the sign-in screen.
+    @MainActor
+    func signOutAllUsers() async throws {
+        try await userManager.clearAllUsers()
+        networkService.clearCredentials()
+        currentUser = nil
+        isAuthenticated = false
+    }
+
     func switchUser(_ user: SavedUser) async throws {
         let token = try await userManager.switchToUser(user)
         

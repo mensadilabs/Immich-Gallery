@@ -384,7 +384,7 @@ struct FullScreenImageView: View {
                 do {
                     guard currentAsset.id == assetToLoad.id else { return }
                     print("FullScreenImageView: Loading original image for asset \(assetToLoad.id)")
-                    let originalImage = try await assetService.loadFullImage(asset: assetToLoad)
+                    let originalImage = try await assetService.image(for: assetToLoad, quality: .original)
                     try Task.checkCancellation()
                     await MainActor.run {
                         guard currentAsset.id == assetToLoad.id else { return }

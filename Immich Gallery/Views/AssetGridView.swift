@@ -14,7 +14,7 @@ struct AssetGridView: View {
 
         var iconName: String {
             switch self {
-            case .all: "photo.on.rectangle.angled"
+            case .all: "video"
             case .video: "video.fill"
             }
         }
@@ -291,7 +291,7 @@ struct AssetGridView: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: toggleMediaFilter) {
                     Image(systemName: mediaFilter.iconName)
-                        .foregroundColor(.white)
+                        .foregroundStyle(mediaFilter == .video ? Color.accentColor : Color.primary)
                 }
                 .accessibilityLabel(mediaFilter == .all ? "Show videos only" : "Show all media")
                 .accessibilityValue(mediaFilter == .all ? "All media" : "Videos only")

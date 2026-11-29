@@ -1,0 +1,255 @@
+import SwiftUI
+import UIKit
+
+struct CoverFlowPhoto: Identifiable {
+    let asset: ImmichAsset
+    let image: UIImage
+
+    var id: String { asset.id }
+}
+
+/// A passive Cover Flow carousel. Stable asset IDs let SwiftUI animate each
+/// cover from its old slot to its new one as the slideshow advances.
+struct CoverFlowSlideshowView: View {
+    let previous: [CoverFlowPhoto]
+    let current: CoverFlowPhoto
+    let featuredImage: UIImage
+    let upcoming: [CoverFlowPhoto]
+    let slideInterval: TimeInterval
+
+    @State private var currentCoverScale: CGFloat = 1
+    @State private var currentCoverOffset: CGSize = .zero
+
+    private struct PositionedPhoto: Identifiable {
+        let photo: CoverFlowPhoto
+        let position: Int
+
+        var id: String { photo.id }
+    }
+
+    private var positionedPhotos: [PositionedPhoto] {
+        var photos: [PositionedPhoto] = []
+        photos.append(contentsOf: previous.prefix(3).enumerated().map {
+            PositionedPhoto(photo: $0.element, position: -($0.offset + 1))
+        })
+        photos.append(PositionedPhoto(photo: current, position: 0))
+        photos.append(contentsOf: upcoming.prefix(3).enumerated().map {
+            PositionedPhoto(photo: $0.element, position: $0.offset + 1)
+        })
+        return photos
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let coverSide = min(geometry.size.width * 0.39, geometry.size.height * 0.66)
+
+            ZStack {
+                ambientBackground
+
+                ZStack {
+                    ForEach(positionedPhotos) { item in
+                        cover(item.photo, side: coverSide, isCurrent: item.position == 0)
+                            .scaleEffect(scale(for: item.position))
+                            .rotation3DEffect(
+                                .degrees(rotation(for: item.position)),
+                                axis: (x: 0, y: 1, z: 0),
+                                perspective: 0.62
+                            )
+                            .offset(
+                                x: horizontalOffset(for: item.position),
+                                // Reflections add visual weight below the covers,
+                                // so keep the artwork slightly above true center.
+                                y: coverSide * 0.05
+                            )
+                            .opacity(opacity(for: item.position))
+                            .zIndex(zIndex(for: item.position))
+                            .transition(.opacity.combined(with: .scale(scale: 0.78)))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                Color.clear
+                    .frame(width: coverSide, height: coverSide * 1.2)
+                    .overlay(alignment: .top) {
+                        SlideshowPhotoDetails(asset: current.asset)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .alignmentGuide(.top) { $0[.bottom] + 12 }
+                    }
+                    .offset(y: coverSide * 0.05)
+                    .zIndex(50)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .animation(.spring(response: 0.9, dampingFraction: 0.82), value: current.id)
+        .task(id: current.id) {
+            await animateCurrentCover()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityDescription)
+    }
+
+    private var ambientBackground: some View {
+        ZStack {
+            Image(uiImage: featuredImage)
+                .resizable()
+                .scaledToFill()
+                .blur(radius: 82)
+                .scaleEffect(1.18)
+                .opacity(0.42)
+                .id(current.id)
+                .transition(.opacity)
+
+            LinearGradient(
+                colors: [
+                    .black.opacity(0.42),
+                    .black.opacity(0.78),
+                    .black.opacity(0.98)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .clipped()
+        .ignoresSafeArea()
+    }
+
+    private func cover(_ photo: CoverFlowPhoto, side: CGFloat, isCurrent: Bool) -> some View {
+        VStack(spacing: 0) {
+            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
+
+            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
+                .scaleEffect(y: -1)
+                .frame(height: side * 0.2, alignment: .top)
+                .clipped()
+                .mask(
+                    LinearGradient(
+                        colors: [.white.opacity(0.3), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .opacity(isCurrent ? 0.58 : 0.3)
+        }
+        .frame(width: side)
+    }
+
+    private func artwork(_ image: UIImage, side: CGFloat, isCurrent: Bool) -> some View {
+        ZStack {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .blur(radius: 22)
+                .opacity(0.7)
+
+            Color.black.opacity(0.18)
+
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .scaleEffect(isCurrent ? currentCoverScale : 1)
+                .offset(isCurrent ? currentCoverOffset : .zero)
+
+            LinearGradient(
+                colors: [.white.opacity(0.22), .clear, .black.opacity(0.1)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .blendMode(.screen)
+        }
+        .frame(width: side, height: side)
+        .clipped()
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(.white.opacity(isCurrent ? 0.55 : 0.2), lineWidth: isCurrent ? 4 : 2)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .shadow(
+            color: .black.opacity(isCurrent ? 0.82 : 0.55),
+            radius: isCurrent ? 38 : 22,
+            y: isCurrent ? 24 : 14
+        )
+    }
+
+    private func horizontalOffset(for position: Int) -> CGFloat {
+        guard position != 0 else { return 0 }
+        let direction: CGFloat = position < 0 ? -1 : 1
+        return direction * (520 + CGFloat(abs(position) - 1) * 230)
+    }
+
+    private func rotation(for position: Int) -> Double {
+        guard position != 0 else { return 0 }
+        return position < 0 ? 56 : -56
+    }
+
+    private func scale(for position: Int) -> CGFloat {
+        switch abs(position) {
+        case 0: return 1
+        case 1: return 0.78
+        case 2: return 0.64
+        default: return 0.52
+        }
+    }
+
+    private func opacity(for position: Int) -> Double {
+        switch abs(position) {
+        case 0, 1: return 1
+        case 2: return 0.72
+        default: return 0.4
+        }
+    }
+
+    private func zIndex(for position: Int) -> Double {
+        10 - Double(abs(position))
+    }
+
+    @MainActor
+    private func animateCurrentCover() async {
+        let zoomsIn = Bool.random()
+        let startScale: CGFloat = zoomsIn ? 1.01 : 1.1
+        let endScale: CGFloat = zoomsIn ? 1.1 : 1.01
+        let startOffset = CGSize(
+            width: CGFloat.random(in: -10...10),
+            height: CGFloat.random(in: -8...8)
+        )
+        let endOffset = CGSize(
+            width: CGFloat.random(in: -16...16),
+            height: CGFloat.random(in: -12...12)
+        )
+
+        currentCoverScale = startScale
+        currentCoverOffset = startOffset
+
+        // Let SwiftUI commit the reset before beginning the slow movement. The
+        // view task is cancelled automatically when the current asset changes.
+        await Task.yield()
+        guard !Task.isCancelled else { return }
+
+        withAnimation(.linear(duration: max(1, slideInterval - 0.25))) {
+            currentCoverScale = endScale
+            currentCoverOffset = endOffset
+        }
+    }
+
+    private func displayDate(for asset: ImmichAsset) -> String {
+        DateFormatter.formatSpecificISO8601(
+            asset.exifInfo?.dateTimeOriginal ?? asset.fileCreatedAt,
+            includeTime: false
+        )
+    }
+
+    private func displayLocation(for asset: ImmichAsset) -> String? {
+        let components = [asset.exifInfo?.city, asset.exifInfo?.state, asset.exifInfo?.country]
+            .compactMap { value -> String? in
+                guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !value.isEmpty else { return nil }
+                return value
+            }
+        return components.isEmpty ? nil : components.joined(separator: ", ")
+    }
+
+    private var accessibilityDescription: String {
+        [displayDate(for: current.asset), displayLocation(for: current.asset)]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+    }
+}
