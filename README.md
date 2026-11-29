@@ -57,17 +57,33 @@ Immich Gallery is a native Apple TV app for browsing, searching, and enjoying yo
 - **Flexible Authentication**: Sign in with a password or Immich API key
 - **EXIF Data**: Inspect camera details and location metadata
 
-## Coming soon
+## In-App Purchase FAQ
 
-Preview features currently in development:
+**The why?**
 
+This is a way to fund the project so development can keep going.
+
+**What about open source?**
+
+The app, including the paid options, will stay open source.
+
+**What if I already donated or helped test?**
+
+Email me at [21.biscuits_lyre@icloud.com](mailto:21.biscuits_lyre@icloud.com) and I’ll help you get a 100% off discount code. If you donated using Buy Me a Coffee, I’ll contact you using the email provided with your donation. I’ll also contact some early testers on Reddit if we’ve talked there before.
+
+### What you get
+
+**Photo Wall**
 
 https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3
 
+**Photo Shuffle**
+
 https://github.com/user-attachments/assets/98458d38-06c9-448c-8d5c-62eeb8f549d9
 
-https://github.com/user-attachments/assets/10dc77c6-24d6-451a-b622-589aaa544229
+**Album Covers**
 
+https://github.com/user-attachments/assets/10dc77c6-24d6-451a-b622-589aaa544229
 
 
 ## Private by Design
