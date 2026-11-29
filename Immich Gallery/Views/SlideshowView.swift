@@ -15,6 +15,8 @@ struct SlideshowView: View {
     let city: String?
     let startingIndex: Int
     let isFavorite: Bool
+    let isLocked: Bool
+    let launchContext: SlideshowLaunchContext?
     @Environment(\.dismiss) private var dismiss
 
     // Services created internally
@@ -24,14 +26,17 @@ struct SlideshowView: View {
     // Asset provider created using factory - will be recreated with config if needed
     @State private var assetProvider: AssetProvider?
     @State private var slideshowConfig: SlideshowConfig?
+    @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
         self.city = city
         self.startingIndex = startingIndex
         self.isFavorite = isFavorite
+        self.isLocked = isLocked
+        self.launchContext = launchContext
 
         // Create services internally
         let userManager = UserManager()
@@ -47,11 +52,13 @@ struct SlideshowView: View {
             city: city,
             isAllPhotos: false, // Slideshow doesn't use "All Photos" mode
             isFavorite: isFavorite,
+            isLocked: isLocked,
             assetService: assetService,
             albumService: albumService,
             config: nil
         )
         _assetProvider = State(initialValue: initialProvider)
+        _enableShuffle = State(initialValue: launchContext == nil && UserDefaults.standard.enableSlideshowShuffle)
     }
     
 
@@ -66,6 +73,7 @@ struct SlideshowView: View {
     @State private var slideDirection: SlideDirection = .right
     @State private var dominantColor: Color = getBackgroundColor(UserDefaults.standard.slideshowBackgroundColor)
     @State private var isLoadingAssets = false
+    @State private var isLocatingStartingPosition = false
     @State private var hasMoreAssets = true
     @State private var currentPage = 1
     @State private var loadAssetsTask: Task<Void, Never>?
@@ -73,11 +81,16 @@ struct SlideshowView: View {
     @State private var hideImageOverlay: Bool = UserDefaults.standard.hideImageOverlay
     @State private var enableReflectionsInSlideshow: Bool = UserDefaults.standard.enableReflectionsInSlideshow
     @State private var enableKenBurnsEffect: Bool = UserDefaults.standard.enableKenBurnsEffect
+    @State private var enableDynamicTransitions: Bool = UserDefaults.standard.enableDynamicTransitions
     @State private var dimensionMultiplier:Double = UserDefaults.standard.enableReflectionsInSlideshow ?  0.9 : 1.0
     @State private var kenBurnsScale: CGFloat = 1.0
     @State private var kenBurnsOffset: CGSize = .zero
     @State private var enableShuffle: Bool = UserDefaults.standard.enableSlideshowShuffle
     @State private var isSharedAlbum: Bool = false
+    @State private var emptyQueueRetryCount = 0
+    @State private var retriedAssetIDs: Set<String> = []
+    @State private var isPreloadingImages = false
+    @State private var isRestarting = false
     @FocusState private var isFocused: Bool
     
     /// Computed property to get current Art Mode level from UserDefaults
@@ -86,8 +99,9 @@ struct SlideshowView: View {
         return ArtModeLevel(rawValue: levelString) ?? .off
     }
 
-    enum SlideDirection {
+    enum SlideDirection: CaseIterable {
         case left, right, up, down, diagonal_up_left, diagonal_up_right, diagonal_down_left, diagonal_down_right, zoom_out
+        case zoom_in, fade, rotate, flip_horizontal, flip_vertical
 
         func offset(for size: CGSize) -> CGSize {
             let w = size.width * 1.2
@@ -101,27 +115,87 @@ struct SlideshowView: View {
             case .diagonal_up_right: return CGSize(width: w, height: -h)
             case .diagonal_down_left: return CGSize(width: -w, height: h)
             case .diagonal_down_right: return CGSize(width: w, height: h)
-            case .zoom_out: return CGSize.zero
+            case .zoom_out, .zoom_in, .fade, .rotate, .flip_horizontal, .flip_vertical:
+                return CGSize.zero // These transitions stay centered
             }
         }
 
         var scale: CGFloat {
             switch self {
             case .zoom_out: return 0.1 // Scale down to nearly invisible
-            default: return 1.0 // Normal scale
+            case .zoom_in: return 1.8  // Scale up past the frame
+            default: return 1.0        // Normal scale
             }
         }
 
         var opacity: Double {
             switch self {
-            case .zoom_out: return 0.0 // Fade out
-            default: return 1.0 // Normal opacity
+            // All in-place transitions fade so the swap is seamless
+            case .zoom_out, .zoom_in, .fade, .rotate, .flip_horizontal, .flip_vertical:
+                return 0.0
+            default:
+                return 1.0 // Sliding transitions stay fully opaque
+            }
+        }
+
+        /// 2D rotation applied during the transition (for the spin effect).
+        var rotation: Angle {
+            switch self {
+            case .rotate: return .degrees(90)
+            default: return .zero
+            }
+        }
+
+        /// 3D rotation (angle + axis) applied during the transition (for flip effects).
+        var rotation3D: (angle: Double, axis: (x: CGFloat, y: CGFloat, z: CGFloat)) {
+            switch self {
+            case .flip_horizontal: return (90, (x: 0, y: 1, z: 0))
+            case .flip_vertical:   return (90, (x: 1, y: 0, z: 0))
+            default:               return (0, (x: 0, y: 1, z: 0))
             }
         }
     }
 
     // Global slide animation duration for both slide-in and slide-out
     private let slideAnimationDuration: Double = 1.5
+
+    // Backoff used when the advance timer fires with nothing loaded yet. Retrying
+    // keeps the slideshow moving once images arrive; backing off stops a slow or
+    // down server from being hammered.
+    private static let emptyQueueRetryDelays: [TimeInterval] = [2, 5, 15]
+
+    // Transitions picked at random for each new image. Declared once as static
+    // constants so they aren't reallocated on every slide advance.
+    //
+    // `basicTransitionPool` is the classic slide/zoom set used by the standard
+    // effects — a flat list picked uniformly.
+    private static let basicTransitionPool: [SlideDirection] = [
+        .left, .right, .up, .down,
+        .diagonal_up_left, .diagonal_up_right, .diagonal_down_left, .diagonal_down_right,
+        .zoom_out
+    ]
+
+    // For the "Pan & Zoom+" effect, transitions are grouped into visual families.
+    // We pick a family first (equal weight), then a variant within it — otherwise
+    // the eight slide directions would dominate (~57%) and rotate/flip would
+    // rarely appear. This gives each visual style roughly equal airtime.
+    private static let transitionFamilies: [[SlideDirection]] = [
+        [.left, .right, .up, .down,
+         .diagonal_up_left, .diagonal_up_right, .diagonal_down_left, .diagonal_down_right], // slide
+        [.zoom_out, .zoom_in],                                                              // zoom
+        [.fade],                                                                            // fade
+        [.rotate],                                                                          // spin
+        [.flip_horizontal, .flip_vertical]                                                  // flip
+    ]
+
+    /// Picks the next transition, balancing visual families in dynamic mode.
+    private func nextTransition() -> SlideDirection {
+        guard enableDynamicTransitions else {
+            return Self.basicTransitionPool.randomElement() ?? .right
+        }
+        let family = Self.transitionFamilies.randomElement() ?? Self.basicTransitionPool
+        return family.randomElement() ?? .right
+    }
 
     // Computed property to get current asset
     private var currentAsset: ImmichAsset? {
@@ -136,18 +210,24 @@ struct SlideshowView: View {
                 .animation(.easeInOut(duration: 0.6), value: dominantColor)
 
             if currentImageData == nil && !isLoading {
-                VStack {
-                    Image(systemName: "photo.on.rectangle.angled")
+                VStack(spacing: 16) {
+                    Image(systemName: slideshowConfigurationError == nil ? "photo.on.rectangle.angled" : "exclamationmark.triangle")
                         .font(.system(size: 60))
-                        .foregroundColor(.gray)
-                    Text("No images to display")
+                        .foregroundColor(slideshowConfigurationError == nil ? .gray : .orange)
+                    Text(slideshowConfigurationError == nil ? "No images to display" : "Slideshow configuration error")
                         .font(.title)
                         .foregroundColor(.white)
+                    if let slideshowConfigurationError {
+                        Text(slideshowConfigurationError)
+                            .font(.body)
+                            .foregroundColor(.white.opacity(0.8))
+                            .multilineTextAlignment(.center)
+                    }
                 }
             } else {
                 // Main image display
                 if isLoading {
-                    ProgressView("Loading...")
+                    ProgressView("Starting slideshow...")
                         .foregroundColor(.white)
                         .scaleEffect(1.5)
                 } else if let imageData = currentImageData {
@@ -162,6 +242,12 @@ struct SlideshowView: View {
                                 .aspectRatio(contentMode: .fit)
                                 .frame(width: imageWidth, height: imageHeight)
                                 .drawingGroup() // Enable hardware acceleration for smooth animations
+                                .rotationEffect(isTransitioning ? slideDirection.rotation : .zero)
+                                .rotation3DEffect(
+                                    isTransitioning ? .degrees(slideDirection.rotation3D.angle) : .zero,
+                                    axis: slideDirection.rotation3D.axis,
+                                    perspective: 0.4
+                                )
                                 .offset(isTransitioning ? slideDirection.offset(for: geometry.size) : kenBurnsOffset)
                                 .scaleEffect(isTransitioning ? slideDirection.scale : kenBurnsScale)
                                 .opacity(isTransitioning ? slideDirection.opacity : 1.0)
@@ -256,6 +342,12 @@ struct SlideshowView: View {
                                     )
                                     .opacity(0.4)
                                     .drawingGroup() // Enable hardware acceleration for reflection
+                                    .rotationEffect(isTransitioning ? slideDirection.rotation : .zero)
+                                    .rotation3DEffect(
+                                        isTransitioning ? .degrees(slideDirection.rotation3D.angle) : .zero,
+                                        axis: slideDirection.rotation3D.axis,
+                                        perspective: 0.4
+                                    )
                                     .offset(isTransitioning ? slideDirection.offset(for: geometry.size) : kenBurnsOffset)
                                     .scaleEffect(isTransitioning ? slideDirection.scale : kenBurnsScale)
                                     .opacity(isTransitioning ? slideDirection.opacity * 0.4 : 0.4)
@@ -314,6 +406,7 @@ struct SlideshowView: View {
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
             enableReflectionsInSlideshow = UserDefaults.standard.enableReflectionsInSlideshow
             enableKenBurnsEffect = UserDefaults.standard.enableKenBurnsEffect
+            enableDynamicTransitions = UserDefaults.standard.enableDynamicTransitions
 
             // Update dominant color if background color setting changed to/from auto
             if newBackgroundColor != previousBackgroundColor {
@@ -344,64 +437,175 @@ struct SlideshowView: View {
 
     private func initializeSlideshow() {
         loadAssetsTask = Task {
-            // Always fetch config first
-            await fetchConfigAndUpdateProvider()
+            guard await fetchConfigAndUpdateProvider() else { return }
             await checkIfAlbumIsShared()
-            await loadInitialAssets()
-            await loadInitialImages()
-            await showFirstImage()
+
+            if let launchContext {
+                // Show the exact focused asset first. Finding its page is only
+                // needed to continue with the following assets, so do that after
+                // the first frame is visible.
+                await MainActor.run { self.isLocatingStartingPosition = true }
+                let focusedImageLoaded = await loadImageIntoQueue(asset: launchContext.startingAsset)
+
+                if focusedImageLoaded {
+                    await showFirstImage()
+                    await loadInitialAssets(startingAssetAlreadyDisplayed: true)
+                    await MainActor.run { self.isLocatingStartingPosition = false }
+                    await maintainImageQueue()
+                } else {
+                    // If the focused original cannot be loaded, fall back to the
+                    // normal path so another nearby image can start the slideshow.
+                    await loadInitialAssets()
+                    await loadInitialImages()
+                    await MainActor.run { self.isLocatingStartingPosition = false }
+                    await showFirstImage()
+                }
+            } else {
+                await loadInitialAssets()
+                await loadInitialImages()
+                await showFirstImage()
+            }
         }
     }
     
-    private func fetchConfigAndUpdateProvider() async {
-        guard let albumService = albumService else { 
-            // No album service, use fallback provider
-            await MainActor.run {
-                self.assetProvider = AssetProviderFactory.createProvider(
-                    albumId: albumId,
-                    personId: personId,
-                    tagId: tagId,
-                    city: city,
-                    isAllPhotos: false,
-                    isFavorite: isFavorite,
-                    assetService: assetService,
-                    albumService: albumService
-                )
-            }
-            return 
+    /// An explicit target the slideshow was launched with (a specific album,
+    /// person, tag, city, or favorites view).
+    struct SlideshowSelection: Equatable {
+        let albumId: String?
+        let personId: String?
+        let tagId: String?
+        let city: String?
+        let isFavorite: Bool
+        let isAllPhotosContext: Bool
+
+        init(
+            albumId: String?,
+            personId: String?,
+            tagId: String?,
+            city: String?,
+            isFavorite: Bool,
+            isAllPhotosContext: Bool = false
+        ) {
+            self.albumId = albumId
+            self.personId = personId
+            self.tagId = tagId
+            self.city = city
+            self.isFavorite = isFavorite
+            self.isAllPhotosContext = isAllPhotosContext
         }
-        
+
+        /// True when the slideshow was launched against a specific target rather
+        /// than the generic all-photos / auto-slideshow entry point.
+        var isExplicit: Bool {
+            albumId != nil || personId != nil || tagId != nil || city != nil || isFavorite || isAllPhotosContext
+        }
+    }
+
+    /// Where the slideshow should source its assets from.
+    enum SlideshowSource: Equatable {
+        /// Use the explicit selection the user launched the slideshow with.
+        case selection(SlideshowSelection)
+        /// Use the auto-slideshow config (the `immich-gallery-config` album).
+        case config(SlideshowConfig)
+    }
+
+    /// Pure decision: given the launch selection and the fetched auto-slideshow
+    /// config, decide which one drives the slideshow.
+    static func resolveSlideshowSource(selection: SlideshowSelection, config: SlideshowConfig) -> SlideshowSource {
+        // An explicit selection (a specific album, person, tag, city, or favorites)
+        // always wins. The auto-slideshow config only drives the generic
+        // all-photos / inactivity entry point where nothing specific was chosen.
+        let configHasValues = !config.albumIds.isEmpty || !config.personIds.isEmpty
+        if !selection.isExplicit && configHasValues {
+            return .config(config)
+        }
+        return .selection(selection)
+    }
+
+    private func makeProvider(for source: SlideshowSource) -> AssetProvider {
+        switch source {
+        case .selection(let selection):
+            return AssetProviderFactory.createProvider(
+                albumId: selection.albumId,
+                personId: selection.personId,
+                tagId: selection.tagId,
+                city: selection.city,
+                isAllPhotos: false,
+                isFavorite: selection.isFavorite,
+                assetService: assetService,
+                albumService: albumService,
+                slideshowContext: launchContext
+            )
+        case .config(let config):
+            return AssetProviderFactory.createProvider(
+                albumId: nil,
+                personId: nil,
+                tagId: nil,
+                isAllPhotos: false,
+                isFavorite: false,
+                assetService: assetService,
+                albumService: albumService,
+                config: config
+            )
+        }
+    }
+
+    private func fetchConfigAndUpdateProvider() async -> Bool {
+        let selection = SlideshowSelection(
+            albumId: albumId,
+            personId: personId,
+            tagId: tagId,
+            city: city,
+            isFavorite: isFavorite,
+            isAllPhotosContext: launchContext != nil
+        )
+
+        // Explicit launches already define their slideshow source. Avoid fetching
+        // the auto-slideshow album configuration before loading those assets.
+        if selection.isExplicit {
+            await MainActor.run {
+                self.slideshowConfig = nil
+                self.assetProvider = makeProvider(for: .selection(selection))
+            }
+            return true
+        }
+
+        guard let albumService = albumService else {
+            // No album service available: fall back to the explicit selection.
+            await MainActor.run {
+                if !selection.isExplicit {
+                    slideshowConfigurationError = "Could not load the slideshow configuration."
+                    isLoading = false
+                } else {
+                    self.assetProvider = makeProvider(for: .selection(selection))
+                }
+            }
+            return selection.isExplicit
+        }
+
         let configService = SlideshowConfigService(albumService: albumService)
-        let config = await configService.fetchSlideshowConfig()
-        
+        let configResult = await configService.fetchSlideshowConfig()
+        let config = configResult.config
+
+        let shouldBlockAutoSlideshow = !selection.isExplicit && configResult.blocksAutoSlideshow
         await MainActor.run {
             self.slideshowConfig = config
-            
-            // If config has values, use it; otherwise fallback to original parameters
-            if !config.albumIds.isEmpty || !config.personIds.isEmpty {
-                self.assetProvider = AssetProviderFactory.createProvider(
-                    albumId: nil, // Use config instead of individual IDs
-                    personId: nil,
-                    tagId: nil,
-                    isAllPhotos: false,
-                    isFavorite: isFavorite,
-                    assetService: assetService,
-                    albumService: albumService,
-                    config: config
-                )
-            } else {
-                self.assetProvider = AssetProviderFactory.createProvider(
-                    albumId: albumId,
-                    personId: personId,
-                    tagId: tagId,
-                    city: city,
-                    isAllPhotos: false,
-                    isFavorite: isFavorite,
-                    assetService: assetService,
-                    albumService: albumService
-                )
+            if shouldBlockAutoSlideshow {
+                slideshowConfigurationError = configResult.userFacingMessage
+                isLoading = false
+                assetProvider = nil
+                return
             }
+            let source = SlideshowView.resolveSlideshowSource(selection: selection, config: config)
+            switch source {
+            case .config(let cfg):
+                debugLog("AutoSlideshow: playing config album (albums=\(cfg.albumIds.count), people=\(cfg.personIds.count))")
+            case .selection(let sel):
+                debugLog("AutoSlideshow: playing \(sel.isExplicit ? "explicit selection" : "all photos")")
+            }
+            self.assetProvider = makeProvider(for: source)
         }
+        return !shouldBlockAutoSlideshow
     }
 
     private func checkIfAlbumIsShared() async {
@@ -437,70 +641,152 @@ struct SlideshowView: View {
         UIApplication.shared.isIdleTimerDisabled = false
         print("SlideshowView: Display sleep re-enabled")
 
-        // Restart auto-slideshow timer when slideshow ends
-        NotificationCenter.default.post(name: NSNotification.Name("restartAutoSlideshowTimer"), object: nil)
+        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring), object: nil)
     }
 
-    private func loadInitialAssets() async {
+    /// Fetches the first page of assets. `fromStartingIndex` only applies to the
+    /// first play-through: a loop restart replays the source from its very first
+    /// asset, no matter which photo the user launched the slideshow from.
+    private func loadInitialAssets(
+        fromStartingIndex: Bool = true,
+        startingAssetAlreadyDisplayed: Bool = false
+    ) async {
         guard !Task.isCancelled, let assetProvider = assetProvider else { return }
 
         do {
-            let searchResult: SearchResult
-            if enableShuffle && !isSharedAlbum {
-                // Use random assets for non-shared albums when shuffle is enabled
-                searchResult = try await assetProvider.fetchRandomAssets(limit: 100)
+            let imageAssets: [ImmichAsset]
+            let hasMore: Bool
+            var locatedOffset: Int?
+            if fromStartingIndex, let launchContext {
+                guard let located = try await SlideshowStartPosition.find(
+                    assetID: launchContext.startingAsset.id,
+                    fetchPage: { page in
+                        let result = try await assetProvider.fetchAssets(page: page, limit: 100)
+                        return SlideshowAssetPage(
+                            items: result.assets.filter { $0.type == .image },
+                            hasMore: result.nextPage != nil
+                        )
+                    },
+                    id: \.id
+                ) else {
+                    throw SlideshowStartAssetNotFound()
+                }
+                imageAssets = located.items
+                locatedOffset = located.offset
+                hasMore = located.hasMore
+                await MainActor.run { self.currentPage = located.page }
             } else {
-                // Use regular asset fetching for shared albums or when shuffle is disabled
-                searchResult = try await assetProvider.fetchAssets(
-                    page: currentPage,
-                    limit: 100
-                )
+                let result: SearchResult
+                if enableShuffle && !isSharedAlbum {
+                    // Use random assets for non-shared albums when shuffle is enabled
+                    result = try await assetProvider.fetchRandomAssets(limit: 100)
+                } else {
+                    result = try await assetProvider.fetchAssets(page: currentPage, limit: 100)
+                }
+                imageAssets = result.assets.filter { $0.type == .image }
+                hasMore = result.nextPage != nil || (enableShuffle && !isSharedAlbum)
             }
 
             await MainActor.run {
-                let imageAssets = searchResult.assets.filter { $0.type == .image }
-                // Handle starting index - drop assets before the starting point\n
-                let actualStartingIndex = min(startingIndex, max(0, imageAssets.count - 1))
-                self.assetQueue = Array(imageAssets.dropFirst(actualStartingIndex))
-                self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum)
-                print("SlideshowView: Loaded \(imageAssets.count) assets, starting at index \(startingIndex)")
+                let actualStartingIndex = fromStartingIndex ? (locatedOffset ?? min(startingIndex, max(0, imageAssets.count - 1))) : 0
+                var assetsToQueue = Array(imageAssets.dropFirst(actualStartingIndex))
+                if startingAssetAlreadyDisplayed,
+                   assetsToQueue.first?.id == launchContext?.startingAsset.id {
+                    assetsToQueue.removeFirst()
+                }
+                self.assetQueue = assetsToQueue
+                self.hasMoreAssets = hasMore
+                print("SlideshowView: Loaded \(imageAssets.count) assets, starting at index \(actualStartingIndex)")
             }
         } catch {
             await MainActor.run {
                 print("SlideshowView: Failed to load initial assets: \(error)")
+                if error is SlideshowStartAssetNotFound {
+                    self.slideshowConfigurationError = "The focused photo is no longer in the current filtered results."
+                    self.assetProvider = nil
+                } else if let message = configurationRequestErrorMessage(for: error) {
+                    self.slideshowConfigurationError = message
+                    self.assetProvider = nil
+                }
                 self.isLoading = false
             }
         }
+    }
+
+    private struct SlideshowStartAssetNotFound: Error {}
+
+    private func configurationRequestErrorMessage(for error: Error) -> String? {
+        guard slideshowConfig != nil else { return nil }
+        guard case let ImmichError.httpError(statusCode, message) = error else { return nil }
+
+        let serverMessage = message?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let serverMessage, !serverMessage.isEmpty {
+            return "Immich returned HTTP \(statusCode): \(serverMessage)"
+        }
+        return "Immich returned HTTP \(statusCode)."
     }
 
     private func loadInitialImages() async {
-        guard !assetQueue.isEmpty else {
-            await MainActor.run {
-                self.isLoading = false
+        // Try assets in order until one is ready to display. The remaining images
+        // are preloaded by maintainImageQueue after showFirstImage, so a slow
+        // second or third original can't delay the slideshow's first frame.
+        let initialAttemptCount = await MainActor.run {
+            min(3, self.assetQueue.count)
+        }
+
+        for _ in 0..<initialAttemptCount {
+            guard let asset = await MainActor.run(body: { self.assetQueue.first }) else {
+                break
             }
-            return
-        }
 
-        // Load first 2-3 images
-        let imagesToLoad = min(3, assetQueue.count)
-        for i in 0..<imagesToLoad {
-            guard i < assetQueue.count else { break }
-            await loadImageIntoQueue(asset: assetQueue[i])
-        }
+            let loaded = await loadImageIntoQueue(asset: asset)
+            await MainActor.run {
+                if self.assetQueue.first?.id == asset.id {
+                    self.assetQueue.removeFirst()
+                }
+                if !loaded {
+                    self.requeueFailedAssets([asset])
+                }
+            }
 
-        // Remove loaded assets from asset queue
-        await MainActor.run {
-            self.assetQueue.removeFirst(min(imagesToLoad, self.assetQueue.count))
+            if loaded {
+                return
+            }
         }
     }
 
-    private func loadImageIntoQueue(asset: ImmichAsset) async {
-        guard !Task.isCancelled else { return }
+    /// Raised when a full-image load outlives its deadline so the caller can treat
+    /// it like any other load failure.
+    private struct ImageLoadTimeout: Error {}
+
+    /// Loads one asset's full-size image into the display queue.
+    /// Returns false when the load failed, timed out, or produced no image, so the
+    /// caller can decide what to do with the asset instead of silently dropping it.
+    private func loadImageIntoQueue(asset: ImmichAsset) async -> Bool {
+        guard !Task.isCancelled else { return false }
+
+        // Originals are multi-megabyte, and one stalled download starves the whole
+        // queue. Cap each load at 2x the slide interval, never under 15s so short
+        // intervals don't cut off legitimate loads.
+        let deadline = max(slideInterval * 2, 15)
+        let assetService = self.assetService
 
         do {
-            guard let image = try await assetService.loadFullImage(asset: asset) else {
+            let image = try await withThrowingTaskGroup(of: UIImage?.self) { group -> UIImage? in
+                group.addTask {
+                    try await assetService.loadFullImage(asset: asset)
+                }
+                group.addTask {
+                    try await Task.sleep(nanoseconds: UInt64(deadline * 1_000_000_000))
+                    throw ImageLoadTimeout()
+                }
+                defer { group.cancelAll() }
+                return try await group.next() ?? nil
+            }
+
+            guard let image = image else {
                 print("SlideshowView: loadFullImage returned nil for asset \(asset.id)")
-                return
+                return false
             }
 
             let dominantColor = slideshowBackgroundColor == "auto" ?
@@ -510,22 +796,40 @@ struct SlideshowView: View {
                 self.imageQueue.append((asset: asset, image: image, dominantColor: dominantColor))
                 print("SlideshowView: Loaded image for asset \(asset.id) into queue")
             }
+            return true
+        } catch is ImageLoadTimeout {
+            print("SlideshowView: Timed out after \(deadline)s loading asset \(asset.id)")
+            return false
         } catch {
             print("SlideshowView: Failed to load image for asset \(asset.id): \(error)")
+            return false
+        }
+    }
+
+    /// Sends assets that failed to load to the back of the asset queue for one more
+    /// attempt. Already-retried assets are dropped so a permanently broken asset
+    /// can't cycle through the queue forever.
+    @MainActor
+    private func requeueFailedAssets(_ assets: [ImmichAsset]) {
+        for asset in assets {
+            guard !retriedAssetIDs.contains(asset.id) else {
+                print("SlideshowView: Dropping asset \(asset.id) after failed retry")
+                continue
+            }
+            retriedAssetIDs.insert(asset.id)
+            assetQueue.append(asset)
         }
     }
 
     private func showFirstImage() async {
         await MainActor.run {
-            guard !self.imageQueue.isEmpty else {
-                self.isLoading = false
-                return
-            }
-
             // Move first image from queue to current
             guard !self.imageQueue.isEmpty else {
                 print("SlideshowView: No images in queue to show")
                 self.isLoading = false
+                // Nothing loaded on the cold start (slow server, timed-out loads):
+                // retry rather than sitting on the empty-state screen forever.
+                self.scheduleEmptyQueueRetry()
                 return
             }
             self.currentImageData = self.imageQueue.removeFirst()
@@ -562,8 +866,20 @@ struct SlideshowView: View {
     }
 
     private func loadMoreImagesIfNeeded() async {
+        // One preloader at a time: the empty-queue retry can fire while a slow load
+        // is still running, and overlapping runs would consume the same assets twice.
+        let shouldPreload = await MainActor.run {
+            guard !self.isPreloadingImages else {
+                print("SlideshowView: Preload already in progress")
+                return false
+            }
+            self.isPreloadingImages = true
+            return true
+        }
+        guard shouldPreload else { return }
+
         let shouldLoadAssets = await MainActor.run {
-            return self.assetQueue.count <= 2 && self.hasMoreAssets && !self.isLoadingAssets
+            return self.assetQueue.count <= 2 && self.hasMoreAssets && !self.isLoadingAssets && !self.isLocatingStartingPosition
         }
 
         if shouldLoadAssets {
@@ -575,12 +891,18 @@ struct SlideshowView: View {
             return Array(self.assetQueue.prefix(min(2, self.assetQueue.count)))
         }
 
+        var failedAssets: [ImmichAsset] = []
         for asset in assetsToLoad {
-            await loadImageIntoQueue(asset: asset)
+            let loaded = await loadImageIntoQueue(asset: asset)
+            if !loaded {
+                failedAssets.append(asset)
+            }
         }
 
         await MainActor.run {
             self.assetQueue.removeFirst(min(assetsToLoad.count, self.assetQueue.count))
+            self.requeueFailedAssets(failedAssets)
+            self.isPreloadingImages = false
         }
     }
 
@@ -590,6 +912,7 @@ struct SlideshowView: View {
         // Check if we have next image ready
         guard !imageQueue.isEmpty else {
             print("SlideshowView: No more images in queue")
+            scheduleEmptyQueueRetry()
             return
         }
 
@@ -601,15 +924,22 @@ struct SlideshowView: View {
 
         // Wait for slide out to complete, then change image
         DispatchQueue.main.asyncAfter(deadline: .now() + slideAnimationDuration) {
-            // Discard current image to free memory
-            self.currentImageData = nil
-
             // Move next image from queue to current
             guard !self.imageQueue.isEmpty else {
                 print("SlideshowView: No more images in queue to advance")
+                // The queue drained during the transition: slide the current image
+                // back in rather than stranding the view mid-animation, and retry.
+                withAnimation(.easeInOut(duration: self.slideAnimationDuration)) {
+                    self.isTransitioning = false
+                }
+                self.scheduleEmptyQueueRetry()
                 return
             }
+
+            // Discard current image to free memory before retaining the next one
+            self.currentImageData = nil
             self.currentImageData = self.imageQueue.removeFirst()
+            self.emptyQueueRetryCount = 0
 
             // Set dominant color if available
             if let dominantColor = self.currentImageData?.dominantColor,
@@ -617,9 +947,8 @@ struct SlideshowView: View {
                 self.dominantColor = dominantColor
             }
 
-            // Set new slide direction for the incoming image
-            let directions: [SlideDirection] = [.left, .right, .up, .down, .diagonal_up_left, .diagonal_up_right, .diagonal_down_left, .diagonal_down_right, .zoom_out]
-            self.slideDirection = directions.randomElement() ?? .right
+            // Set new slide direction/transition for the incoming image.
+            self.slideDirection = self.nextTransition()
 
             // Ensure slide-in animation plays
             withAnimation(.easeInOut(duration: self.slideAnimationDuration)) {
@@ -647,6 +976,81 @@ struct SlideshowView: View {
         autoAdvanceTimer = Timer.scheduledTimer(withTimeInterval: slideInterval, repeats: false) { _ in
             print("SlideshowView: Timer fired - queue size: \(self.imageQueue.count)")
             self.nextImage()
+        }
+    }
+
+    /// Called whenever an advance finds nothing to show. Either the queue is only
+    /// temporarily starved (retry with backoff) or the source has been played to
+    /// the end (loop back to the beginning).
+    private func scheduleEmptyQueueRetry() {
+        // Nothing buffered, nothing pending, nothing left to fetch: the slideshow
+        // has played everything, so loop back to the first asset. The current
+        // image has already had its full interval by the time we get here, and it
+        // stays on screen while the first page reloads.
+        if assetQueue.isEmpty && !hasMoreAssets && !isLoadingAssets {
+            guard currentImageData != nil else {
+                // Never showed anything at all (empty album, no matching assets):
+                // leave the empty state up instead of polling the server forever.
+                print("SlideshowView: No assets to display, nothing to loop back to")
+                return
+            }
+            restartFromBeginning()
+            return
+        }
+
+        armEmptyQueueRetryTimer()
+    }
+
+    /// Arms the backoff timer that re-attempts an advance, and restarts the
+    /// preloader, so a queue starved by a slow server recovers on its own.
+    private func armEmptyQueueRetryTimer() {
+        let delay = Self.emptyQueueRetryDelays[min(emptyQueueRetryCount, Self.emptyQueueRetryDelays.count - 1)]
+        emptyQueueRetryCount += 1
+        print("SlideshowView: Queue empty - retrying advance in \(delay)s")
+
+        // Reuse autoAdvanceTimer so dismissal cancels the retry like any other timer
+        stopAutoAdvance()
+        autoAdvanceTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { _ in
+            self.nextImage()
+        }
+
+        Task {
+            await self.maintainImageQueue()
+        }
+    }
+
+    /// Starts the source over from its first asset once every asset has played.
+    /// The last image keeps showing until the first image of the new cycle is
+    /// buffered, so the loop has no loading flash and no shortened slide.
+    private func restartFromBeginning() {
+        guard !isRestarting else { return }
+        isRestarting = true
+        print("SlideshowView: Reached the end - looping back to the beginning")
+
+        // Reset pagination so the next fetch is page one again, and forget which
+        // assets already burned their retry so each cycle gets fresh attempts.
+        stopAutoAdvance()
+        currentPage = 1
+        hasMoreAssets = true
+        retriedAssetIDs.removeAll()
+
+        loadAssetsTask = Task {
+            await loadInitialAssets(fromStartingIndex: false)
+            await loadMoreImagesIfNeeded()
+
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                self.isRestarting = false
+                guard !self.imageQueue.isEmpty else {
+                    // The whole cycle produced nothing loadable. Fall back to the
+                    // backoff timer rather than restarting again immediately, so a
+                    // broken source can't hot-loop fetches.
+                    print("SlideshowView: Loop restart loaded no images")
+                    self.armEmptyQueueRetryTimer()
+                    return
+                }
+                self.nextImage()
+            }
         }
     }
 

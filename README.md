@@ -1,24 +1,81 @@
-![Build Status](https://github.com/mensadilabs/Immich-Gallery/actions/workflows/objective-c-xcode.yml/badge.svg?branch=main) ![Platform](https://img.shields.io/badge/platform-TvOS-blue) ![Language](https://img.shields.io/github/languages/top/mensadilabs/Immich-Gallery)
+![Platform](https://img.shields.io/badge/platform-TvOS-blue) ![Language](https://img.shields.io/github/languages/top/mensadilabs/Immich-Gallery) [![Unit Tests](https://github.com/mensadilabs/Immich-Gallery/actions/workflows/unit-tests.yml/badge.svg?branch=dev)](https://github.com/mensadilabs/Immich-Gallery/actions/workflows/unit-tests.yml)
+
+
+> **This project needs your help.** Immich Gallery is built and maintained in my spare time. Your support helps cover ongoing development and App Store costs. [Support the project](https://www.buymeacoffee.com/zzpr69dnqtr) or [see project finances](https://mensadilabs.github.io/Immich-Gallery/#finances).
+
+<a href="https://apps.apple.com/ca/app/immich-gallery/id6748482378?itscg=30200&itsct=apps_box_badge&mttnsubad=6748482378" style="display: inline-block;">     <img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us?releaseDate=1754092800" alt="Download on the App Store" style="width: 123; height: 41px; vertical-align: middle; object-fit: contain;" />     </a> 
+
 
 # Immich Gallery for Apple TV
 
-A native Apple TV app for browsing your self-hosted Immich photo library with a TV-optimized interface.
+Bring your Immich photo library to the biggest screen in your home.
+
+Immich Gallery is a native Apple TV app for browsing, searching, and enjoying your self-hosted photo library from the comfort of your couch.
+
+**Beautiful full-screen slideshow mode with customizable playback options** makes it easy to relive family memories, share vacation photos, or turn your television into an ambient display during gatherings.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="screenshots/TopShelf.png" alt="Top Shelf"></td>
+    <td><img src="screenshots/login.png" alt="Login"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/Timeline.png" alt="All Photos"></td>
+    <td><img src="screenshots/Filter.png" alt="Filter"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/Calendar.png" alt="All Photos"></td>
+    <td><img src="screenshots/Explore.png" alt="Filter"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/albums.png" alt="Albums"></td>
+    <td><img src="screenshots/FoldersTab.png" alt="FoldersTab"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/Search.png" alt="Search"></td>
+    <td><img src="screenshots/Settings.png" alt="Settings"></td>
+  </tr>
+  <tr>
+    <td><img src="screenshots/Slideshow.png" alt="Slideshow"></td>
+    <td><img src="screenshots/Stats.png" alt="Stats"></td>
+  </tr>
+</table>
 
 ## Features
 
-- 🖼️ **Photo Grid View**: Browse your library in a fast, infinite-scrolling grid
-- 👥 **People Recognition**: Jump straight to people Immich detects in your photos
-- 📁 **Album Support**: Navigate personal and shared Immich albums
-- 🏷️ **Tag Support with animated thumbnails**: Optional tag tab with looping previews
-- 🗂️ **Folders Tab** : View external libray folders.
-- 🔍 **Explore Tab**: Discover stats, locations, and highlights from your library
-- 📺 **Top Shelf Customization**: Pick featured or random photos for the Apple TV top shelf
-- 🎬 **Slideshow Mode**: Full-screen slideshow with optional clock overlay
-- 👤 **Multi-User Support**: Store multiple accounts and switch instantly
-- 📊 **EXIF Data**: Inspect camera details and location metadata
-- 🔒 **Privacy First**: Pure client, keeps credentials local
+- **Slideshow Mode**: Beautiful full-screen slideshow mode with customizable playback options, timing, transitions, and optional overlays
+- **Photo Grid View**: Browse your entire library in a fast, infinite-scrolling grid
+- **People Recognition**: Jump straight to people Immich detects in your photos
+- **Albums**: Browse personal and shared Immich albums
+- **Tags and External Folders**: Browse tags with animated thumbnails and view external library folders
+- **Search and Filters**: Find photos using Immich content search, locations, dates, and metadata
+- **Explore**: Discover statistics, locations, and highlights from your library
+- **Top Shelf**: Choose featured or random photos for the Apple TV Top Shelf
+- **Multiple Accounts**: Store multiple Immich accounts and switch between servers
+- **Flexible Authentication**: Sign in with a password or Immich API key
+- **EXIF Data**: Inspect camera details and location metadata
 
-  <a href="https://www.buymeacoffee.com/zzpr69dnqtr" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-blue.png" alt="Buy Me A Coffee" style="height: 60px !important;width: 217px !important;" ></a>
+## Coming soon
+
+Preview features currently in development:
+
+
+https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3
+
+https://github.com/user-attachments/assets/98458d38-06c9-448c-8d5c-62eeb8f549d9
+
+https://github.com/user-attachments/assets/10dc77c6-24d6-451a-b622-589aaa544229
+
+
+
+## Private by Design
+
+Your photos stay on your own Immich server. Immich Gallery connects directly to your existing Immich instance and does not upload, store, or process your photo library on third-party servers. The app includes zero telemetry.
+
+Immich Gallery is an independent client for Immich and is not affiliated with or endorsed by the Immich project.
+
 
 ## Requirements
 
@@ -39,34 +96,10 @@ A native Apple TV app for browsing your self-hosted Immich photo library with a 
 > - OAuth / OIDC sign-in needs server-side changes (tracked in https://github.com/mensadilabs/Immich-Gallery/issues/77). Use an Immich API key instead.
 > - FaceID / PIN locking is currently out of scope. https://github.com/mensadilabs/Immich-Gallery/issues/64
 
-### Building from Source
+## API Key Permissions
 
-1. Clone the repository
-2. Open `Immich Gallery.xcodeproj` in Xcode
-3. Select Apple TV target device
-4. Build and run
-
-<img width="3840" height="2160" alt="Simulator Screenshot - Apple TV 4K (3rd generation) - 2025-08-11 at 18 23 16" src="https://github.com/user-attachments/assets/c802a515-e775-4068-af4c-0f90879cf41b" />
-<img width="1515" height="849" alt="image" src="https://github.com/user-attachments/assets/be1bcc49-2086-4a6f-9070-d3c62cb1be8a" />
-
-https://github.com/user-attachments/assets/78987a7a-ef62-497c-828f-f7b99851ffb3
-
-<img width="1527" height="857" alt="image" src="https://github.com/user-attachments/assets/f109e3b9-a617-49bd-815a-de452cb30f70" />
-
-<img width="1530" height="863" alt="image" src="https://github.com/user-attachments/assets/3fdcb427-33f7-4538-bced-62ceaab0e609" />
-
-![Full screen view with people](https://github.com/user-attachments/assets/16b56fc4-ee74-4506-984a-46884bc65228)
-
-![Album tab](https://github.com/user-attachments/assets/1dafee22-a04d-43c3-b0fc-a6ff01036b60)
-
-<img width="1917" alt="image" src="https://github.com/user-attachments/assets/7a8eb077-0811-4101-8e7c-69b34b03a536" />
-
-<img width="3840" height="2160" alt="Simulator Screenshot - Apple TV 4K (3rd generation) - 2025-07-29 at 16 59 04" src="https://github.com/user-attachments/assets/f156ade2-1e59-4c00-ac15-6f05205ddb7a" />
-
-<img width="3840" height="2160" alt="Simulator Screenshot - Apple TV 4K (3rd generation) - 2025-07-29 at 17 00 05" src="https://github.com/user-attachments/assets/3f646593-e310-4d39-827c-c4d02179d45f" />
+See the [Immich Gallery API key permissions guide](https://mensadilabs.github.io/Immich-Gallery/api-key-permissions/) for the exact scoped permissions required for complete app functionality.
 
 ## Stats
 
-![Alt](https://repobeats.axiom.co/api/embed/3fea253de89fc88824c16adb77a456f7e7d657b7.svg "Repobeats analytics image")
-
-[![Star History Chart](https://api.star-history.com/svg?repos=mensadilabs/Immich-Gallery&type=Timeline)](https://www.star-history.com/#mensadilabs/Immich-Gallery&Timeline)
+![Alt](https://repobeats.axiom.co/api/embed/afe816bac58715128633a3c518c2feda431a5d6c.svg "Repobeats analytics image")

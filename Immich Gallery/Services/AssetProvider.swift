@@ -15,14 +15,19 @@ struct AssetProviderFactory {
         city: String? = nil,
         isAllPhotos: Bool = false,
         isFavorite: Bool = false,
+        isLocked: Bool = false,
         folderPath: String? = nil,
         assetService: AssetService,
         albumService: AlbumService? = nil,
-        config: SlideshowConfig? = nil
+        config: SlideshowConfig? = nil,
+        slideshowContext: SlideshowLaunchContext? = nil
     ) -> AssetProvider {
-        
-        if let albumId = albumId, let albumService = albumService {
-            return AlbumAssetProvider(albumService: albumService, albumId: albumId)
+        if isLocked {
+            return LockedAssetProvider(assetService: assetService)
+        }
+
+        if let albumId = albumId, albumService != nil {
+            return AlbumAssetProvider(assetService: assetService, albumId: albumId)
         } else {
             return GeneralAssetProvider(
                 assetService: assetService,
@@ -32,43 +37,93 @@ struct AssetProviderFactory {
                 isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
                 folderPath: folderPath,
-                config: config
+                config: config,
+                slideshowContext: slideshowContext
             )
         }
     }
 }
 
 protocol AssetProvider {
-    func fetchAssets(page: Int, limit: Int) async throws -> SearchResult
+    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult
     func fetchRandomAssets(limit: Int) async throws -> SearchResult
     func fetchAllCities() async throws -> [String]
     func fetchAllYears() async throws -> [Int]
 }
 
+extension AssetProvider {
+    func fetchAssets(page: Int, limit: Int) async throws -> SearchResult {
+        try await fetchAssets(page: page, limit: limit, assetType: nil)
+    }
+}
+
+/// Adapts one compact timeline month bucket to the paginated AssetProvider
+/// interface used by AssetGridView.
+final class TimelineMonthAssetProvider: AssetProvider {
+    private let assetService: AssetService
+    private let timeBucket: String
+    private let order: String
+    private let cache: TimelineMonthAssetCache
+
+    init(
+        assetService: AssetService,
+        timeBucket: String,
+        order: String,
+        cache: TimelineMonthAssetCache
+    ) {
+        self.assetService = assetService
+        self.timeBucket = timeBucket
+        self.order = order
+        self.cache = cache
+    }
+
+    private func loadAssets() async throws -> [ImmichAsset] {
+        try await cache.assets(
+            timeBucket: timeBucket,
+            order: order,
+            assetService: assetService
+        )
+    }
+
+    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        let loadedAssets = try await loadAssets()
+        let assets = assetType.map { type in
+            loadedAssets.filter { $0.type == type }
+        } ?? loadedAssets
+        let pageSize = max(limit, 1)
+        let startIndex = max((page - 1) * pageSize, 0)
+        let endIndex = min(startIndex + pageSize, assets.count)
+        let pageAssets = startIndex < endIndex ? Array(assets[startIndex..<endIndex]) : []
+        let nextPage = endIndex < assets.count ? String(page + 1) : nil
+
+        return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
+    }
+
+    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
+        let assets = try await loadAssets()
+        let result = Array(assets.shuffled().prefix(max(limit, 0)))
+        return SearchResult(assets: result, total: assets.count, nextPage: nil)
+    }
+
+    func fetchAllCities() async throws -> [String] {
+        let assets = try await loadAssets()
+        return Array(Set(assets.compactMap(\.exifInfo?.city).filter { !$0.isEmpty })).sorted()
+    }
+
+    func fetchAllYears() async throws -> [Int] {
+        let assets = try await loadAssets()
+        return Array(Set(assets.compactMap { Int($0.localDateTime.prefix(4)) })).sorted(by: >)
+    }
+}
+
 class AlbumAssetProvider: AssetProvider {
-    private let albumService: AlbumService
+    private let assetService: AssetService
     private let albumId: String
     private var cachedAssets: [ImmichAsset]?
-    
-    private enum SortOrder {
-        case newestFirst
-        case oldestFirst
-    }
-    
-    private static let isoFormatterWithFractional: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-    
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
+    private let albumPageSize = 200
 
-    init(albumService: AlbumService, albumId: String) {
-        self.albumService = albumService
+    init(assetService: AssetService, albumId: String) {
+        self.assetService = assetService
         self.albumId = albumId
     }
 
@@ -77,36 +132,29 @@ class AlbumAssetProvider: AssetProvider {
             return cachedAssets
         }
 
-        // Fetch the album with full asset list; Immich includes assets unless withoutAssets is true
-        let album = try await albumService.getAlbumInfo(albumId: albumId, withoutAssets: false)
-        cachedAssets = album.assets
-        return album.assets
+        var nextPage: Int? = 1
+        var allAssets: [ImmichAsset] = []
+        var seenAssetIds = Set<String>()
+
+        while let page = nextPage {
+            let result = try await assetService.fetchAssets(page: page, limit: albumPageSize, albumId: albumId)
+            for asset in result.assets where seenAssetIds.insert(asset.id).inserted {
+                allAssets.append(asset)
+            }
+
+            nextPage = nextPageNumber(from: result.nextPage, after: page)
+        }
+
+        cachedAssets = allAssets
+        return allAssets
     }
     
-    func fetchAssets(page: Int, limit: Int) async throws -> SearchResult {
-        let assets = try await loadAlbumAssets()
-        let sortedAssets = sortAssets(assets)
-        guard !assets.isEmpty else {
-            return SearchResult(assets: [], total: 0, nextPage: nil)
-        }
-
-        let pageSize = max(limit, 1)
-        let startIndex = max((page - 1) * pageSize, 0)
-        let endIndex = min(startIndex + pageSize, sortedAssets.count)
-
-        let pageAssets: [ImmichAsset]
-        if startIndex < endIndex {
-            pageAssets = Array(sortedAssets[startIndex..<endIndex])
-        } else {
-            pageAssets = []
-        }
-
-        let nextPage: String? = endIndex < sortedAssets.count ? String(page + 1) : nil
-
-        return SearchResult(
-            assets: pageAssets,
-            total: sortedAssets.count,
-            nextPage: nextPage
+    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        try await assetService.fetchAssets(
+            page: page,
+            limit: limit,
+            albumId: albumId,
+            assetType: assetType
         )
     }
     
@@ -145,54 +193,22 @@ class AlbumAssetProvider: AssetProvider {
         }
         return Array(Set(years)).sorted(by: >)
     }
-    
-    private func sortAssets(_ assets: [ImmichAsset]) -> [ImmichAsset] {
-        let sortOrder = currentSortOrder()
-        return assets.sorted { lhs, rhs in
-            let lhsDate = captureDate(for: lhs)
-            let rhsDate = captureDate(for: rhs)
-            
-            if lhsDate == rhsDate {
-                return lhs.id < rhs.id
-            }
-            
-            switch sortOrder {
-            case .newestFirst:
-                return lhsDate > rhsDate
-            case .oldestFirst:
-                return lhsDate < rhsDate
-            }
+
+    private func nextPageNumber(from nextPage: String?, after currentPage: Int) -> Int? {
+        guard let nextPage, !nextPage.isEmpty else { return nil }
+
+        if let pageNumber = Int(nextPage) {
+            return pageNumber
         }
-    }
-    
-    private func currentSortOrder() -> SortOrder {
-        let storedValue = UserDefaults.standard.string(forKey: UserDefaultsKeys.assetSortOrder) ?? "desc"
-        return storedValue.lowercased() == "asc" ? .oldestFirst : .newestFirst
-    }
-    
-    private func captureDate(for asset: ImmichAsset) -> Date {
-        if let date = parseDate(asset.exifInfo?.dateTimeOriginal) {
-            return date
+
+        if let url = URL(string: nextPage),
+           let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let pageParam = components.queryItems?.first(where: { $0.name == "page" }),
+           let pageNumber = Int(pageParam.value ?? "") {
+            return pageNumber
         }
-        if let date = parseDate(asset.fileCreatedAt) {
-            return date
-        }
-        if let date = parseDate(asset.fileModifiedAt) {
-            return date
-        }
-        if let date = parseDate(asset.updatedAt) {
-            return date
-        }
-        
-        return .distantPast
-    }
-    
-    private func parseDate(_ value: String?) -> Date? {
-        guard let value = value else { return nil }
-        if let date = AlbumAssetProvider.isoFormatterWithFractional.date(from: value) {
-            return date
-        }
-        return AlbumAssetProvider.isoFormatter.date(from: value)
+
+        return currentPage + 1
     }
 }
 
@@ -205,8 +221,9 @@ class GeneralAssetProvider: AssetProvider {
     private let isFavorite: Bool
     private let config: SlideshowConfig?
     private let folderPath: String?
+    private let slideshowContext: SlideshowLaunchContext?
     
-    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil) {
+    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil, slideshowContext: SlideshowLaunchContext? = nil) {
         self.assetService = assetService
         self.personId = personId
         self.tagId = tagId
@@ -215,12 +232,30 @@ class GeneralAssetProvider: AssetProvider {
         self.isFavorite = isFavorite
         self.config = config
         self.folderPath = folderPath
+        self.slideshowContext = slideshowContext
     }
     
-    func fetchAssets(page: Int, limit: Int) async throws -> SearchResult {
+    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
         // If config is provided, use it; otherwise fall back to individual parameters
         if let config = config {
-            return try await assetService.fetchAssets(config: config, page: page, limit: limit, isAllPhotos: isAllPhotos)
+            let result = try await assetService.fetchAssets(
+                config: config,
+                page: page,
+                limit: limit,
+                isAllPhotos: isAllPhotos,
+                assetType: assetType
+            )
+            return result
+        } else if let slideshowContext {
+            return try await assetService.fetchAssets(
+                page: page,
+                limit: limit,
+                isAllPhotos: true,
+                isFavorite: slideshowContext.favoritesOnly,
+                assetType: slideshowContext.assetType,
+                filters: slideshowContext.filters,
+                sortOrder: slideshowContext.sortOrder
+            )
         } else {
             return try await assetService.fetchAssets(
                 page: page,
@@ -231,7 +266,8 @@ class GeneralAssetProvider: AssetProvider {
                 city: city,
                 isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
-                folderPath: folderPath
+                folderPath: folderPath,
+                assetType: assetType
             )
         }
     }
@@ -257,5 +293,75 @@ class GeneralAssetProvider: AssetProvider {
 
     func fetchAllYears() async throws -> [Int] {
         return try await assetService.fetchAllYears()
+    }
+}
+
+class LockedAssetProvider: AssetProvider {
+    private let assetService: AssetService
+    private var cachedAssets: [ImmichAsset]?
+    private var cachedSortOrder: String?
+
+    init(assetService: AssetService) {
+        self.assetService = assetService
+    }
+
+    private func loadLockedAssets() async throws -> [ImmichAsset] {
+        let sortOrder = UserDefaults.standard.assetSortOrder
+        if let cachedAssets, cachedSortOrder == sortOrder {
+            return cachedAssets
+        }
+
+        let result = try await assetService.fetchLockedAssets(page: 1, limit: nil)
+        cachedAssets = result.assets
+        cachedSortOrder = sortOrder
+        return result.assets
+    }
+
+    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        let loadedAssets = try await loadLockedAssets()
+        let assets = assetType.map { type in
+            loadedAssets.filter { $0.type == type }
+        } ?? loadedAssets
+        let pageSize = max(limit, 1)
+        let startIndex = max((page - 1) * pageSize, 0)
+        let endIndex = min(startIndex + pageSize, assets.count)
+
+        let pageAssets = startIndex < endIndex ? Array(assets[startIndex..<endIndex]) : []
+        let nextPage = endIndex < assets.count ? String(page + 1) : nil
+
+        return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
+    }
+
+    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
+        let assets = try await loadLockedAssets()
+        guard !assets.isEmpty else {
+            return SearchResult(assets: [], total: 0, nextPage: nil)
+        }
+
+        let sampleCount = min(limit, assets.count)
+        return SearchResult(
+            assets: Array(assets.shuffled().prefix(sampleCount)),
+            total: assets.count,
+            nextPage: nil
+        )
+    }
+
+    func fetchAllCities() async throws -> [String] {
+        let assets = try await loadLockedAssets()
+        let cities = assets.compactMap { asset in
+            if let city = asset.exifInfo?.city, !city.isEmpty {
+                return city
+            }
+            return nil
+        }
+        return Array(Set(cities)).sorted()
+    }
+
+    func fetchAllYears() async throws -> [Int] {
+        let assets = try await loadLockedAssets()
+        let years = assets.compactMap { asset in
+            Int(asset.localDateTime.prefix(4))
+        }
+        return Array(Set(years)).sorted(by: >)
     }
 }

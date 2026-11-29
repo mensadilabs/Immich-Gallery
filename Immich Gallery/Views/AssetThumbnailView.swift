@@ -10,33 +10,49 @@ import SwiftUI
 struct AssetThumbnailView: View {
     let asset: ImmichAsset
     @ObservedObject var assetService: AssetService
-    @ObservedObject private var thumbnailCache = ThumbnailCache.shared
     @State private var image: UIImage?
-    @State private var isLoading = true
+    @State private var placeholder: UIImage?   // instant blur from thumbhash
     @State private var loadingTask: Task<Void, Never>?
     let isFocused: Bool
+    var shouldLoadThumbnail = true
+    var allowsThumbhashPlaceholder = true
+    var showsDateOverlay = true
+    var showsStackIndicator = true
+    var thumbnailSize: CGFloat = 320
+    var thumbnailLoadDelayNanoseconds: UInt64 = 150_000_000
     
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
         
              RoundedRectangle(cornerRadius: 12)
                  .fill(Color.gray.opacity(0.3))
-                 .frame(width: 320, height: 320)
-            
-             if isLoading {
-                 ProgressView()
-                     .scaleEffect(1.2)
-             } else if let image = image {
+                 .frame(width: thumbnailSize, height: thumbnailSize)
+
+             // Instant placeholder decoded from the asset's thumbhash. Shows
+             // immediately (no network) and sits behind the real thumbnail,
+             // which crossfades in on top once loaded.
+             if let placeholder = placeholder {
+                 Image(uiImage: placeholder)
+                     .resizable()
+                     .aspectRatio(contentMode: .fill)
+                     .frame(width: thumbnailSize, height: thumbnailSize)
+                     .clipped()
+                     .cornerRadius(12)
+             }
+
+             if let image = image {
                  Image(uiImage: image)
                      .resizable()
                      .aspectRatio(contentMode: .fill)
-                     .frame(width: 320, height: 320)
+                     .frame(width: thumbnailSize, height: thumbnailSize)
                      .clipped()
                      .cornerRadius(12)
-             } else {
-                 Image(systemName: "photo")
-                     .font(.system(size: 40))
-                     .foregroundColor(.gray)
+                     .transition(.opacity)
+             } else if placeholder == nil {
+                 Image(systemName: "icloud")
+                     .font(.system(size: 32))
+                     .foregroundColor(.white.opacity(0.35))
+                     .frame(width: thumbnailSize, height: thumbnailSize, alignment: .center)
              }
             
             // Video indicator
@@ -57,6 +73,25 @@ struct AssetThumbnailView: View {
                 }
             
             }
+
+
+            // Stack indicator. The primary asset represents the hidden members
+            // in grids, so keep the count visible without obscuring the photo.
+            if showsStackIndicator, let stack = asset.stack, stack.assetCount > 1 {
+                VStack {
+                    HStack {
+                        Label("\(stack.assetCount)", systemImage: "square.stack.3d.up.fill")
+                            .font(.caption.bold())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(Color.black.opacity(0.65), in: Capsule())
+                            .padding(10)
+                        Spacer()
+                    }
+                    Spacer()
+                }
+            }
             
             // Favorite heart indicator at bottom left
             if asset.isFavorite {
@@ -72,61 +107,88 @@ struct AssetThumbnailView: View {
                     }
                 }
             }
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(DateFormatter.formatSpecificISO8601(asset.exifInfo?.dateTimeOriginal ?? asset.fileCreatedAt, includeTime: false))
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.8))
+            if showsDateOverlay {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(DateFormatter.formatSpecificISO8601(asset.exifInfo?.dateTimeOriginal ?? asset.fileCreatedAt, includeTime: false))
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.8))
+                }
+                .padding(8)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.black.opacity(0.4))
+                )
             }
-            .padding(8)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.black.opacity(0.4))
-            )
             
         }
-        .frame(width: 320, height: 320)
+        .frame(width: thumbnailSize, height: thumbnailSize)
         .shadow(color: .black.opacity(isFocused ? 0.5 : 0), radius: 15, y: 10)
         .onAppear {
-            loadThumbnail()
+            if allowsThumbhashPlaceholder && placeholder == nil {
+                placeholder = ThumbHash.image(fromBase64: asset.thumbhash)
+            }
+            if shouldLoadThumbnail {
+                loadThumbnail()
+            }
         }
         .onDisappear {
-            // Disable this, I think its slowing down stuff.
-            // cancelLoading()
+            // Re-enabled: cancelling loads for tiles scrolled off-screen is what
+            // keeps fast scroll from piling up hundreds of in-flight loads.
+            cancelLoading()
+        }
+        .onChange(of: shouldLoadThumbnail) { _, canLoad in
+            if canLoad {
+                if image == nil {
+                    loadThumbnail()
+                }
+            } else {
+                cancelLoading()
+            }
         }
     }
-    
+
     private func loadThumbnail() {
         // Cancel any existing loading task
         loadingTask?.cancel()
-        
+
         loadingTask = Task {
+            // Debounce: a tile that scroll/focus blows past is cancelled in
+            // onDisappear before this fires, so we never load tiles the user
+            // is racing past.
+            if thumbnailLoadDelayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: thumbnailLoadDelayNanoseconds)
+            }
+            if Task.isCancelled { return }
+
+            // Hard concurrency cap: even if SwiftUI's nested lazy grids
+            // instantiate far more tiles than are visible, at most a handful
+            // of loads/decodes run at once, so memory can't spike into a crash.
+            await ThumbnailLoadGate.shared.acquire()
             do {
-                // Check if task was cancelled before starting
                 try Task.checkCancellation()
-                
-                let thumbnail = try await thumbnailCache.getThumbnail(for: asset.id, size: "thumbnail") {
+
+                let thumbnail = try await ThumbnailCache.shared.getThumbnail(for: asset.id, size: "thumbnail") {
                     // Check cancellation before network request
                     try Task.checkCancellation()
                     // Load from server if not in cache
                     return try await assetService.loadImage(assetId: asset.id, size: "thumbnail")
                 }
-                
+
                 // Check cancellation before UI update
                 try Task.checkCancellation()
-                
+
                 await MainActor.run {
-                    self.image = thumbnail
-                    self.isLoading = false
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        self.image = thumbnail
+                    }
                 }
             } catch is CancellationError {
                 // Task was cancelled - don't update UI or log error
-                print("Thumbnail loading cancelled for asset \(asset.id)")
             } catch {
                 print("Failed to load thumbnail for asset \(asset.id): \(error)")
-                await MainActor.run {
-                    self.isLoading = false
-                }
             }
+            // Always release the slot, including on cancellation/error paths.
+            await ThumbnailLoadGate.shared.release()
         }
     }
     

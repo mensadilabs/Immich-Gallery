@@ -1,3 +1,34 @@
+# VERSION|1.2.6
+
+NEW_FEATURE| ✨ Timeline is here ✨
+- New Settings → Interface → Photos View option for Timeline - Beta. Timeline groups All Photos by month and loads sections on demand, making large libraries significantly faster to browse.
+- Timeline is still under testing, so keep using Grid if you want the most proven All Photos experience. Please share feedback or issues on GitHub.
+
+# VERSION|1.2.4
+
+NEW_FEATURE| Launch straight into a slideshow
+- New Settings → Interface → "Launch Into Slideshow" option starts the slideshow automatically when the app opens, using your slideshow config album if set (otherwise all photos). Off by default.
+- The slideshow trigger settings (Launch Into Slideshow and Auto-Start Slideshow) now live alongside Default Startup Tab in the Interface section, grouping the app's startup/behavior settings together.
+
+# VERSION|1.2.3
+
+BUGFIX| Auto-slideshow stopped using your configured slideshow
+- The 1.2.2 fix let an explicit album/person win over the auto-slideshow config — but the inactivity trigger is broadcast to every photo grid, so whatever view you'd left open could hijack it. Only the All Photos grid now drives auto-slideshow, so it reliably plays your slideshow config (or all photos when none is set).
+
+IMPROVEMENT| Guarded the auto-slideshow trigger with a test
+- Extracted the "which grid handles auto-slideshow" decision into a pure function so a unit test locks it down.
+
+# VERSION|1.2.2
+
+BUGFIX| Slideshow ignored the album you picked
+- Pressing play on any album fell back to the auto-slideshow album, so no other album was playable — the selected album now wins.
+
+IMPROVEMENT| Locked the slideshow fix down with a test
+- Extracted the "which album plays" decision into a pure function so a unit test guards it, instead of relying on manual tvOS clicking.
+
+IMPROVEMENT| CI runs unit tests instead of a brittle build/analyze job
+- The old workflow broke whenever the runner dropped the pinned tvOS 18.2 simulator; replaced it with a unit-test workflow on latest-stable Xcode.
+
 # VERSION|1.1.4
 
 IMPROVEMENT| Performance Optimizations

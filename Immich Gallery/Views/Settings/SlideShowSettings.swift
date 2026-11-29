@@ -4,25 +4,72 @@
 //
 //  Created by mensadi labs on 2025-07-28.
 //
+//⁠‌‌​​​​‌​‌​‌​‌​​‌​‌‌​‌‌​‌​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌‌​​‌‌​‌‌​​​​‌​‌‌​​‌​​​‌‌​‌​​‌​‌‌​‌‌​​​‌‌​​​​‌​‌‌​​​‌​​‌‌‌​​‌‌⁠
 
 import Foundation
 import SwiftUI
 
 // MARK: - Slideshow Settings Component
 
+private enum SlideshowImageEffect: String {
+    case none
+    case reflections
+    case kenBurns
+    case kenBurnsPlus
+}
+
 struct SlideshowSettings: View {
     @Binding var slideshowInterval: Double
     @Binding var slideshowBackgroundColor: String
     @Binding var use24HourClock: Bool
     @Binding var hideOverlay: Bool
+    @Binding var showCurrentTimeWidget: Bool
+    @Binding var photoDateDisplayMode: String
+    @Binding var showLocationOverlay: Bool
     @Binding var enableReflections: Bool
     @Binding var enableKenBurns: Bool
+    @Binding var enableDynamicTransitions: Bool
     @Binding var enableShuffle: Bool
-    @Binding var autoSlideshowTimeout: Int
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
     @FocusState.Binding var focusedColor: String?
     @State private var showPerformanceAlert = false
+
+    private var imageEffectSelection: Binding<SlideshowImageEffect> {
+        Binding(
+            get: {
+                if enableKenBurns && enableDynamicTransitions {
+                    return .kenBurnsPlus
+                } else if enableKenBurns {
+                    return .kenBurns
+                } else if enableReflections {
+                    return .reflections
+                } else {
+                    return .none
+                }
+            },
+            set: { newValue in
+                switch newValue {
+                case .kenBurnsPlus:
+                    enableKenBurns = true
+                    enableReflections = false
+                    enableDynamicTransitions = true
+                case .kenBurns:
+                    enableKenBurns = true
+                    enableReflections = false
+                    enableDynamicTransitions = false
+                case .reflections:
+                    enableKenBurns = false
+                    enableReflections = true
+                    enableDynamicTransitions = false
+                case .none:
+                    enableKenBurns = false
+                    enableReflections = false
+                    enableDynamicTransitions = false
+                }
+            }
+        )
+    }
     
     
     var body: some View {
@@ -135,33 +182,11 @@ struct SlideshowSettings: View {
                 title: "Image Effects",
                 subtitle: "Choose visual effects for slideshow images",
                 content: AnyView(
-                    Picker("Image Effects", selection: Binding(
-                        get: {
-                            if enableKenBurns {
-                                return "kenBurns"
-                            } else if enableReflections {
-                                return "reflections"
-                            } else {
-                                return "none"
-                            }
-                        },
-                        set: { newValue in
-                            switch newValue {
-                            case "kenBurns":
-                                enableKenBurns = true
-                                enableReflections = false
-                            case "reflections":
-                                enableKenBurns = false
-                                enableReflections = true
-                            default: // "none"
-                                enableKenBurns = false
-                                enableReflections = false
-                            }
-                        }
-                    )) {
-                        Text("None").tag("none")
-                        Text("Reflections").tag("reflections")
-                        Text("Pan and Zoom").tag("kenBurns")
+                    Picker("Image Effects", selection: imageEffectSelection) {
+                        Text("None").tag(SlideshowImageEffect.none)
+                        Text("Reflections").tag(SlideshowImageEffect.reflections)
+                        Text("Pan and Zoom").tag(SlideshowImageEffect.kenBurns)
+                        Text("Pan & Zoom+").tag(SlideshowImageEffect.kenBurnsPlus)
                     }
                     .pickerStyle(.menu)
                     .frame(width: 400, alignment: .trailing)
@@ -182,32 +207,84 @@ struct SlideshowSettings: View {
                 ),
                 isOn: enableShuffle
             )
-            
+
+            // MARK: - Image Overlay group
+            HStack {
+                Text("Image Overlay")
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                Spacer()
+            }
+            .padding(.top, 8)
+            .padding(.horizontal, 4)
+
             SettingsRow(
-                icon: "eye.slash",
-                title: "Hide Image Overlays",
-                subtitle: "Hide clock, date, location overlay from slideshow and fullscreen view.",
+                icon: "eye",
+                title: "Show Image Overlays",
+                subtitle: "Master switch for the clock, photo date, and location overlays. Applies to slideshow and fullscreen view.",
                 content: AnyView(
-                    Picker("Hide Image Overlays", selection: $hideOverlay) {
-                        Text("Off").tag(false)
-                        Text("On").tag(true)
+                    Picker("Show Image Overlays", selection: Binding(
+                        get: { !hideOverlay },
+                        set: { hideOverlay = !$0 }
+                    )) {
+                        Text("Show").tag(true)
+                        Text("Hide").tag(false)
                     }
                     .pickerStyle(.menu)
                     .frame(width: 300, alignment: .trailing)
                 ),
-                isOn: hideOverlay
-                
+                isOn: !hideOverlay
             )
-            
-             SettingsRow(
-                 icon: "clock.arrow.circlepath",
-                 title: "Auto-Start Slideshow",
-                 subtitle: "Start slideshow after inactivity",
-                 content: AnyView(AutoSlideshowTimeoutPicker(timeout: $autoSlideshowTimeout)),
-                 isOn: autoSlideshowTimeout > 0
-             )
-            
-             
+
+            VStack(spacing: 12) {
+                SettingsRow(
+                    icon: "clock.badge",
+                    title: "Current Time Widget",
+                    subtitle: "Show the large current time and today's date in the slideshow overlay.",
+                    content: AnyView(
+                        Picker("Current Time Widget", selection: $showCurrentTimeWidget) {
+                            Text("Show").tag(true)
+                            Text("Hide").tag(false)
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 300, alignment: .trailing)
+                    ),
+                    isOn: showCurrentTimeWidget
+                )
+
+                SettingsRow(
+                    icon: "calendar",
+                    title: "Photo Date",
+                    subtitle: "What to show for the photo's taken date in the overlay.",
+                    content: AnyView(
+                        Picker("Photo Date", selection: $photoDateDisplayMode) {
+                            Text("Date & Time").tag("dateAndTime")
+                            Text("Date Only").tag("dateOnly")
+                            Text("Hidden").tag("none")
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 300, alignment: .trailing)
+                    ),
+                    isOn: photoDateDisplayMode != "none"
+                )
+
+                SettingsRow(
+                    icon: "location",
+                    title: "Location",
+                    subtitle: "Show the photo's location (city, state, country) in the overlay.",
+                    content: AnyView(
+                        Picker("Location", selection: $showLocationOverlay) {
+                            Text("Show").tag(true)
+                            Text("Hide").tag(false)
+                        }
+                        .pickerStyle(.menu)
+                        .frame(width: 300, alignment: .trailing)
+                    ),
+                    isOn: showLocationOverlay
+                )
+            }
+            .opacity(hideOverlay ? 0.4 : 1.0)
+            .disabled(hideOverlay)
         }
         .alert("Performance Warning", isPresented: $showPerformanceAlert) {
             Button("Cancel", role: .cancel) { }
@@ -238,10 +315,13 @@ struct SlideshowSettings: View {
     @State var slideshowBackgroundColor = "white"
     @State var use24HourClock = true
     @State var hideOverlay = true
+    @State var showCurrentTimeWidget = true
+    @State var photoDateDisplayMode = "dateAndTime"
+    @State var showLocationOverlay = true
     @State var enableReflections = true
     @State var enableKenBurns = false
+    @State var enableDynamicTransitions = false
     @State var enableShuffle = false
-    @State var autoSlideshowTimeout = 5
     @FocusState var isMinusFocused: Bool
     @FocusState var isPlusFocused: Bool
     @FocusState var focusedColor: String?
@@ -251,10 +331,13 @@ struct SlideshowSettings: View {
         slideshowBackgroundColor: $slideshowBackgroundColor,
         use24HourClock: $use24HourClock,
         hideOverlay: $hideOverlay,
+        showCurrentTimeWidget: $showCurrentTimeWidget,
+        photoDateDisplayMode: $photoDateDisplayMode,
+        showLocationOverlay: $showLocationOverlay,
         enableReflections: $enableReflections,
         enableKenBurns: $enableKenBurns,
+        enableDynamicTransitions: $enableDynamicTransitions,
         enableShuffle: $enableShuffle,
-        autoSlideshowTimeout: $autoSlideshowTimeout,
         isMinusFocused: $isMinusFocused,
         isPlusFocused: $isPlusFocused,
         focusedColor: $focusedColor
@@ -262,4 +345,3 @@ struct SlideshowSettings: View {
     .preferredColorScheme(.light)
     .padding()
 }
-

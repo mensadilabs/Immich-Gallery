@@ -19,6 +19,27 @@ extension UserDefaults {
         get { bool(forKey: UserDefaultsKeys.hideImageOverlay) }
         set { set(newValue, forKey: UserDefaultsKeys.hideImageOverlay) }
     }
+
+    var showCurrentTimeWidget: Bool {
+        get {
+            if object(forKey: UserDefaultsKeys.showCurrentTimeWidget) == nil { return true }
+            return bool(forKey: UserDefaultsKeys.showCurrentTimeWidget)
+        }
+        set { set(newValue, forKey: UserDefaultsKeys.showCurrentTimeWidget) }
+    }
+
+    var photoDateDisplayMode: String {
+        get { string(forKey: UserDefaultsKeys.photoDateDisplayMode) ?? "dateAndTime" }
+        set { set(newValue, forKey: UserDefaultsKeys.photoDateDisplayMode) }
+    }
+
+    var showLocationOverlay: Bool {
+        get {
+            if object(forKey: UserDefaultsKeys.showLocationOverlay) == nil { return true }
+            return bool(forKey: UserDefaultsKeys.showLocationOverlay)
+        }
+        set { set(newValue, forKey: UserDefaultsKeys.showLocationOverlay) }
+    }
     
     var slideshowInterval: TimeInterval {
         get { 
@@ -57,21 +78,20 @@ extension UserDefaults {
         get { bool(forKey: UserDefaultsKeys.enableKenBurnsEffect) }
         set { set(newValue, forKey: UserDefaultsKeys.enableKenBurnsEffect) }
     }
-    
-    var enableThumbnailAnimation: Bool {
-        get { 
-            // Default to true if the key doesn't exist yet
-            if object(forKey: UserDefaultsKeys.enableThumbnailAnimation) == nil {
-                return true
-            }
-            return bool(forKey: UserDefaultsKeys.enableThumbnailAnimation)
-        }
-        set { set(newValue, forKey: UserDefaultsKeys.enableThumbnailAnimation) }
+
+    var enableDynamicTransitions: Bool {
+        get { bool(forKey: UserDefaultsKeys.enableDynamicTransitions) }
+        set { set(newValue, forKey: UserDefaultsKeys.enableDynamicTransitions) }
     }
     
     var enableSlideshowShuffle: Bool {
         get { bool(forKey: UserDefaultsKeys.enableSlideshowShuffle) }
         set { set(newValue, forKey: UserDefaultsKeys.enableSlideshowShuffle) }
+    }
+
+    var reverseFullscreenHorizontalNavigation: Bool {
+        get { bool(forKey: UserDefaultsKeys.reverseFullscreenHorizontalNavigation) }
+        set { set(newValue, forKey: UserDefaultsKeys.reverseFullscreenHorizontalNavigation) }
     }
     
     var navigationStyle: String {
@@ -79,9 +99,24 @@ extension UserDefaults {
         set { set(newValue, forKey: UserDefaultsKeys.navigationStyle) }
     }
     
+    var photosViewMode: String {
+        get { string(forKey: UserDefaultsKeys.photosViewMode) ?? "timeline" }
+        set { set(newValue, forKey: UserDefaultsKeys.photosViewMode) }
+    }
+
+    var lockupThumbnailMode: String {
+        get { string(forKey: UserDefaultsKeys.lockupThumbnailMode) ?? LockupThumbnailMode.current.rawValue }
+        set { set(newValue, forKey: UserDefaultsKeys.lockupThumbnailMode) }
+    }
+
     var allPhotosSortOrder: String {
         get { string(forKey: UserDefaultsKeys.allPhotosSortOrder) ?? "desc" }
         set { set(newValue, forKey: UserDefaultsKeys.allPhotosSortOrder) }
+    }
+
+    var assetSortOrder: String {
+        get { string(forKey: UserDefaultsKeys.assetSortOrder) ?? "desc" }
+        set { set(newValue, forKey: UserDefaultsKeys.assetSortOrder) }
     }
 
     var allPhotosFilterCity: String? {
@@ -95,6 +130,31 @@ extension UserDefaults {
         }
     }
 
+    var allPhotosFilterState: String? {
+        get { optionalFilterString(forKey: UserDefaultsKeys.allPhotosFilterState) }
+        set { setOptionalFilterString(newValue, forKey: UserDefaultsKeys.allPhotosFilterState) }
+    }
+
+    var allPhotosFilterCountry: String? {
+        get { optionalFilterString(forKey: UserDefaultsKeys.allPhotosFilterCountry) }
+        set { setOptionalFilterString(newValue, forKey: UserDefaultsKeys.allPhotosFilterCountry) }
+    }
+
+    var allPhotosFilterCameraMake: String? {
+        get { optionalFilterString(forKey: UserDefaultsKeys.allPhotosFilterCameraMake) }
+        set { setOptionalFilterString(newValue, forKey: UserDefaultsKeys.allPhotosFilterCameraMake) }
+    }
+
+    var allPhotosFilterCameraModel: String? {
+        get { optionalFilterString(forKey: UserDefaultsKeys.allPhotosFilterCameraModel) }
+        set { setOptionalFilterString(newValue, forKey: UserDefaultsKeys.allPhotosFilterCameraModel) }
+    }
+
+    var allPhotosFilterLensModel: String? {
+        get { optionalFilterString(forKey: UserDefaultsKeys.allPhotosFilterLensModel) }
+        set { setOptionalFilterString(newValue, forKey: UserDefaultsKeys.allPhotosFilterLensModel) }
+    }
+
     var allPhotosFilterYear: Int? {
         get { object(forKey: UserDefaultsKeys.allPhotosFilterYear) as? Int }
         set {
@@ -103,6 +163,23 @@ extension UserDefaults {
             } else {
                 removeObject(forKey: UserDefaultsKeys.allPhotosFilterYear)
             }
+        }
+    }
+
+    var appBackgroundStyle: String {
+        get { string(forKey: UserDefaultsKeys.appBackgroundStyle) ?? "graphite" }
+        set { set(newValue, forKey: UserDefaultsKeys.appBackgroundStyle) }
+    }
+
+    private func optionalFilterString(forKey key: String) -> String? {
+        string(forKey: key)
+    }
+
+    private func setOptionalFilterString(_ value: String?, forKey key: String) {
+        if let value, !value.isEmpty {
+            set(value, forKey: key)
+        } else {
+            removeObject(forKey: key)
         }
     }
     

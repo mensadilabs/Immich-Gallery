@@ -8,19 +8,40 @@
 import SwiftUI
 
 struct AssetGridView: View {
+    private enum MediaFilter: Equatable {
+        case all
+        case video
+
+        var iconName: String {
+            switch self {
+            case .all: "photo.on.rectangle.angled"
+            case .video: "video.fill"
+            }
+        }
+
+        var assetType: AssetType? {
+            switch self {
+            case .all: nil
+            case .video: .video
+            }
+        }
+    }
+
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
-    @ObservedObject private var thumbnailCache = ThumbnailCache.shared
     let assetProvider: AssetProvider
     @AppStorage("allPhotosSortOrder") private var allPhotosSortOrder = "desc"
+    @AppStorage(UserDefaultsKeys.assetSortOrder) private var assetSortOrder = "desc"
     let albumId: String? // Optional album ID to filter assets
     let personId: String? // Optional person ID to filter assets
     let tagId: String? // Optional tag ID to filter assets
     let city: String? // Optional city to filter assets
     let isAllPhotos: Bool // Whether this is the All Photos tab
     let isFavorite: Bool // Whether this is showing favorite assets
+    let isLocked: Bool // Whether this is showing locked assets
     let onAssetsLoaded: (([ImmichAsset]) -> Void)? // Callback for when assets are loaded
     let deepLinkAssetId: String? // Asset ID to highlight from deep link
+    let allowsSlideshow: Bool
     @State private var assets: [ImmichAsset] = []
     @State private var isLoading = false
     @State private var isLoadingMore = false
@@ -35,10 +56,43 @@ struct AssetGridView: View {
     @State private var hasMoreAssets = true
     @State private var loadMoreTask: Task<Void, Never>?
     @State private var showingSlideshow = false
+    @State private var slideshowLaunchAsset: ImmichAsset?
+    @State private var allPhotosSlideshowContext: SlideshowLaunchContext?
     @State private var showingFilterModal = false
-    @State private var showingSortModal = false
-    @State private var filterCity: String? = UserDefaults.standard.allPhotosFilterCity
-    @State private var filterYear: Int? = UserDefaults.standard.allPhotosFilterYear
+    @State private var filters = PhotoFilterSelection.saved
+    @State private var isScrolling = false
+    @State private var mediaFilter: MediaFilter = .all
+    @State private var loadGeneration = UUID()
+
+    init(
+        assetService: AssetService,
+        authService: AuthenticationService,
+        assetProvider: AssetProvider,
+        albumId: String?,
+        personId: String?,
+        tagId: String?,
+        city: String?,
+        isAllPhotos: Bool,
+        isFavorite: Bool,
+        isLocked: Bool = false,
+        onAssetsLoaded: (([ImmichAsset]) -> Void)?,
+        deepLinkAssetId: String?,
+        allowsSlideshow: Bool = true
+    ) {
+        self._assetService = ObservedObject(wrappedValue: assetService)
+        self._authService = ObservedObject(wrappedValue: authService)
+        self.assetProvider = assetProvider
+        self.albumId = albumId
+        self.personId = personId
+        self.tagId = tagId
+        self.city = city
+        self.isAllPhotos = isAllPhotos
+        self.isFavorite = isFavorite
+        self.isLocked = isLocked
+        self.onAssetsLoaded = onAssetsLoaded
+        self.deepLinkAssetId = deepLinkAssetId
+        self.allowsSlideshow = allowsSlideshow
+    }
     
     private let columns = [
         GridItem(.fixed(300), spacing: 50),
@@ -76,11 +130,11 @@ struct AssetGridView: View {
                 }
             } else if assets.isEmpty {
                 VStack {
-                    if isAllPhotos {
+                    if shouldShowAllPhotosToolbar {
                         allPhotosToolbar
                             .padding(.bottom, 20)
                     }
-                    Image(systemName: "photo.on.rectangle.angled")
+                    Image(systemName: getEmptyStateIconName())
                         .font(.system(size: 60))
                         .foregroundColor(.gray)
                     Text(getEmptyStateTitle())
@@ -91,7 +145,7 @@ struct AssetGridView: View {
                 }
             } else {
                 VStack {
-                    if isAllPhotos {
+                    if shouldShowAllPhotosToolbar {
                         allPhotosToolbar
                             .padding(.bottom, 20)
                     }
@@ -100,18 +154,18 @@ struct AssetGridView: View {
                             LazyVGrid(columns: columns, spacing: 50) {
                             ForEach(assets) { asset in
                                 Button(action: {
-                                    print("AssetGridView: Asset selected: \(asset.id)")
                                     selectedAsset = asset
                                     if let index = assets.firstIndex(of: asset) {
                                         currentAssetIndex = index
-                                        print("AssetGridView: Set currentAssetIndex to \(index)")
                                     }
                                     showingFullScreen = true
                                 }) {
                                     AssetThumbnailView(
                                         asset: asset,
                                         assetService: assetService,
-                                        isFocused: focusedAssetId == asset.id
+                                        isFocused: focusedAssetId == asset.id,
+                                        shouldLoadThumbnail: !isScrolling,
+                                        allowsThumbhashPlaceholder: false
                                     )
                                 }
                                 .frame(width: 300, height: 360)
@@ -125,11 +179,6 @@ struct AssetGridView: View {
                                         let threshold = max(assets.count - 100, 0) // Load when 20 items away from end
                                         if index >= threshold && hasMoreAssets && !isLoadingMore {
                                             debouncedLoadMore()
-                                        }
-                                        
-                                        // Check if this is the asset we need to scroll to
-                                        if shouldScrollToAsset == asset.id {
-                                            print("AssetGridView: Target asset appeared in grid - \(asset.id)")
                                         }
                                     }
                                 }
@@ -149,24 +198,20 @@ struct AssetGridView: View {
                                 .padding()
                             }
                         }
+                        // Pair the sparse, left-aligned grid with the right-aligned
+                        // controls so focus can cross the empty horizontal gap.
+                        .focusSection()
                         .padding(.horizontal)
                         .padding(.top, 20)
                         .padding(.bottom, 40)
                         .onChange(of: focusedAssetId) { newFocusedId in
-                            print("AssetGridView: focusedAssetId changed to \(newFocusedId ?? "nil"), isProgrammatic: \(isProgrammaticFocusChange)")
-                            
-                            // Update currentAssetIndex when focus changes
-                            if let focusedId = newFocusedId,
-                               let focusedAsset = assets.first(where: { $0.id == focusedId }),
-                               let index = assets.firstIndex(of: focusedAsset) {
+                            if let index = assets.index(forFocusedAssetID: newFocusedId) {
                                 currentAssetIndex = index
-                                print("AssetGridView: Updated currentAssetIndex to \(index) for focused asset")
                             }
                             
                             // Scroll to the focused asset when it changes
                             if let focusedId = newFocusedId {
                                 if isProgrammaticFocusChange {
-                                    print("AssetGridView: Programmatic focus change - scrolling to asset ID: \(focusedId)")
                                     withAnimation(.easeInOut(duration: 0.5)) {
                                         proxy.scrollTo(focusedId, anchor: .center)
                                     }
@@ -174,14 +219,11 @@ struct AssetGridView: View {
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                                         isProgrammaticFocusChange = false
                                     }
-                                } else {
-                                    print("AssetGridView: User navigation - not scrolling")
                                 }
                             }
                         }
                         .onChange(of: shouldScrollToAsset) { assetId in
                             if let assetId = assetId {
-                                print("AssetGridView: shouldScrollToAsset triggered - scrolling to asset ID: \(assetId)")
                                 // Use a more robust scrolling approach with proper timing
                                 DispatchQueue.main.async {
                                     withAnimation(.easeInOut(duration: 0.5)) {
@@ -196,9 +238,14 @@ struct AssetGridView: View {
                             }
                         .onChange(of: deepLinkAssetId) { assetId in
                             if let assetId = assetId {
-                                print("AssetGridView: Deep link asset ID received: \(assetId)")
                                 handleDeepLinkAsset(assetId)
                             }
+                        }
+                        .onScrollPhaseChange { _, newPhase, context in
+                            isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
+                                during: newPhase,
+                                velocity: context.velocity
+                            )
                         }
                         }
                     }
@@ -210,7 +257,6 @@ struct AssetGridView: View {
                 FullScreenImageView(
                     asset: selectedAsset, 
                     assets: assets, 
-                    currentIndex: assets.firstIndex(of: selectedAsset) ?? 0, 
                     assetService: assetService, 
                     authenticationService: authService,
                     currentAssetIndex: $currentAssetIndex
@@ -219,35 +265,49 @@ struct AssetGridView: View {
         }
         .fullScreenCover(isPresented: $showingSlideshow) {
             let imageAssets = assets.filter { $0.type == .image }
-            if !imageAssets.isEmpty {
-                let _ = print("currentAssetIndex test", currentAssetIndex)
-                // Find the index of the current asset in the filtered image assets
-                let startingIndex = currentAssetIndex < assets.count ? 
-                    (imageAssets.firstIndex(of: assets[currentAssetIndex]) ?? 0) : 0
-                SlideshowView(albumId: albumId, personId: personId, tagId: tagId, city: city, startingIndex: startingIndex, isFavorite: isFavorite)
+            if let slideshowLaunchAsset {
+                let startingIndex = imageAssets.firstIndex(of: slideshowLaunchAsset) ?? 0
+                if isAllPhotos, let allPhotosSlideshowContext {
+                    SlideshowView(launchContext: allPhotosSlideshowContext)
+                } else {
+                    SlideshowView(albumId: albumId, personId: personId, tagId: tagId, city: city, startingIndex: startingIndex, isFavorite: isFavorite, isLocked: isLocked)
+                }
             }
         }
         .onPlayPauseCommand(perform: {
-            print("Play pause tapped in AssetGridView - starting slideshow")
-            startSlideshow()
+            if allowsSlideshow {
+                startSlideshow()
+            }
         })
         .sheet(isPresented: $showingFilterModal) {
             FilterSettingsView(
-                assetProvider: assetProvider,
-                selectedCity: $filterCity,
-                selectedYear: $filterYear
+                assetService: assetService,
+                selection: $filters
             ) {
                 applyFilters()
             }
         }
-        .sheet(isPresented: $showingSortModal) {
-            SortSettingsView(sortOrder: $allPhotosSortOrder) {
-                showingSortModal = false
-                loadAssets()
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button(action: toggleMediaFilter) {
+                    Image(systemName: mediaFilter.iconName)
+                        .foregroundColor(.white)
+                }
+                .accessibilityLabel(mediaFilter == .all ? "Show videos only" : "Show all media")
+                .accessibilityValue(mediaFilter == .all ? "All media" : "Videos only")
+                .accessibilityHint("Toggles the media-type filter")
+            }
+
+            if !isAllPhotos {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    AssetSortToolbarButton(
+                        sortOrder: assetSortOrder,
+                        action: toggleAssetSortOrder
+                    )
+                }
             }
         }
         .onAppear {
-            print("Appared")
             if assets.isEmpty {
                 loadAssets()
             }
@@ -257,32 +317,37 @@ struct AssetGridView: View {
             loadMoreTask?.cancel()
         }
         .onChange(of: showingFullScreen) { _, isShowing in
-            print("AssetGridView: showingFullScreen changed to \(isShowing)")
             // When fullscreen is dismissed, highlight the current asset
             if !isShowing && currentAssetIndex < assets.count {
                 let currentAsset = assets[currentAssetIndex]
-                print("AssetGridView: Fullscreen dismissed, currentAssetIndex: \(currentAssetIndex), asset ID: \(currentAsset.id)")
                 
                 // Use a more robust approach with proper state management
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                     // First, trigger the scroll
-                    print("AssetGridView: Setting shouldScrollToAsset to \(currentAsset.id)")
                     shouldScrollToAsset = currentAsset.id
                     
                     // Then set the focus after a short delay to ensure scroll starts
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        print("AssetGridView: Setting focusedAssetId to \(currentAsset.id)")
-                        print("AssetGridView: Setting isProgrammaticFocusChange to true")
                         isProgrammaticFocusChange = true
                         focusedAssetId = currentAsset.id
-                        print("AssetGridView: focusedAssetId set to \(currentAsset.id)")
                     }
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name(NotificationNames.startAutoSlideshow))) { notification in
-            startSlideshow()
-        }
+    }
+
+    private var shouldShowAllPhotosToolbar: Bool {
+        isAllPhotos
+    }
+
+    private func toggleAssetSortOrder() {
+        assetSortOrder = assetSortOrder == "asc" ? "desc" : "asc"
+        loadAssets()
+    }
+
+    private func toggleAllPhotosSortOrder() {
+        allPhotosSortOrder = allPhotosSortOrder == "asc" ? "desc" : "asc"
+        loadAssets()
     }
 
     private var allPhotosToolbar: some View {
@@ -290,7 +355,7 @@ struct AssetGridView: View {
             Spacer()
 
             Button(action: { showingFilterModal = true }) {
-                let count = (filterCity != nil ? 1 : 0) + (filterYear != nil ? 1 : 0)
+                let count = filters.activeCount
                 Label {
                     Text("Filter \(count > 0 ? "(\(count))" : "")")
                 } icon: {
@@ -299,17 +364,14 @@ struct AssetGridView: View {
             }
             .buttonStyle(.bordered)
 
-            Button(action: { showingSortModal = true }) {
-                let orderLabel = allPhotosSortOrder == "asc" ? "Oldest" : "Newest"
-                Label {
-                    Text("Sort: Date Taken (\(orderLabel))")
-                } icon: {
-                    Image(systemName: "arrow.up.arrow.down")
-                }
-            }
-            .buttonStyle(.bordered)
-            .padding(.trailing, 60)
+            AllPhotosSortButton(
+                sortOrder: allPhotosSortOrder,
+                action: toggleAllPhotosSortOrder
+            )
         }
+        // A one- or two-item grid may have no geometric focus candidate below
+        // these controls unless both regions participate as focus sections.
+        .focusSection()
     }
     
     private func loadAssets() {
@@ -319,14 +381,24 @@ struct AssetGridView: View {
         }
         
         isLoading = true
+        isLoadingMore = false
+        loadMoreTask?.cancel()
         errorMessage = nil
         nextPage = nil
         hasMoreAssets = true
+        let generation = UUID()
+        loadGeneration = generation
+        let assetType = mediaFilter.assetType
         
         Task {
             do {
-                let searchResult = try await assetProvider.fetchAssets(page: 1, limit: 200)
+                let searchResult = try await assetProvider.fetchAssets(
+                    page: 1,
+                    limit: 200,
+                    assetType: assetType
+                )
                 await MainActor.run {
+                    guard loadGeneration == generation else { return }
                     self.assets = searchResult.assets
                     self.nextPage = searchResult.nextPage
                     self.isLoading = false
@@ -341,6 +413,7 @@ struct AssetGridView: View {
                 ThumbnailCache.shared.preloadThumbnails(for: searchResult.assets)
             } catch {
                 await MainActor.run {
+                    guard loadGeneration == generation else { return }
                     self.errorMessage = error.localizedDescription
                     self.isLoading = false
                 }
@@ -349,9 +422,13 @@ struct AssetGridView: View {
     }
 
     private func applyFilters() {
-        UserDefaults.standard.allPhotosFilterCity = filterCity
-        UserDefaults.standard.allPhotosFilterYear = filterYear
+        filters.save()
         showingFilterModal = false
+        loadAssets()
+    }
+
+    private func toggleMediaFilter() {
+        mediaFilter = mediaFilter == .all ? .video : .all
         loadAssets()
     }
     
@@ -388,13 +465,21 @@ struct AssetGridView: View {
             return 
         }
         
+        let generation = loadGeneration
+        let assetType = mediaFilter.assetType
+
         Task {
             do {
                 // Extract page number from nextPage string
                 let pageNumber = extractPageFromNextPage(nextPage!)
-                let searchResult = try await assetProvider.fetchAssets(page: pageNumber, limit: 200)
+                let searchResult = try await assetProvider.fetchAssets(
+                    page: pageNumber,
+                    limit: 200,
+                    assetType: assetType
+                )
                 
                 await MainActor.run {
+                    guard loadGeneration == generation else { return }
                     if !searchResult.assets.isEmpty {
                         self.assets.append(contentsOf: searchResult.assets)
                         self.nextPage = searchResult.nextPage
@@ -411,7 +496,7 @@ struct AssetGridView: View {
                 ThumbnailCache.shared.preloadThumbnails(for: searchResult.assets)
             } catch {
                 await MainActor.run {
-                    print("Failed to load more assets: \(error)")
+                    guard loadGeneration == generation else { return }
                     self.isLoadingMore = false
                 }
             }
@@ -438,43 +523,91 @@ struct AssetGridView: View {
     }
     
     private func getEmptyStateTitle() -> String {
-        if isAllPhotos, (filterCity != nil || filterYear != nil) {
+        if mediaFilter == .video, isFavorite {
+            return "No Favorite Videos"
+        } else if mediaFilter == .video, personId != nil {
+            return "No Videos of Person"
+        } else if mediaFilter == .video, albumId != nil {
+            return "No Videos in Album"
+        } else if mediaFilter == .video {
+            return "No Videos Found"
+        } else if isAllPhotos, filters.activeCount > 0 {
             return "No Results for Filters"
+        } else if isFavorite {
+            return "No Favorites Found"
         } else if personId != nil {
             return "No Photos of Person"
         } else if albumId != nil {
             return "No Photos in Album"
         } else {
-        return "No Photos Found"
+            return "No Photos Found"
         }
     }
     
     private func getEmptyStateMessage() -> String {
-        if isAllPhotos, (filterCity != nil || filterYear != nil) {
+        if mediaFilter == .video, isAllPhotos, filters.activeCount > 0 {
+            return "Try adjusting your filters to find videos."
+        } else if mediaFilter == .video, isFavorite {
+            return "Your favorite videos will appear here"
+        } else if mediaFilter == .video, personId != nil {
+            return "This person has no videos"
+        } else if mediaFilter == .video, albumId != nil {
+            return "This album has no videos"
+        } else if mediaFilter == .video {
+            return "Videos in this collection will appear here"
+        } else if isAllPhotos, filters.activeCount > 0 {
             return "Try adjusting your filter settings."
+        } else if isFavorite {
+            return "Your favorite photos and videos will appear here"
         } else if personId != nil {
             return "This person has no photos"
         } else if albumId != nil {
             return "This album is empty"
         } else {
-        return "Your photos will appear here"
+            return "Your photos will appear here"
         }
+    }
+
+    private func getEmptyStateIconName() -> String {
+        if mediaFilter == .video {
+            return "video.fill"
+        }
+        if isFavorite {
+            return "heart.fill"
+        }
+        return "photo.on.rectangle.angled"
     }
     
     private func startSlideshow() {
-        // Stop auto-slideshow timer before starting slideshow
-        NotificationCenter.default.post(name: NSNotification.Name("stopAutoSlideshowTimer"), object: nil)
+        if isAllPhotos {
+            guard let context = SlideshowLaunchContext.focused(
+                focusedAssetID: focusedAssetId,
+                in: assets,
+                filters: filters,
+                favoritesOnly: isFavorite,
+                assetType: mediaFilter.assetType,
+                sortOrder: allPhotosSortOrder
+            ) else { return }
+            allPhotosSlideshowContext = context
+            slideshowLaunchAsset = context.startingAsset
+        } else {
+            guard
+                let focusedAsset = assets.first(where: { $0.id == focusedAssetId }),
+                focusedAsset.type == .image
+            else { return }
+            slideshowLaunchAsset = focusedAsset
+        }
+        debugLog("AutoSlideshow: starting slideshow (pausing inactivity monitoring)")
+        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
         showingSlideshow = true
     }
     
     private func handleDeepLinkAsset(_ assetId: String) {
         // Check if the asset is already loaded
         if assets.contains(where: { $0.id == assetId }) {
-            print("AssetGridView: Asset \(assetId) found in loaded assets, scrolling and focusing")
             focusedAssetId = assetId
             isProgrammaticFocusChange = true
         } else {
-            print("AssetGridView: Asset \(assetId) not found in current loaded assets")
             // For now, just load the first page and hope the asset is there
             // In a more complex implementation, we could search for the asset across pages
             if assets.isEmpty {
@@ -488,5 +621,30 @@ struct AssetGridView: View {
                 }
             }
         }
+    }
+}
+
+private struct AssetSortToolbarButton: View {
+    let sortOrder: String
+    let action: () -> Void
+
+    private var isOldestFirst: Bool {
+        sortOrder == "asc"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(isOldestFirst ? "Oldest → Newest" : "Newest → Oldest")
+                .frame(width: 150)
+        }
+        .buttonStyle(.bordered)
+        .frame(width: 190)
+        .accessibilityLabel("Sort photos by date taken")
+        .accessibilityValue(isOldestFirst ? "Oldest first" : "Newest first")
+        .accessibilityHint(
+            isOldestFirst
+            ? "Switches to newest first"
+            : "Switches to oldest first"
+        )
     }
 }

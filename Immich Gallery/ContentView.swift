@@ -4,10 +4,11 @@
 //
 //  Created by mensadi-labs on 2025-06-29.
 //
+//⁠‌‌​​​​‌​‌​‌​‌​​‌​‌‌​‌‌​‌​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌‌​​‌‌​‌‌​​​​‌​‌‌​​‌​​​‌‌​‌​​‌​‌‌​‌‌​​​‌‌​​​​‌​‌‌​​​‌​​‌‌‌​​‌‌⁠
 
 import SwiftUI
 
-enum TabName: Int, CaseIterable {
+enum TabName: Int, CaseIterable, Hashable {
     case photos = 0
     case albums = 1
     case people = 2
@@ -42,6 +43,23 @@ enum TabName: Int, CaseIterable {
         case .settings: return "gear"
         }
     }
+
+    var storedValue: String {
+        switch self {
+        case .photos: return "photos"
+        case .albums: return "albums"
+        case .people: return "people"
+        case .tags: return "tags"
+        case .folders: return "folders"
+        case .explore: return "explore"
+        case .search: return "search"
+        case .settings: return "settings"
+        }
+    }
+
+    static func from(storedValue: String) -> TabName? {
+        allCases.first { $0.storedValue == storedValue }
+    }
 }
 
 extension Notification.Name {
@@ -50,9 +68,19 @@ extension Notification.Name {
 
 struct ContentView: View {
     // Auto slideshow state
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(UserDefaultsKeys.autoSlideshowTimeout) private var autoSlideshowTimeout: Int = 0
-    @State private var inactivityTimer: Timer? = nil
-    @State private var lastInteractionDate = Date()
+    @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
+    @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
+    @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
+    @State private var isPrivacyScreenLocked = UserDefaults.standard.bool(forKey: "privacyScreenEnabled")
+    @State private var privacyPINEntry = ""
+    @State private var privacyPINError: String?
+    @FocusState private var isPrivacyPINFocused: Bool
+    @State private var inactivityTask: Task<Void, Never>?
+    @State private var isInactivityMonitoringPaused = false
+    @State private var suppressNextTabActivity = false
+    @State private var showingAutoSlideshow = false
     @StateObject private var userManager = UserManager()
     @StateObject private var networkService: NetworkService
     @StateObject private var authService: AuthenticationService
@@ -66,13 +94,22 @@ struct ContentView: View {
     @State private var selectedTab = 0
     @State private var refreshTrigger = UUID()
     @State private var showWhatsNew = false
+    @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
+    @AppStorage(UserDefaultsKeys.showAlbumsTab) private var showAlbumsTab = true
+    @AppStorage(UserDefaultsKeys.showPeopleTab) private var showPeopleTab = true
     @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
+    @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage(UserDefaultsKeys.lastSeenVersion) private var lastSeenVersion = ""
     @AppStorage(UserDefaultsKeys.navigationStyle) private var navigationStyle = NavigationStyle.tabs.rawValue
+    @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @State private var searchTabHighlighted = false
+    @State private var nearbyBirthdayCount = 0
     @State private var deepLinkAssetId: String?
+    @State private var deepLinkedAsset: ImmichAsset?
+    @State private var deepLinkedAssetIndex = 0
     
     init() {
         let userManager = UserManager()
@@ -92,7 +129,7 @@ struct ContentView: View {
     private var currentNavigationStyle: NavigationStyle {
         NavigationStyle(rawValue: navigationStyle) ?? .tabs
     }
-    
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -103,39 +140,63 @@ struct ContentView: View {
                 } else {
                     // Main app interface
                     TabView(selection: $selectedTab) {
-                        AssetGridView(
-                            assetService: assetService, 
-                            authService: authService, 
-                            assetProvider: AssetProviderFactory.createProvider(
-                                isAllPhotos: true,
-                                assetService: assetService
-                            ),
-                            albumId: nil, personId: nil, tagId: nil, city: nil, isAllPhotos: true, isFavorite: false,
-                            onAssetsLoaded: nil, 
-                            deepLinkAssetId: deepLinkAssetId
-                        )
-                        .errorBoundary(context: "Photos Tab")
-                        .tabItem {
-                            Image(systemName: TabName.photos.iconName)
-                            Text(TabName.photos.title)
+                        if showPhotosTab {
+                            Group {
+                                if photosViewMode == "timeline" {
+                                    TimelineView(
+                                        assetService: assetService,
+                                        authService: authService
+                                    )
+                                } else {
+                                    AssetGridView(
+                                        assetService: assetService,
+                                        authService: authService,
+                                        assetProvider: AssetProviderFactory.createProvider(
+                                            isAllPhotos: true,
+                                            assetService: assetService
+                                        ),
+                                        albumId: nil, personId: nil, tagId: nil, city: nil, isAllPhotos: true, isFavorite: false,
+                                        onAssetsLoaded: nil,
+                                        deepLinkAssetId: deepLinkAssetId
+                                    )
+                                }
+                            }
+                            .errorBoundary(context: "Photos Tab")
+                            .tabItem {
+                                Image(systemName: TabName.photos.iconName)
+                                Text(TabName.photos.title)
+                            }
+                            .tag(TabName.photos.rawValue)
                         }
-                        .tag(TabName.photos.rawValue)
-                        
-                        AlbumListView(albumService: albumService, authService: authService, assetService: assetService, userManager: userManager)
-                            .errorBoundary(context: "Albums Tab")
-                            .tabItem {
-                                Image(systemName: TabName.albums.iconName)
-                                Text(TabName.albums.title)
-                            }
-                            .tag(TabName.albums.rawValue)
-                        
-                        PeopleGridView(peopleService: peopleService, authService: authService, assetService: assetService)
-                            .errorBoundary(context: "People Tab")
-                            .tabItem {
-                                Image(systemName: TabName.people.iconName)
-                                Text(TabName.people.title)
-                            }
-                            .tag(TabName.people.rawValue)
+
+                        if showAlbumsTab {
+                            AlbumListView(albumService: albumService, authService: authService, assetService: assetService, userManager: userManager)
+                                .errorBoundary(context: "Albums Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.albums.iconName)
+                                    Text(TabName.albums.title)
+                                }
+                                .tag(TabName.albums.rawValue)
+                        }
+
+                        if showPeopleTab {
+                            PeopleGridView(
+                                peopleService: peopleService,
+                                authService: authService,
+                                assetService: assetService,
+                                onNearbyBirthdayCountChange: { nearbyBirthdayCount = $0 }
+                            )
+                                .errorBoundary(context: "People Tab")
+                                .tabItem {
+                                    if nearbyBirthdayCount > 0 {
+                                        Image(systemName: "party.popper")
+                                    } else {
+                                        Image(systemName: TabName.people.iconName)
+                                    }
+                                    Text(TabName.people.title)
+                                }
+                                .tag(TabName.people.rawValue)
+                        }
                         
                         if showTagsTab {
                             TagsGridView(tagService: tagService, authService: authService, assetService: assetService)
@@ -157,21 +218,25 @@ struct ContentView: View {
                                 .tag(TabName.folders.rawValue)
                         }
                         
-                        ExploreView(exploreService: exploreService, assetService: assetService, authService: authService, userManager: userManager)
-                            .errorBoundary(context: "Explore Tab")
-                            .tabItem {
-                                Image(systemName: TabName.explore.iconName)
-                                Text(TabName.explore.title)
-                            }
-                            .tag(TabName.explore.rawValue)
-                        
-                        SearchView(searchService: searchService, assetService: assetService, authService: authService)
-                            .errorBoundary(context: "Search Tab")
-                            .tabItem {
-                                Image(systemName: TabName.search.iconName)
-                                Text(TabName.search.title)
-                            }
-                            .tag(TabName.search.rawValue)
+                        if showExploreTab {
+                            ExploreView(exploreService: exploreService, assetService: assetService, authService: authService, userManager: userManager)
+                                .errorBoundary(context: "Explore Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.explore.iconName)
+                                    Text(TabName.explore.title)
+                                }
+                                .tag(TabName.explore.rawValue)
+                        }
+
+                        if showSearchTab {
+                            SearchView(searchService: searchService, assetService: assetService, authService: authService)
+                                .errorBoundary(context: "Search Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.search.iconName)
+                                    Text(TabName.search.title)
+                                }
+                                .tag(TabName.search.rawValue)
+                        }
                         
                         SettingsView(authService: authService, userManager: userManager)
                             .errorBoundary(context: "Settings Tab")
@@ -185,23 +250,22 @@ struct ContentView: View {
                     .onAppear {
                         setDefaultTab()
                         checkForAppUpdate()
-                        startInactivityTimer()
+                        recordUserActivity()
+                        startLaunchSlideshowIfNeeded()
                     }
                     .onChange(of: selectedTab) { oldValue, newValue in
                         searchTabHighlighted = false
-                        resetInactivityTimer()
-                    }
-                    .onChange(of: autoSlideshowTimeout) { _, _ in
-                        startInactivityTimer()
-                    }
-                    .onChange(of: showFoldersTab) { _, enabled in
-                        if !enabled && selectedTab == TabName.folders.rawValue {
-                            selectedTab = TabName.photos.rawValue
-                        } else if enabled && defaultStartupTab == "folders" {
-                            selectedTab = TabName.folders.rawValue
+                        if suppressNextTabActivity {
+                            suppressNextTabActivity = false
+                        } else {
+                            recordUserActivity()
                         }
                     }
+                    .onChange(of: autoSlideshowTimeout) { _, _ in
+                        recordUserActivity()
+                    }
                     .id(refreshTrigger) // Force refresh when user switches
+                    .diagnosticsOverlay() // No-op unless enabled in Settings
                     // .accentColor(.blue)
                 }
             }
@@ -210,7 +274,7 @@ struct ContentView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onReceive(NotificationCenter.default.publisher(for: .refreshAllTabs)) { _ in
-            // Refresh all tabs by generating a new UUID
+            folderService.invalidateCache()
             refreshTrigger = UUID()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name(NotificationNames.openAsset))) { notification in
@@ -220,25 +284,63 @@ struct ContentView: View {
                 // Switch to Photos tab and set deep link asset ID
                 selectedTab = TabName.photos.rawValue
                 deepLinkAssetId = assetId
-                
-                // Clear the deep link after a moment to avoid stale state
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    deepLinkAssetId = nil
+
+                Task {
+                    do {
+                        let asset = try await assetService.fetchAssetDetails(assetId: assetId)
+                        await MainActor.run {
+                            deepLinkedAssetIndex = 0
+                            deepLinkedAsset = asset
+                            deepLinkAssetId = nil
+                        }
+                    } catch {
+                        print("ContentView: Failed to open deep-linked asset \(assetId): \(error)")
+                    }
                 }
             }
         }
         .contentShape(Rectangle())
         .simultaneousGesture(
-            TapGesture().onEnded { resetInactivityTimer() }
+            TapGesture().onEnded { recordUserActivity() }
         )
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("stopAutoSlideshowTimer"))) { _ in
-            print("ContentView: Stopping auto-slideshow timer")
-            inactivityTimer?.invalidate()
-            inactivityTimer = nil
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
+            guard
+                let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
+                !context.focusHeading.isEmpty
+            else { return }
+
+            recordUserActivity()
         }
-        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("restartAutoSlideshowTimer"))) { _ in
-            print("ContentView: Restarting auto-slideshow timer")
-            resetInactivityTimer()
+        .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.movementDidFailNotification)) { _ in
+            recordUserActivity()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name(NotificationNames.pauseInactivityMonitoring))) { _ in
+            print("ContentView: Pausing inactivity monitoring")
+            isInactivityMonitoringPaused = true
+            cancelIdleSlideshowTasks()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name(NotificationNames.resumeInactivityMonitoring))) { _ in
+            print("ContentView: Resuming inactivity monitoring")
+            isInactivityMonitoringPaused = false
+            recordUserActivity()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                recordUserActivity()
+            case .inactive, .background:
+                cancelIdleSlideshowTasks()
+                if privacyScreenEnabled {
+                    isPrivacyScreenLocked = true
+                    privacyPINEntry = ""
+                    privacyPINError = nil
+                }
+            @unknown default:
+                cancelIdleSlideshowTasks()
+            }
+        }
+        .onDisappear {
+            cancelIdleSlideshowTasks()
         }
         .fullScreenCover(isPresented: $showWhatsNew) {
             WhatsNewView(onDismiss: {
@@ -246,67 +348,183 @@ struct ContentView: View {
                 lastSeenVersion = getCurrentAppVersion()
             })
         }
-    }
-    
-    // MARK: - Inactivity Timer Logic
-    private func startInactivityTimer() {
-        inactivityTimer?.invalidate()
-        inactivityTimer = nil
-        if autoSlideshowTimeout > 0 {
-            print("ContentView: Starting inactivity timer with timeout: \(autoSlideshowTimeout) minutes")
-            inactivityTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-                let elapsed = Date().timeIntervalSince(lastInteractionDate)
-                if elapsed > Double(autoSlideshowTimeout * 60) {
-                    print("ContentView: Auto-slideshow timeout reached! Elapsed: \(elapsed) seconds")
-                    inactivityTimer?.invalidate()
-                    inactivityTimer = nil
-                    // Switch to Photos tab and start auto slideshow
-                    selectedTab = TabName.photos.rawValue
-                    // Wait 5 seconds for tab switch to complete, then start slideshow
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-                        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.startAutoSlideshow), object: nil)
-                    }
-                }
+        .fullScreenCover(isPresented: $showingAutoSlideshow) {
+            SlideshowView()
+        }
+        .fullScreenCover(item: $deepLinkedAsset) { asset in
+            FullScreenImageView(
+                asset: asset,
+                assets: [asset],
+                assetService: assetService,
+                authenticationService: authService,
+                currentAssetIndex: $deepLinkedAssetIndex
+            )
+        }
+        .overlay {
+            if privacyScreenEnabled && !privacyScreenPIN.isEmpty && isPrivacyScreenLocked {
+                privacyScreenLockView
+                    .transition(.opacity)
+                    .zIndex(10)
             }
+        }
+    }
+
+    private var privacyScreenLockView: some View {
+        VStack(spacing: 28) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 72, weight: .medium))
+                .foregroundStyle(.white.opacity(0.9))
+
+            Text("Privacy Screen")
+                .font(.system(size: 48, weight: .bold))
+                .foregroundStyle(.white)
+
+            Text("Enter your PIN to continue")
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(.white.opacity(0.75))
+
+            SecureField("4-digit PIN", text: $privacyPINEntry)
+                .focused($isPrivacyPINFocused)
+                .keyboardType(.numberPad)
+                .textContentType(.oneTimeCode)
+                .frame(width: 420)
+                .padding(18)
+                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                .onChange(of: privacyPINEntry) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(4))
+                    if digits != value { privacyPINEntry = digits }
+                }
+                .onSubmit(unlockPrivacyScreen)
+
+            if let privacyPINError {
+                Text(privacyPINError)
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(.red)
+            }
+
+            Button("Unlock", action: unlockPrivacyScreen)
+                .buttonStyle(.borderedProminent)
+                .disabled(privacyPINEntry.count != 4)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .ignoresSafeArea()
+        .focusSection()
+        .onAppear { isPrivacyPINFocused = true }
+        .onExitCommand {}
+    }
+
+    private func unlockPrivacyScreen() {
+        guard privacyPINEntry.count == 4 else { return }
+        if privacyPINEntry == privacyScreenPIN {
+            isPrivacyScreenLocked = false
+            privacyPINEntry = ""
+            privacyPINError = nil
         } else {
-            print("ContentView: Auto-slideshow disabled (timeout = 0)")
+            privacyPINEntry = ""
+            privacyPINError = "Incorrect PIN. Try again."
         }
     }
     
-    private func resetInactivityTimer() {
-        print("ContentView: Resetting inactivity timer")
-        lastInteractionDate = Date()
-        startInactivityTimer() // Restart the timer
+    // MARK: - Inactivity Logic
+    private func recordUserActivity() {
+        guard !isInactivityMonitoringPaused else { return }
+
+        scheduleInactivityCountdown()
+    }
+
+    private func scheduleInactivityCountdown() {
+        inactivityTask?.cancel()
+        inactivityTask = nil
+
+        guard
+            autoSlideshowTimeout > 0,
+            authService.isAuthenticated,
+            scenePhase == .active,
+            !isInactivityMonitoringPaused
+        else { return }
+
+        let timeout = autoSlideshowTimeout
+        print("ContentView: Scheduling auto-slideshow after \(timeout) minutes of inactivity")
+        inactivityTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(timeout * 60))
+            } catch {
+                return
+            }
+
+            guard !Task.isCancelled else { return }
+            inactivityTask = nil
+            handleInactivityTimeout()
+        }
+    }
+
+    private func handleInactivityTimeout() {
+        print("ContentView: Auto-slideshow inactivity timeout reached")
+
+        if showPhotosTab && selectedTab != TabName.photos.rawValue {
+            suppressNextTabActivity = true
+            selectedTab = TabName.photos.rawValue
+        }
+
+        presentAutoSlideshow()
+    }
+
+    private func cancelIdleSlideshowTasks() {
+        inactivityTask?.cancel()
+        inactivityTask = nil
     }
     
+    /// Kick off the auto-slideshow right after launch when the user has opted in.
+    /// Uses the same root presentation as the inactivity timer, independent of the
+    /// selected Photos view mode.
+    private func startLaunchSlideshowIfNeeded() {
+        guard launchIntoSlideshow else { return }
+        print("ContentView: Launch-into-slideshow enabled, starting slideshow")
+        if showPhotosTab {
+            selectedTab = TabName.photos.rawValue
+        }
+        // Give the root view time to finish its initial presentation.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+            presentAutoSlideshow()
+        }
+    }
+
+    private func presentAutoSlideshow() {
+        guard
+            authService.isAuthenticated,
+            scenePhase == .active,
+            !showingAutoSlideshow
+        else { return }
+
+        isInactivityMonitoringPaused = true
+        cancelIdleSlideshowTasks()
+        showingAutoSlideshow = true
+    }
+
     private func setDefaultTab() {
-        switch defaultStartupTab {
-        case "photos":
-            selectedTab = TabName.photos.rawValue
-        case "albums":
-            selectedTab = TabName.albums.rawValue
-        case "people":
-            selectedTab = TabName.people.rawValue
-        case "tags":
-            if showTagsTab {
-                selectedTab = TabName.tags.rawValue
-            } else {
-                selectedTab = TabName.photos.rawValue // Default to photos if tags tab is disabled
-            }
-        case "folders":
-            if showFoldersTab {
-                selectedTab = TabName.folders.rawValue
-            } else {
-                selectedTab = TabName.photos.rawValue
-            }
-        case "explore":
-            selectedTab = TabName.explore.rawValue
-        case "search":
-            selectedTab = TabName.search.rawValue
-        case "settings":
-            selectedTab = TabName.settings.rawValue
-        default:
-            selectedTab = TabName.photos.rawValue
+        let requestedTab = TabName.from(storedValue: defaultStartupTab)
+        let fallbackTab = configurableTabs.first(where: isTabVisible) ?? .settings
+        selectedTab = requestedTab.flatMap {
+            $0 != .settings && isTabVisible($0) ? $0.rawValue : nil
+        }
+            ?? fallbackTab.rawValue
+    }
+
+    private var configurableTabs: [TabName] {
+        [.photos, .albums, .people, .tags, .folders, .explore, .search]
+    }
+
+    private func isTabVisible(_ tab: TabName) -> Bool {
+        switch tab {
+        case .photos: return showPhotosTab
+        case .albums: return showAlbumsTab
+        case .people: return showPeopleTab
+        case .tags: return showTagsTab
+        case .folders: return showFoldersTab
+        case .explore: return showExploreTab
+        case .search: return showSearchTab
+        case .settings: return true
         }
     }
     

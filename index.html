@@ -1,491 +1,1192 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>
+            Immich Gallery for Apple TV | Full-Screen Slideshows
+        </title>
+        <meta
+            name="description"
+            content="Browse your Immich library on Apple TV and enjoy beautiful full-screen slideshow mode with customizable playback options."
+        />
+        <link
+            rel="canonical"
+            href="https://mensadilabs.github.io/Immich-Gallery/"
+        />
+        <meta name="theme-color" content="#000000" />
+        <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Immich Gallery for Apple TV</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    animation: {
-                        'stack-in-1': 'stackIn 0.8s ease-out 0.2s forwards',
-                        'stack-in-2': 'stackIn 0.8s ease-out 0.4s forwards',
-                        'stack-in-3': 'stackIn 0.8s ease-out 0.6s forwards',
-                    },
-                    keyframes: {
-                        stackIn: {
-                            '0%': {
-                                opacity: '0',
-                                transform: 'translateY(100px) rotate(5deg) scale(0.8)',
-                                filter: 'blur(4px)'
-                            },
-                            '100%': {
-                                opacity: '1',
-                                transform: 'translateY(0) rotate(0deg) scale(1)',
-                                filter: 'blur(0px)'
-                            }
-                        }
-                    }
+        <!-- Open Graph (Facebook, Discord, iMessage, etc.) -->
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Immich Gallery" />
+        <meta
+            property="og:title"
+            content="Immich Gallery for Apple TV | Full-Screen Slideshows"
+        />
+        <meta
+            property="og:description"
+            content="Browse your Immich library on Apple TV and enjoy beautiful full-screen slideshow mode with customizable playback options."
+        />
+        <meta
+            property="og:url"
+            content="https://mensadilabs.github.io/Immich-Gallery/"
+        />
+        <meta
+            property="og:image"
+            content="https://mensadilabs.github.io/Immich-Gallery/screenshots/TopShelf.png"
+        />
+        <meta
+            property="og:image:alt"
+            content="Immich Gallery running on Apple TV"
+        />
+
+        <!-- Twitter / X -->
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta
+            name="twitter:title"
+            content="Immich Gallery for Apple TV | Full-Screen Slideshows"
+        />
+        <meta
+            name="twitter:description"
+            content="Browse your Immich library on Apple TV and enjoy beautiful full-screen slideshow mode with customizable playback options."
+        />
+        <meta
+            name="twitter:image"
+            content="https://mensadilabs.github.io/Immich-Gallery/screenshots/TopShelf.png"
+        />
+        <meta
+            name="twitter:image:alt"
+            content="Immich Gallery running on Apple TV"
+        />
+
+        <!-- Structured data for richer search results -->
+        <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "SoftwareApplication",
+                "name": "Immich Gallery",
+                "operatingSystem": "tvOS",
+                "applicationCategory": "MultimediaApplication",
+                "description": "Browse your Immich library on Apple TV and enjoy beautiful full-screen slideshow mode with customizable playback options.",
+                "url": "https://mensadilabs.github.io/Immich-Gallery/",
+                "downloadUrl": "https://apps.apple.com/ca/app/immich-gallery/id6748482378",
+                "offers": {
+                    "@type": "Offer",
+                    "price": "0",
+                    "priceCurrency": "USD"
                 }
             }
-        }
-    </script>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-        }
-    </style>
-</head>
+        </script>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <script>
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        colors: {
+                            teal: { light: "#7DE6DD", DEFAULT: "#18C2C9" },
+                            coral: { light: "#FF9A5A", DEFAULT: "#FF6A5E" },
+                            sun: "#FFD15C",
+                        },
+                    },
+                },
+            };
+        </script>
+        <style>
+            body {
+                font-family:
+                    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                    Oxygen, Ubuntu, Cantarell, sans-serif;
+            }
 
-<body class="bg-gray-900 text-white overflow-x-hidden">
-    <!-- Header Section -->
-    <header class="bg-gray-900 backdrop-blur-xl border-b border-gray-800 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 py-4">
-            <div class="flex items-center justify-between flex-wrap gap-4">
-                <div class="flex items-center gap-4">
-                    <?xml version="1.0" encoding="UTF-8"?>
-                    <svg class="w-10 h-6" viewBox="0 0 640 440" xmlns="http://www.w3.org/2000/svg" role="img"
-                        aria-labelledby="title desc">
-                        <title>Immich Gallery – Square Edges</title>
-                        <desc>
-                            Teal card with straight edges and layered mountains.
-                        </desc>
-                        <defs>
-                            <filter id="softDrop" x="-50%" y="-50%" width="200%" height="200%">
-                                <feGaussianBlur in="SourceAlpha" stdDeviation="18" result="blur" />
-                                <feOffset dy="10" result="off" />
-                                <feColorMatrix in="off" type="matrix"
-                                    values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.25 0" result="shadow" />
-                                <feMerge>
-                                    <feMergeNode in="shadow" />
-                                    <feMergeNode in="SourceGraphic" />
-                                </feMerge>
-                            </filter>
-                            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#18C2C9" />
-                                <stop offset="100%" stop-color="#7DE6DD" />
-                            </linearGradient>
-                            <radialGradient id="sunGrad" cx="50%" cy="50%" r="50%">
-                                <stop offset="0%" stop-color="#FFF7B3" />
-                                <stop offset="40%" stop-color="#FFE988" />
-                                <stop offset="100%" stop-color="#FFD15C" />
-                            </radialGradient>
-                            <linearGradient id="playGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#FF6A5E" />
-                                <stop offset="100%" stop-color="#FF9A5A" />
-                            </linearGradient>
-                            <!--Warm neutral mountain gradients-->
-                            <linearGradient id="mountainBack" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#E2E5EC" />
-                                <stop offset="100%" stop-color="#C2CAD8" />
-                            </linearGradient>
-                            <linearGradient id="mountainMid" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#C8CFDC" />
-                                <stop offset="100%" stop-color="#A2ACBD" />
-                            </linearGradient>
-                            <linearGradient id="mountainFront" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#98A1B2" />
-                                <stop offset="100%" stop-color="#747F93" />
-                            </linearGradient>
-                        </defs>
-                        <!--Card-->
-                        <g id="card" filter="url(#softDrop)">
-                            <rect x="0" y="0" width="640" height="440" fill="url(#skyGrad)" />
-                            <rect x="0.5" y="0.5" width="639" height="439" fill="none" stroke="#E6E6EE" />
-                        </g>
-                        <!--Art contents-->
-                        <g id="art">
-                            <!--Sun-->
-                            <circle cx="330" cy="220" r="70" fill="url(#sunGrad)" opacity="0.95" />
-                            <!--Mountains-->
-                            <path d="M60,370 L240,210 L400,370 Z" fill="url(#mountainBack)" />
-                            <path d="M140,370 L360,165 L560,370 Z" fill="url(#mountainMid)" />
-                            <path d="M280,370 L480,240 L600,370 Z" fill="url(#mountainFront)" />
-                            <!--Baseline-->
-                            <rect x="60" y="370" width="540" height="10" fill="#DFF2F2" />
-                            <!--Play badge-->
-                            <g id="playBadge" transform="translate(558, 324) scale(0.6)">
-                                <circle cx="0" cy="0" r="76" fill="url(#playGrad)" />
-                                <polygon points="-18,-26 32,0 -18,26" fill="#FFFFFF" opacity="0.96" />
-                                <ellipse cx="-16" cy="-34" rx="34" ry="14" fill="#FFFFFF" opacity="0.18" />
+            html {
+                scroll-behavior: smooth;
+            }
+
+            :focus-visible {
+                outline: 3px solid #7de6dd;
+                outline-offset: 4px;
+            }
+        </style>
+    </head>
+
+    <body class="bg-black text-white overflow-x-hidden selection:bg-teal/30">
+        <a
+            href="#main-content"
+            class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:rounded-full focus:bg-white focus:px-5 focus:py-3 focus:font-semibold focus:text-black"
+        >
+            Skip to main content
+        </a>
+        <!-- Header Section -->
+        <header
+            class="bg-black/80 backdrop-blur-xl border-b border-white/5 sticky top-0 z-50"
+        >
+            <div class="max-w-7xl mx-auto px-4 py-3.5">
+                <div class="flex items-center justify-between gap-4">
+                    <a href="#top" class="flex items-center gap-3 shrink-0">
+                        <svg
+                            class="w-10 h-7"
+                            viewBox="0 0 640 440"
+                            xmlns="http://www.w3.org/2000/svg"
+                            aria-hidden="true"
+                            role="img"
+                            aria-label="Immich Gallery logo"
+                        >
+                            <defs>
+                                <filter
+                                    id="softDrop"
+                                    x="-50%"
+                                    y="-50%"
+                                    width="200%"
+                                    height="200%"
+                                >
+                                    <feGaussianBlur
+                                        in="SourceAlpha"
+                                        stdDeviation="18"
+                                        result="blur"
+                                    />
+                                    <feOffset dy="10" result="off" />
+                                    <feColorMatrix
+                                        in="off"
+                                        type="matrix"
+                                        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.25 0"
+                                        result="shadow"
+                                    />
+                                    <feMerge>
+                                        <feMergeNode in="shadow" />
+                                        <feMergeNode in="SourceGraphic" />
+                                    </feMerge>
+                                </filter>
+                                <linearGradient
+                                    id="skyGrad"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop offset="0%" stop-color="#18C2C9" />
+                                    <stop offset="100%" stop-color="#7DE6DD" />
+                                </linearGradient>
+                                <radialGradient
+                                    id="sunGrad"
+                                    cx="50%"
+                                    cy="50%"
+                                    r="50%"
+                                >
+                                    <stop offset="0%" stop-color="#FFF7B3" />
+                                    <stop offset="40%" stop-color="#FFE988" />
+                                    <stop offset="100%" stop-color="#FFD15C" />
+                                </radialGradient>
+                                <linearGradient
+                                    id="playGrad"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop offset="0%" stop-color="#FF6A5E" />
+                                    <stop offset="100%" stop-color="#FF9A5A" />
+                                </linearGradient>
+                                <linearGradient
+                                    id="mountainBack"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop offset="0%" stop-color="#E2E5EC" />
+                                    <stop offset="100%" stop-color="#C2CAD8" />
+                                </linearGradient>
+                                <linearGradient
+                                    id="mountainMid"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop offset="0%" stop-color="#C8CFDC" />
+                                    <stop offset="100%" stop-color="#A2ACBD" />
+                                </linearGradient>
+                                <linearGradient
+                                    id="mountainFront"
+                                    x1="0"
+                                    y1="0"
+                                    x2="0"
+                                    y2="1"
+                                >
+                                    <stop offset="0%" stop-color="#98A1B2" />
+                                    <stop offset="100%" stop-color="#747F93" />
+                                </linearGradient>
+                            </defs>
+                            <g id="card" filter="url(#softDrop)">
+                                <rect
+                                    x="0"
+                                    y="0"
+                                    width="640"
+                                    height="440"
+                                    rx="48"
+                                    fill="url(#skyGrad)"
+                                />
                             </g>
-                            <!--Label-->
-                            <g id="label" transform="translate(200, 100)">
-                                <text x="0" y="0" font-family="Inter, Helvetica, Arial, sans-serif" font-size="36"
-                                    font-weight="600" fill="#2A2A2A" opacity="0.85">
-                                    Immich Gallery
-                                </text>
+                            <g id="art">
+                                <circle
+                                    cx="330"
+                                    cy="220"
+                                    r="70"
+                                    fill="url(#sunGrad)"
+                                    opacity="0.95"
+                                />
+                                <path
+                                    d="M60,370 L240,210 L400,370 Z"
+                                    fill="url(#mountainBack)"
+                                />
+                                <path
+                                    d="M140,370 L360,165 L560,370 Z"
+                                    fill="url(#mountainMid)"
+                                />
+                                <path
+                                    d="M280,370 L480,240 L600,370 Z"
+                                    fill="url(#mountainFront)"
+                                />
+                                <rect
+                                    x="60"
+                                    y="370"
+                                    width="540"
+                                    height="10"
+                                    fill="#DFF2F2"
+                                />
+                                <g
+                                    id="playBadge"
+                                    transform="translate(558, 324) scale(0.6)"
+                                >
+                                    <circle
+                                        cx="0"
+                                        cy="0"
+                                        r="76"
+                                        fill="url(#playGrad)"
+                                    />
+                                    <polygon
+                                        points="-18,-26 32,0 -18,26"
+                                        fill="#FFFFFF"
+                                        opacity="0.96"
+                                    />
+                                    <ellipse
+                                        cx="-16"
+                                        cy="-34"
+                                        rx="34"
+                                        ry="14"
+                                        fill="#FFFFFF"
+                                        opacity="0.18"
+                                    />
+                                </g>
                             </g>
-                        </g>
-                    </svg>
+                        </svg>
+                        <span class="text-lg font-bold tracking-tight"
+                            >Immich Gallery</span
+                        >
+                    </a>
 
-                    <h1 class="text-2xl font-bold text-white">Immich Gallery</h1>
+                    <nav
+                        aria-label="Primary navigation"
+                        class="hidden lg:flex items-center gap-6 text-sm text-gray-400"
+                    >
+                        <a
+                            href="#reviews"
+                            class="hover:text-white transition-colors"
+                            >Reviews</a
+                        >
+                        <a
+                            href="#features"
+                            class="hover:text-white transition-colors"
+                            >Features</a
+                        >
+                        <a
+                            href="#coming-soon"
+                            class="hover:text-white transition-colors"
+                            >Coming soon</a
+                        >
+                        <a
+                            href="#stats"
+                            class="hover:text-white transition-colors"
+                            >Stats</a
+                        >
+                        <a
+                            href="#finances"
+                            class="hover:text-white transition-colors"
+                            >Finances</a
+                        >
+                        <a
+                            href="./releases/"
+                            class="hover:text-white transition-colors"
+                            >Releases</a
+                        >
+                        <a
+                            href="https://github.com/mensadilabs/Immich-Gallery"
+                            class="hover:text-white transition-colors"
+                            >GitHub</a
+                        >
+                    </nav>
+
+                    <a
+                        href="https://apps.apple.com/ca/app/immich-gallery/id6748482378"
+                        class="shrink-0 inline-flex items-center gap-2 bg-teal text-black font-semibold text-sm px-5 py-2.5 rounded-full transition-transform duration-300 hover:scale-105"
+                    >
+                        Get the app
+                    </a>
                 </div>
-                <div class="flex gap-2 flex-wrap">
-                    <img src="https://github.com/mensadilabs/Immich-Gallery/actions/workflows/objective-c-xcode.yml/badge.svg?branch=main"
-                        alt="Build Status" class="h-5">
-                    <img src="https://img.shields.io/badge/platform-TvOS-blue" alt="Platform" class="h-5">
-                    <img src="https://img.shields.io/github/languages/top/mensadilabs/Immich-Gallery" alt="Language"
-                        class="h-5">
-                </div>
+                <nav
+                    aria-label="Mobile navigation"
+                    class="lg:hidden mt-3 flex items-center gap-5 overflow-x-auto pb-0.5 text-sm text-gray-400"
+                >
+                    <a
+                        href="#reviews"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Reviews</a
+                    >
+                    <a
+                        href="#features"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Features</a
+                    >
+                    <a
+                        href="#coming-soon"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Coming soon</a
+                    >
+                    <a
+                        href="#stats"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Stats</a
+                    >
+                    <a
+                        href="#finances"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Finances</a
+                    >
+                    <a
+                        href="./releases/"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >Releases</a
+                    >
+                    <a
+                        href="https://github.com/mensadilabs/Immich-Gallery"
+                        class="shrink-0 hover:text-white transition-colors"
+                        >GitHub</a
+                    >
+                </nav>
             </div>
-        </div>
-    </header>
+        </header>
 
-    <!-- Hero Section -->
-    <section class="bg-black py-20">
-        <div class="max-w-7xl mx-auto px-4 text-center">
-            <h2 class="text-5xl font-extrabold text-white mb-6 tracking-tight">
-                Your Photos, Beautiful on Apple TV
-            </h2>
-            <p class="text-xl text-gray-300 mb-10 max-w-3xl mx-auto leading-relaxed">
-                A native Apple TV app for browsing your self-hosted Immich photo library with a stunning, TV-optimized
-                interface.
-            </p>
-
-            <div class="flex flex-wrap justify-center gap-4 mb-16">
-                <a href="https://www.buymeacoffee.com/zzpr69dnqtr"
-                    class="inline-flex items-center gap-3 bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 text-white px-8 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105 hover:shadow-xl hover:bg-gray-700/80">
-                    ☕ Buy me a coffee
+        <main id="main-content">
+        <aside
+            aria-label="Support this project"
+            class="border-b border-amber-300/20 bg-amber-300/[0.07]"
+        >
+            <div
+                class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+            >
+                <div class="flex items-start gap-3">
+                    <p class="text-sm text-gray-200 leading-relaxed">
+                        <strong class="text-white">This project needs your help.</strong>
+                        Immich Gallery is built and maintained in my spare time. Your support helps cover ongoing development and App Store costs.
+                    </p>
+                </div>
+                <a
+                    href="#finances"
+                    class="shrink-0 inline-flex items-center justify-center rounded-full bg-amber-300 px-5 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-amber-200"
+                >
+                    See project finances
                 </a>
-                <a href="https://apps.apple.com/ca/app/immich-gallery/id6748482378"
-                    class="inline-flex items-center gap-3 bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 hover:bg-gray-700/80 text-white px-8 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105 hover:shadow-xl">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                        <path
-                            d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
-                    </svg>
-                    Download on App Store
-                </a>
-                <a href="https://github.com/mensadilabs/Immich-Gallery"
-                    class="inline-flex items-center gap-3 bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 hover:bg-gray-700/80 text-white px-8 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                        <path
-                            d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z" />
-                    </svg>
-                    View on GitHub
-                </a>
             </div>
+        </aside>
+        <!-- Hero Section -->
+        <section id="top" class="relative pt-10 md:pt-12 pb-24 md:pb-32">
+            <div class="max-w-7xl mx-auto px-4 text-center">
+                <h1
+                    class="text-5xl md:text-7xl font-extrabold mb-6 tracking-tight leading-[1.05]"
+                >
+                    Your Photos,<br class="hidden sm:block" />
+                    <span class="text-teal">Beautiful on Apple TV</span>
+                </h1>
+                <p
+                    class="text-lg md:text-xl text-gray-300 mb-10 max-w-3xl mx-auto leading-relaxed"
+                >
+                    Bring your Immich photo library to the biggest screen in
+                    your home.
+                </p>
 
-            <!-- Single Screenshot Display -->
-            <div class="max-w-2xl mx-auto relative">
-                <div class="bg-gray-800/60 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-4 shadow-2xl">
-                    <div class="screenshot-container relative h-80 overflow-hidden rounded-2xl">
-                        <img src="./screenshots/login.png" alt="Login"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="1">
-                        <img src="./screenshots/TopShelf.png" alt="Main Interface"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="0">
-                        <img src="./screenshots/all-photos.png" alt="Photo Grid"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="2">
-                        <img src="./screenshots/albums.png" alt="Album Tab"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="3">
-                        <img src="./screenshots/Search.png" alt="Search"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="4">
-                        <img src="./screenshots/Settings.png" alt="Settings"
-                            class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
-                            data-index="5">
-                    </div>
-                    <div class="flex justify-center gap-2 mt-4">
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-100 cursor-pointer transition-all duration-300"
-                            data-index="0"></div>
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300"
-                            data-index="1"></div>
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300"
-                            data-index="2"></div>
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300"
-                            data-index="3"></div>
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300"
-                            data-index="4"></div>
-                        <div class="screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300"
-                            data-index="5"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-
-
-    <!-- Features Section -->
-    <section class="bg-black py-20">
-        <div class="max-w-7xl mx-auto px-4">
-            <h3 class="text-4xl font-bold text-center text-white mb-16">✨ Key Features</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">📷</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">View full photo library, or by people, albums and
-                        tags</h4>
-                    <p class="text-gray-300 leading-relaxed">Browse your entire photo library in a beautiful grid layout
-                        with infinite scrolling and smooth navigation.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">💻</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Source Available</h4>
-                    <p class="text-gray-300 leading-relaxed">The complete source code is available on Github.</p>
+                <div class="flex flex-wrap justify-center gap-4 mb-20">
+                    <a
+                        href="https://apps.apple.com/ca/app/immich-gallery/id6748482378"
+                        class="inline-flex items-center gap-3 bg-teal text-black px-7 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105"
+                    >
+                        <svg
+                            aria-hidden="true"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                        >
+                            <path
+                                d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"
+                            />
+                        </svg>
+                        Download on App Store
+                    </a>
+                    <a
+                        href="https://github.com/mensadilabs/Immich-Gallery"
+                        class="inline-flex items-center gap-3 bg-white/5 backdrop-blur-xl border border-white/10 hover:bg-white/10 text-white px-7 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105"
+                    >
+                        <svg
+                            aria-hidden="true"
+                            width="20"
+                            height="20"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                        >
+                            <path
+                                d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"
+                            />
+                        </svg>
+                        View on GitHub
+                    </a>
+                    <a
+                        href="https://www.buymeacoffee.com/zzpr69dnqtr"
+                        class="inline-flex items-center gap-3 bg-white/5 backdrop-blur-xl border border-white/10 text-white px-7 py-4 rounded-full font-semibold text-lg transition-all duration-300 transform hover:scale-105 hover:bg-white/10"
+                    >
+                        Support the project
+                    </a>
                 </div>
 
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">🔐</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Login with your API key or password</h4>
-                    <p class="text-gray-300 leading-relaxed">Choose API key if you use SSO</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">🔍</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Smart Search</h4>
-                    <p class="text-gray-300 leading-relaxed">Intelligent search functionality to quickly find photos by
-                        content, location, or metadata.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">📺</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Top Shelf Integration</h4>
-                    <p class="text-gray-300 leading-relaxed">Beautiful Apple TV Top Shelf integration showcasing your
-                        latest photos on the home screen.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">⚙️</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Complete Customization</h4>
-                    <p class="text-gray-300 leading-relaxed">Extensive customization options for interface, slideshow
-                        settings, and user preferences.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">🎬</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Slideshow Mode</h4>
-                    <p class="text-gray-300 leading-relaxed">Immersive full-screen slideshow with customizable timing
-                        and optional clock overlay.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">👤</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Multi User Support</h4>
-                    <p class="text-gray-300 leading-relaxed">Support for multiple Immich accounts with seamless
-                        switching between different servers.</p>
-                </div>
-
-                <div
-                    class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl hover:transform hover:scale-105 transition-all duration-300 hover:bg-gray-700/80">
-                    <div class="text-4xl mb-4">📁</div>
-                    <h4 class="text-xl font-semibold text-white mb-4">Albums Tab with Shared Albums</h4>
-                    <p class="text-gray-300 leading-relaxed">Access your personal albums and shared albums with
-                        collaborative photo collections.</p>
-                </div>
-            </div>
-        </div>
-    </section>
-
-
-    <!-- Reviews Cards Section -->
-    <section class="bg-black py-16">
-        <div class="max-w-4xl mx-auto px-4">
-            <div class="flex items-center justify-center">
-                <!-- Stacked Cards Container -->
-                <div class="relative w-full max-w-2xl">
-
-                    <!-- Card 3 (Bottom) -->
-                    <div class="absolute inset-0 opacity-0 transform rotate-3 translate-y-8 translate-x-4 review-card"
-                        data-index="2">
+                <!-- Screenshot Display -->
+                <div class="max-w-4xl mx-auto">
+                    <div>
                         <div
-                            class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl">
-                            <p class="text-gray-300 text-lg leading-relaxed">
-                                "I've been testing it for a couple weeks now. I really like it. OP is doing a great job
-                                with the features, the Ul, and feedback. This is a great way to display Immich for
-                                someone else to use with all the albums, people and tags. Of course, that functionality
-                                might not be for everyone for privacy reasons but this is a great way to make our family
-                                photos and videos accessible to the family."
-                            </p>
+                            class="screenshot-container relative h-[28rem] overflow-hidden rounded-2xl"
+                            role="region"
+                            aria-label="Immich Gallery screenshots"
+                        >
+                            <img
+                                src="./screenshots/login.png"
+                                alt="Immich Gallery login screen"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="1"
+                            />
+                            <img
+                                src="./screenshots/TopShelf.png"
+                                alt="Immich Gallery on the Apple TV Top Shelf"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="0"
+                            />
+                            <img
+                                src="./screenshots/all-photos.png"
+                                alt="All Photos grid"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="2"
+                            />
+                            <img
+                                src="./screenshots/Timeline.png"
+                                alt="Timeline view"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="2"
+                            />
+                            <img
+                                src="./screenshots/Calendar.png"
+                                alt="Calendar month browser"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="2"
+                            />
+                            <img
+                                src="./screenshots/Filter.png"
+                                alt="Timeline filter controls"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="3"
+                            />
+                            <img
+                                src="./screenshots/albums.png"
+                                alt="Albums view"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="3"
+                            />
+                            <img
+                                src="./screenshots/people.png"
+                                alt="People view"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="3"
+                            />
+                            <img
+                                src="./screenshots/Search.png"
+                                alt="Photo search"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="4"
+                            />
+                            <img
+                                src="./screenshots/Settings.png"
+                                alt="App settings"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="5"
+                            />
+                            <img
+                                src="./screenshots/FoldersTab.png"
+                                alt="External folders view"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="5"
+                            />
+                            <img
+                                src="./screenshots/Explore.png"
+                                alt="Explore view"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="5"
+                            />
+                            <img
+                                src="./screenshots/Stats.png"
+                                alt="Library statistics"
+                                class="screenshot-slide absolute w-full h-full object-contain opacity-0 transition-opacity duration-1000"
+                                data-index="5"
+                            />
+                        </div>
+                        <div
+                            class="screenshot-dots flex justify-center gap-2 mt-4"
+                            role="group"
+                            aria-label="Screenshot navigation"
+                        ></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Reviews / Testimonials Section (moved up, right after the hero) -->
+        <section id="reviews" class="pt-6 pb-20">
+            <div class="max-w-4xl mx-auto px-4">
+                <div class="text-center mb-14">
+                    <h2 class="text-3xl md:text-4xl font-bold">
+                        What people are saying
+                    </h2>
+                </div>
+                <div class="flex items-center justify-center">
+                    <!-- Stacked Cards Container -->
+                    <div class="relative w-full max-w-2xl min-h-[18rem]">
+                        <!-- Card 3 (Bottom) -->
+                        <div
+                            class="absolute inset-0 opacity-0 transform rotate-3 translate-y-8 translate-x-4 review-card"
+                            data-index="2"
+                        >
+                            <div
+                                class="bg-white/10 backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
+                            >
+                                <div
+                                    class="text-coral text-5xl leading-none mb-3 font-serif"
+                                >
+                                    &ldquo;
+                                </div>
+                                <p
+                                    class="text-gray-300 text-lg leading-relaxed"
+                                >
+                                    I've been testing it for a couple weeks now.
+                                    I really like it. OP is doing a great job
+                                    with the features, the UI, and feedback.
+                                    This is a great way to display Immich for
+                                    someone else to use with all the albums,
+                                    people and tags. A great way to make our
+                                    family photos and videos accessible to the
+                                    family.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Card 2 (Middle) -->
+                        <div
+                            class="absolute inset-0 opacity-0 transform -rotate-2 translate-y-4 -translate-x-2 review-card"
+                            data-index="1"
+                        >
+                            <div
+                                class="bg-white/10 backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
+                            >
+                                <div
+                                    class="text-sun text-5xl leading-none mb-3 font-serif"
+                                >
+                                    &ldquo;
+                                </div>
+                                <p
+                                    class="text-gray-200 text-lg leading-relaxed"
+                                >
+                                    Love this app! Thank you! That is the first
+                                    actually working app with 100k+ photos.
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Card 1 (Top) -->
+                        <div
+                            class="relative opacity-0 transform transition-transform duration-300 review-card"
+                            data-index="0"
+                        >
+                            <div
+                                class="relative bg-white/[0.12] backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
+                            >
+                                <div
+                                    class="text-teal text-5xl leading-none mb-3 font-serif"
+                                >
+                                    &ldquo;
+                                </div>
+                                <p class="text-white text-lg leading-relaxed">
+                                    Yours is the best Immich Apple TV app in my
+                                    opinion, including paid apps. Thank you for
+                                    making it (double thank you for making it
+                                    open-source).
+                                </p>
+                            </div>
                         </div>
                     </div>
+                </div>
+            </div>
+        </section>
 
-                    <!-- Card 2 (Middle) -->
-                    <div class="absolute inset-0 opacity-0 transform -rotate-2 translate-y-4 -translate-x-2 review-card"
-                        data-index="1">
+        <!-- Features Section -->
+        <section id="features" class="py-20">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="text-center mb-16">
+                    <p
+                        class="text-sm font-semibold uppercase tracking-[0.2em] text-coral mb-3"
+                    >
+                        Everything you need
+                    </p>
+                    <h2 class="text-3xl md:text-4xl font-bold">Key Features</h2>
+                </div>
+                <div
+                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+                >
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
                         <div
-                            class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl">
-                            <p class="text-gray-200 text-lg leading-relaxed">
-                                "Love this app! Thank you! That is the first actually working app with 100k+ photos."
-                            </p>
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            📷
                         </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Full library, your way
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Browse everything — or filter by people, albums and
+                            tags — in a smooth, infinite-scrolling grid.
+                        </p>
                     </div>
 
-                    <!-- Card 1 (Top) -->
-                    <div class="relative opacity-0 transform hover:scale-105 transition-transform duration-300 review-card"
-                        data-index="0">
-                        <!-- Subtle glow effect -->
-                        <!-- <div class="absolute -inset-1 bg-purple-600/20 rounded-3xl blur-lg opacity-60"></div> -->
-
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
                         <div
-                            class="relative bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl">
-                            <p class="text-white text-lg leading-relaxed">
-                                "Yours is the best Immich Apple TV app in my opinion, including paid apps. Thank you for
-                                making it (double thank you for making it open-source)."
-                            </p>
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            💻
                         </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Source Available
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            The complete source code is available on GitHub —
+                            inspect it, fork it, contribute.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            🔐
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Flexible sign-in
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Sign in with a password or Immich API key.
+                        </p>
+                        <a
+                            href="./api-key-permissions/"
+                            class="inline-flex mt-5 text-sm font-semibold text-teal-light hover:text-white transition-colors"
+                        >
+                            View required API key permissions
+                        </a>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            🔍
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">Smart Search</h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Quickly find photos by content, location, or
+                            metadata.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            📺
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Top Shelf Integration
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Showcase your latest photos right on the Apple TV
+                            home screen.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            ⚙️
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Complete Customization
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Tune the interface, slideshow settings, and
+                            preferences to your taste.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            🎬
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Slideshow Mode
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Beautiful full-screen slideshow mode with
+                            customizable playback options, timing, transitions,
+                            and optional overlays.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            👤
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Multi-User Support
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Multiple Immich accounts with seamless switching
+                            between servers.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            📁
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Albums &amp; Shared Albums
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Reach your personal albums and collaborative shared
+                            collections alike.
+                        </p>
+                    </div>
+
+                    <div
+                        class="group bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl transition-all duration-300 hover:-translate-y-1.5 hover:border-teal/40"
+                    >
+                        <div
+                            class="text-3xl mb-5 w-14 h-14 flex items-center justify-center rounded-2xl bg-white/5 border border-white/10"
+                            aria-hidden="true"
+                        >
+                            🗂️
+                        </div>
+                        <h3 class="text-lg font-semibold mb-3">
+                            Tags &amp; External Folders
+                        </h3>
+                        <p class="text-gray-400 leading-relaxed">
+                            Browse tagged photos and the external library
+                            folders already organized on your Immich server.
+                        </p>
                     </div>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-
-    <!-- Project Stats Section -->
-    <section class="bg-black py-20">
-        <div class="max-w-7xl mx-auto px-4 text-center">
-            <h3 class="text-4xl font-bold text-white mb-16">📊 Project Stats</h3>
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-                <div class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl">
-                    <img src="https://repobeats.axiom.co/api/embed/3fea253de89fc88824c16adb77a456f7e7d657b7.svg"
-                        alt="Repobeats analytics" class="w-full h-auto rounded-2xl">
+        <!-- Coming Soon Section -->
+        <section id="coming-soon" class="py-20">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="text-center mb-14">
+                    <p class="text-sm font-semibold uppercase tracking-[0.2em] text-coral mb-3">
+                        In the works
+                    </p>
+                    <h2 class="text-3xl md:text-4xl font-bold">Coming soon</h2>
+                    <p class="mt-4 text-gray-400 max-w-2xl mx-auto">
+                        A preview of features we’re working on for Immich Gallery.
+                    </p>
                 </div>
-                <div class="bg-gray-800/80 backdrop-blur-xl border border-gray-600/30 rounded-3xl p-8 shadow-2xl">
-                    <img src="https://api.star-history.com/svg?repos=mensadilabs/Immich-Gallery&type=Timeline&theme=dark"
-                        alt="Star History Chart" class="w-full h-auto rounded-2xl">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
+                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/photo-wall.mp4" controls muted playsinline preload="metadata" aria-label="Photo Wall preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Photo Wall</h3>
+                    </article>
+                    <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
+                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/photo-shuffle-trimmed.mp4" controls muted playsinline preload="metadata" aria-label="Photo Shuffle preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Photo Shuffle</h3>
+                    </article>
+                    <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
+                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/album-cover.mp4" controls muted playsinline preload="metadata" aria-label="Album Covers preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Album Covers</h3>
+                    </article>
                 </div>
             </div>
-        </div>
-    </section>
+        </section>
 
-    <!-- Footer Section -->
-    <footer class="bg-gray-900 backdrop-blur-xl py-16 border-t border-gray-800">
-        <div class="max-w-7xl mx-auto px-4">
-            <div class="flex flex-col md:flex-row items-center justify-center gap-8">
-                <div class="text-center">
-                    <p class="text-gray-300 text-lg">&copy; 2025 Immich Gallery. Powered by Maple Syrup 🍁</p>
+        <!-- Financial Transparency Section -->
+        <section id="finances" class="py-20 scroll-mt-24">
+            <div class="max-w-7xl mx-auto px-4">
+                <div class="text-center mb-10">
+                    <h2 class="text-3xl md:text-4xl font-bold">
+                        Financial Transparency
+                    </h2>
                 </div>
-                <a href="https://www.buymeacoffee.com/zzpr69dnqtr" target="_blank"
-                    class="group transform hover:scale-105 transition-all duration-300">
-                    <img src="https://img.buymeacoffee.com/button-api/?text=Buy me a coffee&emoji=☕&slug=zzpr69dnqtr&button_colour=BD5FFF&font_colour=ffffff&font_family=Cookie&outline_colour=000000&coffee_colour=FFDD00"
-                        alt="Buy Me A Coffee - Supporter Count"
-                        class="h-12 rounded-lg shadow-lg group-hover:shadow-xl" />
-                </a>
+
+                <article
+                    class="max-w-4xl mx-auto bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 md:p-10 shadow-2xl"
+                >
+                    <div>
+                        <div
+                            class="flex flex-col md:flex-row md:items-end md:justify-between gap-5"
+                        >
+                            <div>
+                                <p
+                                    class="text-sm font-semibold uppercase tracking-[0.18em] text-gray-400 mb-3"
+                                >
+                                    Overall loss
+                                </p>
+                                <div
+                                    class="flex flex-wrap items-end gap-x-3 gap-y-1"
+                                >
+                                    <p
+                                        class="text-4xl md:text-5xl font-extrabold tracking-tight text-coral tabular-nums"
+                                    >
+                                        &minus;$178.69
+                                    </p>
+                                    <p class="text-gray-400 pb-1">CAD</p>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-400">
+                                As of July 10, 2026
+                            </p>
+                        </div>
+
+                        <dl class="mt-10">
+                            <div
+                                class="flex items-center justify-between text-sm mb-3"
+                            >
+                                <dt class="text-gray-400">Income</dt>
+                                <dd
+                                    class="font-semibold text-teal tabular-nums"
+                                >
+                                    $87.87 CAD
+                                </dd>
+                            </div>
+                            <div
+                                class="h-2 rounded-full bg-white/10 overflow-hidden"
+                                aria-hidden="true"
+                            >
+                                <div
+                                    class="h-full w-[33%] rounded-full bg-teal"
+                                ></div>
+                            </div>
+
+                            <div
+                                class="flex items-center justify-between text-sm mt-6 mb-3"
+                            >
+                                <dt class="text-gray-400">
+                                    Developer account cost
+                                </dt>
+                                <dd
+                                    class="font-semibold text-coral-light tabular-nums"
+                                >
+                                    $266.56 CAD
+                                </dd>
+                            </div>
+                            <div
+                                class="h-2 rounded-full bg-white/10 overflow-hidden"
+                                aria-hidden="true"
+                            >
+                                <div
+                                    class="h-full w-full rounded-full bg-coral"
+                                ></div>
+                            </div>
+                        </dl>
+
+                        <div
+                            class="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-5"
+                        >
+                            <p
+                                class="text-sm text-gray-400 leading-relaxed max-w-xl"
+                            >
+                                Income reflects Buy Me a Coffee support.
+                                Developer account costs reflect two charges of
+                                $133.28 CAD.
+                            </p>
+                            <a
+                                href="https://www.buymeacoffee.com/zzpr69dnqtr"
+                                class="shrink-0 inline-flex items-center justify-center gap-2 bg-white/5 border border-white/10 hover:bg-white/10 text-white px-5 py-3 rounded-full font-semibold transition-all duration-300 hover:scale-105"
+                            >
+                                Make the chart less red
+                            </a>
+                        </div>
+                    </div>
+                </article>
+
+                <div
+                    id="supporters"
+                    class="hidden max-w-4xl mx-auto mt-6 text-center"
+                >
+                    <p
+                        class="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 mb-3"
+                    >
+                        Supporters
+                    </p>
+                    <ul
+                        id="supporter-pills"
+                        class="flex flex-wrap justify-center gap-2"
+                        aria-label="Project supporters"
+                    ></ul>
+                </div>
             </div>
-        </div>
-    </footer>
+        </section>
 
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            // Review Cards Stacked Animation (active card on top, others visible behind)
-            const reviewCards = document.querySelectorAll('.review-card');
-            let currentCardIndex = 0;
-            let animationInterval;
+        <!-- Project Stats Section -->
+        <section id="stats" class="py-20">
+            <div class="max-w-7xl mx-auto px-4 text-center">
+                <div class="mb-16">
+                    <p
+                        class="text-sm font-semibold uppercase tracking-[0.2em] text-sun mb-3"
+                    >
+                        Built in the open
+                    </p>
+                    <h2 class="text-3xl md:text-4xl font-bold">
+                        Project Stats
+                    </h2>
+                </div>
+                <div class="max-w-3xl mx-auto">
+                    <div
+                        class="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl"
+                    >
+                        <img
+                            src="https://repobeats.axiom.co/api/embed/3fea253de89fc88824c16adb77a456f7e7d657b7.svg"
+                            alt="Repobeats analytics"
+                            class="w-full h-auto rounded-2xl"
+                        />
+                    </div>
+                </div>
+            </div>
+        </section>
 
-            function updateCardStack(activeIndex) {
-                reviewCards.forEach((card, index) => {
-                    card.style.transition = 'all 0.8s cubic-bezier(0.4, 0.0, 0.2, 1)';
+        </main>
+        <!-- Footer Section -->
+        <footer class="py-16 border-t border-white/5">
+            <div class="max-w-7xl mx-auto px-4">
+                <div
+                    class="flex flex-col md:flex-row items-center justify-center gap-8"
+                >
+                    <div class="text-center">
+                        <p class="text-gray-400 text-lg">
+                            &copy; 2026 Immich Gallery. Powered by Maple Syrup.
+                        </p>
+                    </div>
+                    <script
+                        type="text/javascript"
+                        src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js"
+                        data-name="bmc-button"
+                        data-slug="zzpr69dnqtr"
+                        data-color="#5F7FFF"
+                        data-font="Cookie"
+                        data-text="Buy me a coffee"
+                        data-outline-color="#000000"
+                        data-font-color="#ffffff"
+                        data-coffee-color="#FFDD00"
+                    ></script>
+                </div>
+            </div>
+        </footer>
 
-                    if (index === activeIndex) {
-                        // Active card - front and center, fully visible
-                        card.style.opacity = '1';
-                        card.style.transform = 'translateY(0) rotate(0deg) scale(1)';
-                        card.style.filter = 'blur(0px)';
-                        card.style.zIndex = '30';
-                    } else if (index === (activeIndex + 1) % reviewCards.length) {
-                        // Next card - slightly behind and offset, content not readable
-                        card.style.opacity = '0.6';
-                        card.style.transform = 'translateY(8px) translateX(-4px) rotate(-2deg) scale(0.95)';
-                        card.style.filter = 'blur(2px)';
-                        card.style.zIndex = '20';
-                    } else {
-                        // Third card - furthest back, content not readable
-                        card.style.opacity = '0.3';
-                        card.style.transform = 'translateY(16px) translateX(8px) rotate(3deg) scale(0.9)';
-                        card.style.filter = 'blur(4px)';
-                        card.style.zIndex = '10';
-                    }
+        <script>
+            document.addEventListener("DOMContentLoaded", function () {
+                // Supporter names are kept in JSON so this list can be updated
+                // without changing the finance section's markup.
+                const supportersSection =
+                    document.getElementById("supporters");
+                const supporterPills =
+                    document.getElementById("supporter-pills");
+
+                fetch("./supporters.json")
+                    .then((response) => {
+                        if (!response.ok) {
+                            throw new Error("Unable to load supporters");
+                        }
+                        return response.json();
+                    })
+                    .then(({ supporters = [] }) => {
+                        supporters.forEach((name) => {
+                            const pill = document.createElement("li");
+                            pill.className =
+                                "rounded-full border border-teal/25 bg-teal/10 px-3 py-1 text-xs font-semibold text-white";
+                            pill.textContent = name;
+                            supporterPills.appendChild(pill);
+                        });
+
+                        if (supporters.length > 0) {
+                            supportersSection.classList.remove("hidden");
+                        }
+                    })
+                    .catch(() => {
+                        // The supporter row is optional; keep it hidden if its
+                        // data file is unavailable or malformed.
+                    });
+
+                // Review Cards Stacked Animation (active card on top, others visible behind)
+                const reviewCards = document.querySelectorAll(".review-card");
+                let currentCardIndex = 0;
+
+                function updateCardStack(activeIndex) {
+                    reviewCards.forEach((card, index) => {
+                        card.style.transition =
+                            "all 0.8s cubic-bezier(0.4, 0.0, 0.2, 1)";
+
+                        if (index === activeIndex) {
+                            card.style.opacity = "1";
+                            card.style.transform =
+                                "translateY(0) rotate(0deg) scale(1)";
+                            card.style.filter = "blur(0px)";
+                            card.style.zIndex = "30";
+                        } else if (
+                            index ===
+                            (activeIndex + 1) % reviewCards.length
+                        ) {
+                            card.style.opacity = "0.6";
+                            card.style.transform =
+                                "translateY(8px) translateX(-4px) rotate(-2deg) scale(0.95)";
+                            card.style.filter = "blur(2px)";
+                            card.style.zIndex = "20";
+                        } else {
+                            card.style.opacity = "0.3";
+                            card.style.transform =
+                                "translateY(16px) translateX(8px) rotate(3deg) scale(0.9)";
+                            card.style.filter = "blur(4px)";
+                            card.style.zIndex = "10";
+                        }
+                    });
+                }
+
+                function nextCard() {
+                    currentCardIndex =
+                        (currentCardIndex + 1) % reviewCards.length;
+                    updateCardStack(currentCardIndex);
+                }
+
+                setTimeout(() => {
+                    updateCardStack(0);
+                    setInterval(nextCard, 8000);
+                }, 500);
+
+                // Screenshot Slideshow
+                const screenshots =
+                    document.querySelectorAll(".screenshot-slide");
+                const screenshotDotsContainer =
+                    document.querySelector(".screenshot-dots");
+
+                screenshots.forEach((screenshot, index) => {
+                    const dot = document.createElement("button");
+                    dot.type = "button";
+                    dot.className =
+                        "screenshot-dot w-2 h-2 rounded-full bg-gray-600 cursor-pointer transition-all duration-300";
+                    dot.dataset.index = index;
+                    dot.setAttribute(
+                        "aria-label",
+                        `Show screenshot ${index + 1}: ${screenshot.alt}`,
+                    );
+                    screenshotDotsContainer.appendChild(dot);
                 });
-            }
 
-            function nextCard() {
-                currentCardIndex = (currentCardIndex + 1) % reviewCards.length;
-                updateCardStack(currentCardIndex);
-            }
+                const screenshotDots =
+                    document.querySelectorAll(".screenshot-dot");
+                let currentScreenshotIndex = 0;
+                let screenshotTimer;
 
-            // Initialize with first card active
-            setTimeout(() => {
-                updateCardStack(0);
-                // Start cycling through cards every 4 seconds
-                animationInterval = setInterval(nextCard, 8000);
-            }, 500);
+                function showScreenshot(index) {
+                    screenshots.forEach((img, imageIndex) => {
+                        const isActive = imageIndex === index;
+                        img.style.opacity = isActive ? "1" : "0";
+                        img.setAttribute(
+                            "aria-hidden",
+                            isActive ? "false" : "true",
+                        );
+                    });
+                    screenshotDots.forEach((dot) => {
+                        dot.classList.remove("bg-white");
+                        dot.classList.add("bg-gray-600");
+                    });
+                    screenshotDots[index].classList.remove("bg-gray-600");
+                    screenshotDots[index].classList.add("bg-white");
+                }
 
-            // Screenshot Slideshow
-            const screenshots = document.querySelectorAll('.screenshot-slide');
-            const screenshotDots = document.querySelectorAll('.screenshot-dot');
-            let currentScreenshotIndex = 0;
+                function nextScreenshot() {
+                    currentScreenshotIndex =
+                        (currentScreenshotIndex + 1) % screenshots.length;
+                    showScreenshot(currentScreenshotIndex);
+                }
 
-            function showScreenshot(index) {
-                screenshots.forEach(img => img.style.opacity = '0');
-                screenshotDots.forEach(dot => {
-                    dot.classList.remove('bg-white');
-                    dot.classList.add('bg-gray-600');
-                });
+                function startScreenshotTimer() {
+                    clearInterval(screenshotTimer);
+                    screenshotTimer = setInterval(nextScreenshot, 4000);
+                }
 
-                screenshots[index].style.opacity = '1';
-                screenshotDots[index].classList.remove('bg-gray-600');
-                screenshotDots[index].classList.add('bg-white');
-            }
+                showScreenshot(0);
+                startScreenshotTimer();
 
-            function nextScreenshot() {
-                currentScreenshotIndex = (currentScreenshotIndex + 1) % screenshots.length;
-                showScreenshot(currentScreenshotIndex);
-            }
-
-            // Initialize first screenshot
-            showScreenshot(0);
-
-            // Auto-advance screenshots
-            setInterval(nextScreenshot, 4000);
-
-            // Dot click handlers
-            screenshotDots.forEach((dot, index) => {
-                dot.addEventListener('click', () => {
-                    currentScreenshotIndex = index;
-                    showScreenshot(index);
+                screenshotDots.forEach((dot, index) => {
+                    dot.addEventListener("click", () => {
+                        currentScreenshotIndex = index;
+                        showScreenshot(index);
+                        startScreenshotTimer();
+                    });
                 });
             });
-
-            // Interactive hover effect for review cards
-            const topCard = document.querySelector('.animate-stack-in-1');
-            if (topCard) {
-                topCard.addEventListener('mouseenter', function () {
-                    const middleCard = document.querySelector('.animate-stack-in-2');
-                    const bottomCard = document.querySelector('.animate-stack-in-3');
-
-                    if (middleCard && bottomCard) {
-                        middleCard.style.transform = 'rotate(-3deg) translateY(8px) translateX(-6px)';
-                        bottomCard.style.transform = 'rotate(4deg) translateY(16px) translateX(8px)';
-                    }
-                });
-
-                topCard.addEventListener('mouseleave', function () {
-                    const middleCard = document.querySelector('.animate-stack-in-2');
-                    const bottomCard = document.querySelector('.animate-stack-in-3');
-
-                    if (middleCard && bottomCard) {
-                        middleCard.style.transform = 'rotate(-2deg) translateY(4px) translateX(-2px)';
-                        bottomCard.style.transform = 'rotate(3deg) translateY(8px) translateX(4px)';
-                    }
-                });
-            }
-        });
-    </script>
-</body>
-
+        </script>
+    </body>
 </html>

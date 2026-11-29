@@ -8,28 +8,29 @@
 import SwiftUI
 
 struct FullScreenImageView: View {
-    let asset: ImmichAsset
     let assets: [ImmichAsset]
-    let currentIndex: Int
     @ObservedObject var assetService: AssetService
     @ObservedObject var authenticationService: AuthenticationService
     @Binding var currentAssetIndex: Int // Add binding to track current index
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
     @State private var isLoading = true
+    @State private var imageLoadTask: Task<Void, Never>?
+    @State private var isLoadingPreviewImage = false
 
     @State private var currentAsset: ImmichAsset
     @State private var showingSwipeHint = false
     @FocusState private var isFocused: Bool
-    @State private var refreshToggle = false
     @State private var showingVideoPlayer = false
     @State private var showingExifInfo = false
+    @State private var hydratedAssets: [String: ImmichAsset] = [:]
+    @State private var failedHydrationAssetIds: Set<String> = []
+    @State private var stackAssets: [ImmichAsset] = []
+    @State private var loadedStackId: String?
+    @State private var showingStackPicker = false
     
-    init(asset: ImmichAsset, assets: [ImmichAsset], currentIndex: Int, assetService: AssetService, authenticationService: AuthenticationService, currentAssetIndex: Binding<Int>) {
-        print("FullScreenImageView: Initializing with currentIndex: \(currentIndex)")
-        self.asset = asset
+    init(asset: ImmichAsset, assets: [ImmichAsset], assetService: AssetService, authenticationService: AuthenticationService, currentAssetIndex: Binding<Int>) {
         self.assets = assets
-        self.currentIndex = currentIndex
         self.assetService = assetService
         self.authenticationService = authenticationService
         self._currentAssetIndex = currentAssetIndex
@@ -83,6 +84,28 @@ struct FullScreenImageView: View {
                                         }
                                     }
                                 )
+
+                            if isLoadingPreviewImage {
+                                VStack {
+                                    HStack {
+                                        Spacer()
+                                        Text("Loading...")
+                                            .font(.caption)
+                                            .fontWeight(.semibold)
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(
+                                                Capsule()
+                                                    .fill(Color.black.opacity(0.65))
+                                            )
+                                            .padding(.top, 40)
+                                            .padding(.trailing, 60)
+                                    }
+                                    Spacer()
+                                }
+                                .transition(.opacity)
+                            }
                         }
                     }
                     .ignoresSafeArea()
@@ -153,11 +176,34 @@ struct FullScreenImageView: View {
                 }
                 .transition(.opacity)
             }
+
+
+            if stackAssets.count > 1, !showingStackPicker {
+                VStack {
+                    HStack {
+                        Label(
+                            "\(stackAssets.count) in stack  ↓",
+                            systemImage: "square.stack.3d.up.fill"
+                        )
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Color.black.opacity(0.65), in: Capsule())
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(.top, 40)
+                .padding(.trailing, 60)
+            }
+
         }
-        .id(refreshToggle)
         .onExitCommand {
             print("FullScreenImageView: Exit command triggered")
-            if showingVideoPlayer {
+            if showingStackPicker {
+                showingStackPicker = false
+            } else if showingVideoPlayer {
                 showingVideoPlayer = false
             } else {
                 print("FullScreenImageView: Dismissing fullscreen view")
@@ -171,52 +217,196 @@ struct FullScreenImageView: View {
             isFocused: $isFocused,
             showingSwipeHint: $showingSwipeHint,
             showingExifInfo: $showingExifInfo,
+            showingStackPicker: $showingStackPicker,
+            canShowStackPicker: stackAssets.count > 1,
             onNavigate: navigateToImage,
-            onDismiss: { dismiss() },
-            onLoadImage: loadFullImage,
+            onLoadImage: loadDisplayImage,
             showingVideoPlayer: showingVideoPlayer,
             onPlayButtonTapped: {
                 showingVideoPlayer = true
             }
         ))
+        .overlay {
+            if showingStackPicker {
+                StackPickerOverlay(
+                    assets: stackAssets,
+                    selectedAssetId: currentAsset.id,
+                    assetService: assetService,
+                    onSelect: selectStackAsset
+                )
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .task(id: currentAsset.id) {
+            await hydrateCurrentAssetIfNeeded()
+            await loadStackIfNeeded(for: currentAsset)
+        }
+        .onAppear {
+            // The full-screen viewer is already a modal media experience. Keep the
+            // root auto-slideshow from presenting another full-screen cover over it.
+            NotificationCenter.default.post(
+                name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+                object: nil
+            )
+        }
+        .onDisappear {
+            NotificationCenter.default.post(
+                name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring),
+                object: nil
+            )
+        }
     }
     
     private func navigateToImage(at index: Int) {
         print("FullScreenImageView: Attempting to navigate to image at index \(index) (total assets: \(assets.count))")
-        guard index >= 0 && index < assets.count else {
+        guard assets.indices.contains(index) else {
             print("FullScreenImageView: Navigation failed - index \(index) out of bounds")
             return
         }
         print("FullScreenImageView: Navigating to asset ID: \(assets[index].id)")
-        currentAssetIndex = index // This now updates the binding
+        currentAssetIndex = index
         print("FullScreenImageView: Updated currentAssetIndex binding to \(index)")
-        currentAsset = assets[index]
-        refreshToggle.toggle() // Force UI update
-        
-        // Reset overlay states when navigating
+        stackAssets = []
+        loadedStackId = nil
+        display(asset: hydratedAssets[assets[index].id] ?? assets[index])
+    }
+
+    private func loadStackIfNeeded(for asset: ImmichAsset) async {
+        guard let stack = asset.stack, stack.assetCount > 1, loadedStackId != stack.id else { return }
+
+        do {
+            let response = try await assetService.fetchStack(stackId: stack.id)
+            guard !response.assets.isEmpty else { return }
+            await MainActor.run {
+                loadedStackId = response.id
+                stackAssets = response.assets
+                for member in response.assets {
+                    // Immich intentionally returns stack: null for assets nested
+                    // in a stack response. Preserve the stack-aware primary so
+                    // navigating away and back can open the picker again.
+                    hydratedAssets[member.id] = member.id == response.primaryAssetId
+                        ? asset
+                        : member
+                }
+            }
+        } catch {
+            print("FullScreenImageView: Failed to load stack \(stack.id): \(error)")
+        }
+    }
+
+    private func selectStackAsset(_ asset: ImmichAsset) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            showingStackPicker = false
+        }
+        display(asset: hydratedAssets[asset.id] ?? asset)
+    }
+
+    private func display(asset: ImmichAsset) {
+        imageLoadTask?.cancel()
+        currentAsset = asset
         showingExifInfo = false
-        if currentAsset.type == .video {
-            showingVideoPlayer = false
-        } else {
-            image = nil
-            isLoading = true
-            loadFullImage()
+        showingVideoPlayer = false
+        // Retain the current image while the next asset loads. Only an initial
+        // presentation should expose the loading indicator.
+        isLoading = asset.type == .image && image == nil
+        isLoadingPreviewImage = false
+        if asset.type == .image {
+            loadDisplayImage()
+        }
+    }
+
+    private func hydrateCurrentAssetIfNeeded() async {
+        let assetId = currentAsset.id
+        if let hydratedAsset = hydratedAssets[assetId] {
+            await MainActor.run {
+                if currentAsset.id == assetId {
+                    currentAsset = hydratedAsset
+                }
+            }
+            return
+        }
+
+        // Search-backed grids (including albums) can include EXIF while omitting
+        // the stack relation. Fetch the full asset whenever either relation is
+        // missing; GET /assets/{id} includes both and is cached after this call.
+        let needsFullAsset = currentAsset.exifInfo == nil || currentAsset.stack == nil
+        guard needsFullAsset, !failedHydrationAssetIds.contains(assetId) else { return }
+
+        do {
+            let fullAsset = try await assetService.fetchAssetDetails(assetId: assetId)
+            await MainActor.run {
+                hydratedAssets[assetId] = fullAsset
+                if currentAsset.id == assetId {
+                    currentAsset = fullAsset
+                }
+            }
+        } catch {
+            await MainActor.run {
+                _ = failedHydrationAssetIds.insert(assetId)
+            }
+            print("FullScreenImageView: Failed to load asset details for \(assetId): \(error)")
         }
     }
     
-    private func loadFullImage() {
-        Task {
+    private func loadDisplayImage() {
+        imageLoadTask?.cancel()
+        let assetToLoad = currentAsset
+        guard assetToLoad.type == .image else { return }
+
+        imageLoadTask = Task {
             do {
-                print("Loading full image for asset \(currentAsset.id)")
-                let fullImage = try await assetService.loadFullImage(asset: currentAsset)
+                if let cachedThumbnail = await ThumbnailCache.shared.cachedThumbnail(for: assetToLoad.id, size: "thumbnail") {
+                    try Task.checkCancellation()
+                    await MainActor.run {
+                        guard currentAsset.id == assetToLoad.id else { return }
+                        print("FullScreenImageView: Showing cached thumbnail while loading preview image for asset \(assetToLoad.id)")
+                        self.image = cachedThumbnail
+                        self.isLoadingPreviewImage = true
+                        self.isLoading = false
+                    }
+                }
+
+                print("Loading preview image for asset \(assetToLoad.id)")
+                let previewImage = try await assetService.loadImage(assetId: assetToLoad.id, size: "preview")
+                try Task.checkCancellation()
                 await MainActor.run {
-                    print("Loaded image for asset \(currentAsset.id)")
-                    self.image = fullImage
+                    guard currentAsset.id == assetToLoad.id else { return }
+                    if let previewImage {
+                        print("FullScreenImageView: Replacing thumbnail with preview image for asset \(assetToLoad.id)")
+                        self.image = previewImage
+                    } else {
+                        print("FullScreenImageView: Preview image unavailable; keeping thumbnail for asset \(assetToLoad.id)")
+                    }
+                    self.isLoadingPreviewImage = false
                     self.isLoading = false
                 }
+
+                do {
+                    guard currentAsset.id == assetToLoad.id else { return }
+                    print("FullScreenImageView: Loading original image for asset \(assetToLoad.id)")
+                    let originalImage = try await assetService.loadFullImage(asset: assetToLoad)
+                    try Task.checkCancellation()
+                    await MainActor.run {
+                        guard currentAsset.id == assetToLoad.id else { return }
+                        if let originalImage {
+                            print("FullScreenImageView: Replacing preview with original image for asset \(assetToLoad.id)")
+                            self.image = originalImage
+                        } else {
+                            print("FullScreenImageView: Original image unavailable; keeping preview for asset \(assetToLoad.id)")
+                        }
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    print("FullScreenImageView: Failed to load original image for asset \(assetToLoad.id); keeping preview: \(error)")
+                }
+            } catch is CancellationError {
+                print("Image loading cancelled for asset \(assetToLoad.id)")
             } catch {
-                print("Failed to load full image for asset \(currentAsset.id): \(error)")
+                print("Failed to load display image for asset \(assetToLoad.id): \(error)")
                 await MainActor.run {
+                    guard currentAsset.id == assetToLoad.id else { return }
+                    self.isLoadingPreviewImage = false
                     self.isLoading = false
                 }
             }
@@ -226,17 +416,47 @@ struct FullScreenImageView: View {
 
 // MARK: - Content Aware Modifier
 struct ContentAwareModifier: ViewModifier {
+    private enum HorizontalNavigation {
+        case previous
+        case next
+    }
+
     let isVideo: Bool
     let currentAssetIndex: Int
     let assets: [ImmichAsset]
     @FocusState.Binding var isFocused: Bool
     @Binding var showingSwipeHint: Bool
     @Binding var showingExifInfo: Bool
+    @Binding var showingStackPicker: Bool
+    let canShowStackPicker: Bool
     let onNavigate: (Int) -> Void
-    let onDismiss: () -> Void
     let onLoadImage: () -> Void
     let showingVideoPlayer: Bool
     let onPlayButtonTapped: () -> Void
+
+    private func horizontalNavigation(for direction: MoveCommandDirection) -> HorizontalNavigation? {
+        let reverseHorizontal = UserDefaults.standard.reverseFullscreenHorizontalNavigation
+
+        switch direction {
+        case .left:
+            return reverseHorizontal ? .next : .previous
+        case .right:
+            return reverseHorizontal ? .previous : .next
+        default:
+            return nil
+        }
+    }
+
+    private func navigatedIndex(for direction: MoveCommandDirection) -> Int? {
+        switch horizontalNavigation(for: direction) {
+        case .previous:
+            return currentAssetIndex - 1
+        case .next:
+            return currentAssetIndex + 1
+        case nil:
+            return nil
+        }
+    }
     
     
     func body(content: Content) -> some View {
@@ -246,10 +466,12 @@ struct ContentAwareModifier: ViewModifier {
         } else {
             // For images: full navigation support
             content
-                .focusable(true)
+                .focusable(!showingStackPicker)
                 .focused($isFocused)
                 .onAppear {
-                    onLoadImage()
+                    if !isVideo {
+                        onLoadImage()
+                    }
                     if assets.count > 1 {
                         showingSwipeHint = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -270,25 +492,28 @@ struct ContentAwareModifier: ViewModifier {
                 .onChange(of: isFocused) { oldValue, newValue in
                     print("FullScreenImageView focus: \(newValue)")
                 }
+                .onChange(of: showingStackPicker) { _, isShowing in
+                    // Explicitly hand focus to the stack buttons. Merely making
+                    // this view non-focusable does not always resign its existing
+                    // focus, which leaves its move handler consuming the remote.
+                    isFocused = !isShowing
+                }
                 .onMoveCommand { direction in
+                    guard !showingStackPicker else { return }
                     switch direction {
                     case .left:
                         print("FullScreenImageView: Left navigation triggered (current: \(currentAssetIndex), total: \(assets.count))")
-                        if currentAssetIndex > 0 {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                onNavigate(currentAssetIndex - 1)
-                            }
+                        if let nextIndex = navigatedIndex(for: direction), assets.indices.contains(nextIndex) {
+                            onNavigate(nextIndex)
                         } else {
-                            print("FullScreenImageView: Already at first photo, cannot navigate further")
+                            print("FullScreenImageView: No navigable asset for left command")
                         }
                     case .right:
                         print("FullScreenImageView: Right navigation triggered (current: \(currentAssetIndex), total: \(assets.count))")
-                        if currentAssetIndex < assets.count - 1 {
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                onNavigate(currentAssetIndex + 1)
-                            }
+                        if let nextIndex = navigatedIndex(for: direction), assets.indices.contains(nextIndex) {
+                            onNavigate(nextIndex)
                         } else {
-                            print("FullScreenImageView: Already at last photo, cannot navigate further")
+                            print("FullScreenImageView: No navigable asset for right command")
                         }
                     case .up:
                         print("FullScreenImageView: Up navigation triggered - toggling EXIF info")
@@ -300,6 +525,10 @@ struct ContentAwareModifier: ViewModifier {
                         if showingExifInfo {
                             withAnimation(.easeInOut(duration: 0.3)) {
                                 showingExifInfo = false
+                            }
+                        } else if canShowStackPicker {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                showingStackPicker = true
                             }
                         }
                     @unknown default:
@@ -319,7 +548,9 @@ struct VideoThumbnailView: View {
     let asset: ImmichAsset
     let assetService: AssetService
     let onPlayButtonTapped: () -> Void
-    @ObservedObject private var thumbnailCache = ThumbnailCache.shared
+    // Plain reference, not @ObservedObject: this view only calls into the cache
+    // and must not re-render every time the cache's stats publish.
+    private let thumbnailCache = ThumbnailCache.shared
     
     @State private var thumbnail: UIImage?
     @State private var isLoading = true
@@ -536,7 +767,6 @@ struct VideoThumbnailView: View {
     FullScreenImageView(
         asset: sampleAsset,
         assets: sampleAssets,
-        currentIndex: 0,
         assetService: assetService,
         authenticationService: authenticationService,
         currentAssetIndex: .constant(0)

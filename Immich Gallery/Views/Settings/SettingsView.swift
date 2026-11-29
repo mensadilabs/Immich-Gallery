@@ -4,9 +4,11 @@
 //
 //  Created by mensadi-labs on 2025-06-29.
 //
+//⁠‌‌​​​​‌​‌​‌​‌​​‌​‌‌​‌‌​‌​‌‌​​‌​‌​‌‌​‌‌‌​​‌‌‌​​‌‌​‌‌​​​​‌​‌‌​​‌​​​‌‌​‌​​‌​‌‌​‌‌​​​‌‌​​​​‌​‌‌​​​‌​​‌‌‌​​‌‌⁠
 
 
 import SwiftUI
+import TVServices
 
 // MARK: - Reusable Components
 
@@ -64,31 +66,66 @@ struct SettingsView: View {
     @State private var userToDelete: SavedUser?
     @State private var showingSignIn = false
     @State private var showingWhatsNew = false
+    @State private var showingVisibleTabs = false
+    @State private var showingPrivacyPINSetup = false
+    @State private var isValidatingSlideshowConfig = false
+    @State private var slideshowConfigValidationMessage = ""
+    @State private var showingSlideshowConfigValidation = false
+    @State private var slideshowConfigSummary = "Loading configuration…"
     @AppStorage("hideImageOverlay") private var hideImageOverlay = true
+    @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
+    @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
+    @AppStorage(UserDefaultsKeys.showLocationOverlay) private var showLocationOverlay = true
     @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: "slideshowInterval") as? Double ?? 8.0
     @AppStorage("slideshowBackgroundColor") private var slideshowBackgroundColor = "white"
-    @AppStorage("showTagsTab") private var showTagsTab = false
-    @AppStorage("showFoldersTab") private var showFoldersTab = false
-    @AppStorage("defaultStartupTab") private var defaultStartupTab = "photos"
-    @AppStorage("assetSortOrder") private var assetSortOrder = "desc"
+    @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
+    @AppStorage(UserDefaultsKeys.showAlbumsTab) private var showAlbumsTab = true
+    @AppStorage(UserDefaultsKeys.showPeopleTab) private var showPeopleTab = true
+    @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
+    @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
+    @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
+    @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
     @AppStorage("enableReflectionsInSlideshow") private var enableReflectionsInSlideshow = true
     @AppStorage("enableKenBurnsEffect") private var enableKenBurnsEffect = false
-    @AppStorage("enableThumbnailAnimation") private var enableThumbnailAnimation = false
+    @AppStorage("enableDynamicTransitions") private var enableDynamicTransitions = false
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
-    @AppStorage("allPhotosSortOrder") private var allPhotosSortOrder = "desc"
+    @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
+    @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
+    @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
+    @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
+    @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
+    @AppStorage(UserDefaultsKeys.appBackgroundStyle) private var appBackgroundStyle = AppBackgroundStyle.graphite.rawValue
     @AppStorage("navigationStyle") private var navigationStyle = NavigationStyle.tabs.rawValue
     @AppStorage("enableTopShelf", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var enableTopShelf = true
-    @AppStorage("topShelfStyle", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfStyle = "carousel"
+    @AppStorage("topShelfStyle", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfStyle = "sectioned"
     @AppStorage("topShelfImageSelection", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfImageSelection = "recent"
     @AppStorage(UserDefaultsKeys.autoSlideshowTimeout) private var autoSlideshowTimeout: Int = 0 // 0 = off
+    @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
+    @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
     @AppStorage("artModeLevel") private var artModeLevel = "off"
     @AppStorage("artModeDayStart") private var artModeDayStart = 7
     @AppStorage("artModeNightStart") private var artModeNightStart = 20
     @FocusState private var isMinusFocused: Bool
     @FocusState private var isPlusFocused: Bool
     @FocusState private var focusedColor: String?
-    
+
+    private var visibleTabs: Set<TabName> {
+        var tabs = Set<TabName>()
+        if showPhotosTab { tabs.insert(.photos) }
+        if showAlbumsTab { tabs.insert(.albums) }
+        if showPeopleTab { tabs.insert(.people) }
+        if showTagsTab { tabs.insert(.tags) }
+        if showFoldersTab { tabs.insert(.folders) }
+        if showExploreTab { tabs.insert(.explore) }
+        if showSearchTab { tabs.insert(.search) }
+        return tabs
+    }
+
+    private var visibleTabsSummary: String {
+        "\(visibleTabs.count) visible"
+    }
     
     private var serverInfoSection: some View {
         Button(action: {
@@ -137,7 +174,6 @@ struct SettingsView: View {
         }
         .buttonStyle(CardButtonStyle())
     }
-    
     private var userActionsSection: some View {
         VStack(spacing: 16) {
             if userManager.savedUsers.count > 0 {
@@ -272,49 +308,62 @@ struct SettingsView: View {
                         SettingsSection(title: "Interface") {
                             AnyView(VStack(spacing: 12) {
                                     SettingsRow(
-                                        icon: "tag",
-                                        title: "Show Tags Tab",
-                                        subtitle: "Enable the tags tab in the main navigation",
-                                        content: AnyView(Toggle("", isOn: $showTagsTab).labelsHidden()),
-                                        isOn: showTagsTab
-                                    )
-                                    SettingsRow(
-                                        icon: "folder.fill",
-                                        title: "Show Folders Tab",
-                                        subtitle: "Enable the folders tab in the main navigation",
-                                        content: AnyView(Toggle("", isOn: $showFoldersTab).labelsHidden()),
-                                        isOn: showFoldersTab
-                                    )
-                                    SettingsRow(
-                                        icon: "play.rectangle.on.rectangle",
-                                        title: "Enable Thumbnail Animation",
-                                        subtitle: "Animate thumbnails in Albums, People, and Tags views(I recommend disabling this for larger libraries for significantly better performance).",
-                                        content: AnyView(Toggle("", isOn: $enableThumbnailAnimation).labelsHidden()),
-                                        isOn: enableThumbnailAnimation
-                                    )
-                                    
-                                    SettingsRow(
-                                        icon: "house",
-                                        title: "Default Startup Tab",
-                                        subtitle: "Choose which tab opens when the app starts",
+                                        icon: "rectangle.3.group",
+                                        title: "Tabs",
+                                        subtitle: "Choose visible tabs and the default startup tab",
                                         content: AnyView(
-                                            Picker("Default Tab", selection: $defaultStartupTab) {
-                                                Text("All Photos").tag("photos")
-                                                Text("Albums").tag("albums")
-                                                Text("People").tag("people")
-                                                if showTagsTab {
-                                                    Text("Tags").tag("tags")
+                                            Button(action: { showingVisibleTabs = true }) {
+                                                HStack(spacing: 8) {
+                                                    Text(visibleTabsSummary)
+                                                    Image(systemName: "chevron.right")
                                                 }
-                                                if showFoldersTab {
-                                                    Text("Folders").tag("folders")
-                                                }
-                                                Text("Explore").tag("explore")
+                                            }
+                                            .buttonStyle(.bordered)
+                                        )
+                                    )
+                                    SettingsRow(
+                                        icon: "calendar",
+                                        title: "Photos View",
+                                        subtitle: "How the Photos tab displays your library. Timeline groups photos by month and loads each month on demand for better performance on large libraries.",
+                                        content: AnyView(
+                                            Picker("Photos View", selection: $photosViewMode) {
+                                                Text("Grid").tag("grid")
+                                                Text("Timeline").tag("timeline")
                                             }
                                                 .pickerStyle(.menu)
                                                 .frame(width: 300, alignment: .trailing)
                                         )
                                     )
-                                    
+
+                                    SettingsRow(
+                                        icon: "photo.on.rectangle",
+                                        title: "Lockup Thumbnails",
+                                        subtitle: "Choose whether album, people, tag, and folder cards use the current cover or a random matching asset.",
+                                        content: AnyView(
+                                            Picker("Lockup Thumbnails", selection: $lockupThumbnailMode) {
+                                                Text("Current").tag(LockupThumbnailMode.current.rawValue)
+                                                Text("Random").tag(LockupThumbnailMode.random.rawValue)
+                                            }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 300, alignment: .trailing)
+                                        )
+                                    )
+
+                                    SettingsRow(
+                                        icon: "paintpalette",
+                                        title: "App Background",
+                                        subtitle: "Change the background style used across the app",
+                                        content: AnyView(
+                                            Picker("App Background", selection: $appBackgroundStyle) {
+                                                ForEach(AppBackgroundStyle.allCases, id: \.self) { style in
+                                                    Text(style.displayName).tag(style.rawValue)
+                                                }
+                                            }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 300, alignment: .trailing)
+                                        )
+                                    )
+
                                     SettingsRow(
                                         icon: "rectangle.split.3x1",
                                         title: "Navigation Style",
@@ -332,6 +381,21 @@ struct SettingsView: View {
                                                 .frame(width: 300, alignment: .trailing)
                                         )
                                     )
+
+                                    SettingsRow(
+                                        icon: "arrow.left.arrow.right",
+                                        title: "Reverse Fullscreen Left/Right",
+                                        subtitle: "Flip horizontal navigation in the fullscreen image viewer.",
+                                        content: AnyView(
+                                            Picker("Reverse Fullscreen Left/Right", selection: $reverseFullscreenHorizontalNavigation) {
+                                                Text("Off").tag(false)
+                                                Text("On").tag(true)
+                                            }
+                                            .pickerStyle(.menu)
+                                            .frame(width: 300, alignment: .trailing)
+                                        ),
+                                        isOn: reverseFullscreenHorizontalNavigation
+                                    )
                                 }
                             )
                         }
@@ -342,7 +406,7 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "tv",
                                     title: "Top Shelf Extension",
-                                    subtitle: "Choose display style or disable Top Shelf entirely (Top shelf does not show portrait images)",
+                                    subtitle: "Choose display style or disable Top Shelf entirely. Compact mode shows a mix of portrait and landscape photos.",
                                     content: AnyView(
                                         Picker("Top Shelf", selection: Binding(
                                             get: { enableTopShelf ? topShelfStyle : "off" },
@@ -377,57 +441,53 @@ struct SettingsView: View {
                                             }
                                                 .pickerStyle(.menu)
                                                 .frame(width: 500, alignment: .trailing)
+                                                .onChange(of: topShelfImageSelection) { _, _ in
+                                                    TVTopShelfContentProvider.topShelfContentDidChange()
+                                                }
                                         )
                                     )
                                 }
                             })
                         }
                         
-                        // Sorting Settings Section
-                        SettingsSection(title: "Sorting") {
-                            AnyView(VStack(spacing: 12) {
-                                SettingsRow(
-                                    icon: "photo.on.rectangle",
-                                    title: "All Photos Sort Order",
-                                    subtitle: "Order photos in the All Photos tab",
-                                    content: AnyView(
-                                        Picker("All Photos Sort Order", selection: $allPhotosSortOrder) {
-                                            Text("Newest First").tag("desc")
-                                            Text("Oldest First").tag("asc")
-                                        }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 300, alignment: .trailing)
-                                    )
-                                )
-                                
-                                SettingsRow(
-                                    icon: "arrow.up.arrow.down",
-                                    title: "Albums & Collections Sort Order",
-                                    subtitle: "Order photos in Albums, People, and Tags",
-                                    content: AnyView(
-                                        Picker("Collections Sort Order", selection: $assetSortOrder) {
-                                            Text("Newest First").tag("desc")
-                                            Text("Oldest First").tag("asc")
-                                        }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 300, alignment: .trailing)
-                                    )
-                                )
-                            })
-                        }
-                        
                         // Slideshow Settings Section
                         SettingsSection(title: "Slideshow") {
                             AnyView(VStack(spacing: 12) {
+                                SettingsRow(
+                                    icon: "play.rectangle.on.rectangle",
+                                    title: "Launch Into Slideshow",
+                                    subtitle: "Start the slideshow automatically when the app opens (uses your slideshow config album, if set, otherwise all photos)",
+                                    content: AnyView(
+                                        Picker("Launch Into Slideshow", selection: $launchIntoSlideshow) {
+                                            Text("On").tag(true)
+                                            Text("Off").tag(false)
+                                        }
+                                            .pickerStyle(.menu)
+                                            .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: launchIntoSlideshow
+                                )
+
+                                SettingsRow(
+                                    icon: "clock.arrow.circlepath",
+                                    title: "Auto-Start Slideshow",
+                                    subtitle: "Play all photos after inactivity (or your slideshow config album, if set)",
+                                    content: AnyView(AutoSlideshowTimeoutPicker(timeout: $autoSlideshowTimeout)),
+                                    isOn: autoSlideshowTimeout > 0
+                                )
+
                                 SlideshowSettings(
                                     slideshowInterval: $slideshowInterval,
                                     slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
                                     hideOverlay: $hideImageOverlay,
+                                    showCurrentTimeWidget: $showCurrentTimeWidget,
+                                    photoDateDisplayMode: $photoDateDisplayMode,
+                                    showLocationOverlay: $showLocationOverlay,
                                     enableReflections: $enableReflectionsInSlideshow,
                                     enableKenBurns: $enableKenBurnsEffect,
+                                    enableDynamicTransitions: $enableDynamicTransitions,
                                     enableShuffle: $enableSlideshowShuffle,
-                                    autoSlideshowTimeout: $autoSlideshowTimeout,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor
@@ -444,6 +504,34 @@ struct SettingsView: View {
                                 HStack{Badge("Experimental", color: Color.red, minWidth: 200)
                                     Spacer()
                                 }
+                                SettingsRow(
+                                    icon: "lock.shield",
+                                    title: "Privacy Screen",
+                                    subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
+                                    content: AnyView(
+                                        Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
+                                            if privacyScreenEnabled {
+                                                privacyScreenEnabled = false
+                                                privacyScreenPIN = ""
+                                            } else {
+                                                showingPrivacyPINSetup = true
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .sheet(isPresented: $showingPrivacyPINSetup) {
+                                            PrivacyPINSetupView(
+                                                onCancel: { showingPrivacyPINSetup = false },
+                                                onSave: { pin in
+                                                    privacyScreenPIN = pin
+                                                    privacyScreenEnabled = true
+                                                    showingPrivacyPINSetup = false
+                                                }
+                                            )
+                                        }
+                                    ),
+                                    isOn: privacyScreenEnabled
+                                )
+
                                 SettingsRow(
                                     icon: "paintbrush",
                                     title: "Dim Level",
@@ -494,16 +582,29 @@ struct SettingsView: View {
                                 
                                 SettingsRow(
                                     icon: "gearshape.fill",
-                                    title: "Auto Start Slideshow customization",
-                                    subtitle: "No setting available here, to customize which **album**, **person**, or **both** are used, create an empty album with **0 photos** and set its description as shown below.\nname: \(AppConstants.configAlbumName)\nDescription: albumIds:[\"album uuid 1\"] | personIds:[\"personUuid 1\"] ",
-                                    content: AnyView(Text("")),
-                                    isOn: artModeLevel != "off"
+                                    title: "Auto-Start Slideshow Configuration",
+                                    subtitle: "Create an empty album with 0 photos, then set:\nName: \(AppConstants.configAlbumName)\nDescription: albumIds:[\"album UUID\"] | personIds:[\"person UUID\"]",
+                                    content: AnyView(
+                                        VStack(alignment: .trailing, spacing: 10) {
+                                            Text(slideshowConfigSummary)
+                                                .font(.caption)
+                                                .foregroundColor(.secondary)
+                                                .multilineTextAlignment(.trailing)
+                                                .frame(maxWidth: 360, alignment: .trailing)
+                                            Button(isValidatingSlideshowConfig ? "Validating…" : "Validate Config") {
+                                                validateSlideshowConfig()
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .disabled(isValidatingSlideshowConfig)
+                                        }
+                                    ),
+                                    isOn: autoSlideshowTimeout > 0 || launchIntoSlideshow
                                 )
                             })
                         }
                         
                         // Help Section
-                        SettingsSection(title: "Help & Tips") {
+                        SettingsSection(title: "Help & Support") {
                             AnyView(VStack(spacing: 12) {
                                 SettingsRow(
                                     icon: "play.circle",
@@ -546,6 +647,23 @@ struct SettingsView: View {
                                             .padding(.vertical, 6)
                                             .background(Color.gray.opacity(0.1))
                                             .cornerRadius(8)
+                                    )
+                                )
+
+                                SettingsRow(
+                                    icon: "ladybug",
+                                    title: "Report an Issue",
+                                    subtitle: "Scan with your phone to open https://github.com/mensadilabs/Immich-Gallery/issues",
+                                    content: AnyView(
+                                        Image("GitHubIssuesQRCode")
+                                            .resizable()
+                                            .interpolation(.none)
+                                            .scaledToFit()
+                                            .frame(width: 160, height: 160)
+                                            .padding(12)
+                                            .background(Color.white)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                                            .accessibilityLabel("QR code for Immich Gallery GitHub Issues")
                                     )
                                 )
                                 
@@ -595,8 +713,30 @@ struct SettingsView: View {
                             })
                         }
                         
+                        // Diagnostics Section
+                        // Available in release builds so field reporters can
+                        // capture performance data without connecting Xcode.
+                        SettingsSection(title: "Diagnostics") {
+                            AnyView(VStack(spacing: 12) {
+                                SettingsRow(
+                                    icon: "waveform.path.ecg",
+                                    title: "Show Diagnostics Overlay",
+                                    subtitle: "Display live Timeline, network, CPU, UI-delay, and memory-footprint measurements.",
+                                    content: AnyView(
+                                        Picker("Show Diagnostics Overlay", selection: $showDiagnosticsOverlay) {
+                                            Text("Off").tag(false)
+                                            Text("On").tag(true)
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: showDiagnosticsOverlay
+                                )
+                            })
+                        }
+
                         // Cache Section (Debug only)
-                        
+
 #if DEBUG
                         CacheSection(
                             thumbnailCache: thumbnailCache,
@@ -616,6 +756,22 @@ struct SettingsView: View {
                 WhatsNewView(onDismiss: {
                     showingWhatsNew = false
                 })
+            }
+            .sheet(isPresented: $showingVisibleTabs) {
+                VisibleTabsSettingsView(
+                    initialSelection: visibleTabs,
+                    initialDefaultTab: TabName.from(storedValue: defaultStartupTab) ?? .photos
+                ) { selection, defaultTab in
+                    applyVisibleTabs(selection, defaultTab: defaultTab)
+                }
+            }
+            .task {
+                await refreshSlideshowConfigSummary()
+            }
+            .alert("Slideshow Configuration", isPresented: $showingSlideshowConfigValidation) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(slideshowConfigValidationMessage)
             }
             .alert("Clear Cache", isPresented: $showingClearCacheAlert) {
                 Button("Cancel", role: .cancel) { }
@@ -651,18 +807,22 @@ struct SettingsView: View {
                     Text("Are you sure you want to delete this user?")
                 }
             }
-            .onChange(of: showFoldersTab) { _, newValue in
-                if !newValue && defaultStartupTab == "folders" {
-                    defaultStartupTab = "photos"
-                }
-                
-                NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.refreshAllTabs), object: nil)
-            }
             .onAppear {
                 userManager.loadUsers()
                 thumbnailCache.refreshCacheStatistics()
             }
         }
+    }
+
+    private func applyVisibleTabs(_ tabs: Set<TabName>, defaultTab: TabName) {
+        defaultStartupTab = defaultTab.storedValue
+        showPhotosTab = tabs.contains(.photos)
+        showAlbumsTab = tabs.contains(.albums)
+        showPeopleTab = tabs.contains(.people)
+        showTagsTab = tabs.contains(.tags)
+        showFoldersTab = tabs.contains(.folders)
+        showExploreTab = tabs.contains(.explore)
+        showSearchTab = tabs.contains(.search)
     }
     
     
@@ -727,6 +887,30 @@ struct SettingsView: View {
     
     
     
+    private func validateSlideshowConfig() {
+        isValidatingSlideshowConfig = true
+        Task {
+            let summary = await SlideshowConfigSummaryService(
+                networkService: authService.authenticatedNetworkService
+            ).load()
+            await MainActor.run {
+                slideshowConfigSummary = summary.displayText
+                slideshowConfigValidationMessage = summary.result.validationMessage
+                isValidatingSlideshowConfig = false
+                showingSlideshowConfigValidation = true
+            }
+        }
+    }
+
+    private func refreshSlideshowConfigSummary() async {
+        let summary = await SlideshowConfigSummaryService(
+            networkService: authService.authenticatedNetworkService
+        ).load()
+        await MainActor.run {
+            slideshowConfigSummary = summary.displayText
+        }
+    }
+
     private func refreshServerConnection() {
         Task {
             do {
@@ -744,7 +928,6 @@ struct SettingsView: View {
             }
         }
     }
-    
     private func requestAppStoreReview() {
         let appStoreID = "id6748482378"
         if let url = URL(string: "itms-apps://itunes.apple.com/app/id\(appStoreID)?action=write-review") {
@@ -753,6 +936,75 @@ struct SettingsView: View {
     }
 }
 
+
+private struct PrivacyPINSetupView: View {
+    let onCancel: () -> Void
+    let onSave: (String) -> Void
+
+    @State private var pin = ""
+    @State private var confirmation = ""
+    @State private var errorMessage: String?
+    @FocusState private var pinFieldFocused: Bool
+
+    private var canSave: Bool {
+        pin.count == 4 && confirmation.count == 4 && pin == confirmation
+    }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Set Privacy PIN")
+                .font(.system(size: 44, weight: .bold))
+
+            Text("Choose a 4-digit PIN to reveal the app when you return.")
+                .font(.system(size: 28))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            SecureField("New 4-digit PIN", text: $pin)
+                .keyboardType(.numberPad)
+                .focused($pinFieldFocused)
+                .onChange(of: pin) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(4))
+                    if digits != value { pin = digits }
+                    errorMessage = nil
+                }
+                .frame(width: 420)
+
+            SecureField("Confirm PIN", text: $confirmation)
+                .keyboardType(.numberPad)
+                .onChange(of: confirmation) { _, value in
+                    let digits = String(value.filter(\.isNumber).prefix(4))
+                    if digits != value { confirmation = digits }
+                    errorMessage = nil
+                }
+                .frame(width: 420)
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(.red)
+            }
+
+            HStack(spacing: 24) {
+                Button("Cancel", action: onCancel)
+                    .buttonStyle(.bordered)
+                Button("Save PIN") {
+                    guard canSave else {
+                        errorMessage = "Enter the same 4-digit PIN in both fields."
+                        return
+                    }
+                    onSave(pin)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(pin.count != 4 || confirmation.count != 4)
+            }
+        }
+        .padding(64)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .onAppear { pinFieldFocused = true }
+    }
+}
 
 #Preview {
     let userManager = UserManager()
