@@ -162,8 +162,6 @@ private extension WhatsNewView {
             .padding(.leading, 10)
 
             VStack(alignment: .leading, spacing: 12) {
-                // Temporarily hidden; restore for the next release.
-                /*
                 Image("GitHubRepositoryQRCode")
                     .resizable()
                     .interpolation(.none)
@@ -172,7 +170,6 @@ private extension WhatsNewView {
                     .background(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .accessibilityLabel("QR code for the Immich Gallery GitHub repository")
-                */
 
                 Text("Be a star - leave a star, or five.")
                     .font(.system(size: 22, weight: .medium))
