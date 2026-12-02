@@ -7,12 +7,55 @@
 
 import SwiftUI
 
+enum AlbumSortOrder: String, CaseIterable {
+    case nameAscending, nameDescending, createdNewest, createdOldest, updatedNewest, updatedOldest
+
+    var title: String {
+        switch self {
+        case .nameAscending: "Name: A–Z"
+        case .nameDescending: "Name: Z–A"
+        case .createdNewest: "Created: Newest first"
+        case .createdOldest: "Created: Oldest first"
+        case .updatedNewest: "Last modified: Newest first"
+        case .updatedOldest: "Last modified: Oldest first"
+        }
+    }
+
+    func sorted(_ albums: [ImmichAlbum]) -> [ImmichAlbum] {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let standard = ISO8601DateFormatter()
+        let dated = albums.enumerated().map { index, album in
+            let raw = self == .updatedNewest || self == .updatedOldest ? album.updatedAt : album.createdAt
+            return (index: index, album: album, date: fractional.date(from: raw) ?? standard.date(from: raw))
+        }
+        return dated.sorted { first, second in
+            switch self {
+            case .nameAscending, .nameDescending:
+                let comparison = first.album.albumName.localizedStandardCompare(second.album.albumName)
+                if comparison == .orderedSame { return first.index < second.index }
+                return self == .nameAscending ? comparison == .orderedAscending : comparison == .orderedDescending
+            case .createdNewest, .createdOldest, .updatedNewest, .updatedOldest:
+                switch (first.date, second.date) {
+                case let (a?, b?) where a != b:
+                    return self == .createdNewest || self == .updatedNewest ? a > b : a < b
+                case (nil, _?): return false
+                case (_?, nil): return true
+                default: return first.index < second.index
+                }
+            }
+        }.map(\.album)
+    }
+}
+
 struct AlbumListView: View {
     @ObservedObject var albumService: AlbumService
     @ObservedObject var authService: AuthenticationService
     @ObservedObject var assetService: AssetService
     @ObservedObject var userManager: UserManager
     @State private var albums: [ImmichAlbum] = []
+    @AppStorage(UserDefaultsKeys.albumSortOrder) private var albumSortOrder = AlbumSortOrder.createdNewest.rawValue
+    @State private var sharedOnly = false
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var favoritesCount: Int = 0
@@ -31,7 +74,9 @@ struct AlbumListView: View {
     }
 
     private var allAlbums: [ImmichAlbum] {
-        var result = albums
+        let filtered = sharedOnly ? albums.filter { $0.shared || $0.hasSharedLink } : albums
+        var result = (AlbumSortOrder(rawValue: albumSortOrder) ?? .createdNewest).sorted(filtered)
+        if sharedOnly { return result }
         if let lockedAlbum = createLockedAlbum() {
             result.insert(lockedAlbum, at: 0)
         }
@@ -48,6 +93,8 @@ struct AlbumListView: View {
             isLoading: isLoading,
             errorMessage: errorMessage,
             currentUserEmail: userManager.currentUser?.email,
+            sortOrder: $albumSortOrder,
+            sharedOnly: $sharedOnly,
             onAlbumSelected: { album in
                 handleAlbumSelection(album)
             },
@@ -271,6 +318,8 @@ private struct AlbumLockupGridView: View {
     let isLoading: Bool
     let errorMessage: String?
     let currentUserEmail: String?
+    @Binding var sortOrder: String
+    @Binding var sharedOnly: Bool
     let onAlbumSelected: (ImmichAlbum) -> Void
     let onRetry: () -> Void
     @State private var isScrolling = false
@@ -307,44 +356,96 @@ private struct AlbumLockupGridView: View {
                     Button("Retry", action: onRetry)
                         .buttonStyle(.borderedProminent)
                 }
-            } else if albums.isEmpty {
-                ReloadableEmptyStateView(
-                    icon: "folder",
-                    title: "No Albums",
-                    message: "Create albums in Immich to see them here.",
-                    onReload: onRetry
-                )
             } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, alignment: .center, spacing: 30) {
-                        ForEach(albums) { album in
-                            Button {
-                                onAlbumSelected(album)
-                            } label: {
-                                AlbumLockupCard(
-                                    album: album,
-                                    thumbnailProvider: thumbnailProvider,
-                                    currentUserEmail: currentUserEmail,
-                                    cardSize: CGSize(width: cardWidth, height: cardHeight),
-                                    shouldLoadImage: !isScrolling
-                                )
-                            }
-                            .frame(width: cardWidth, height: cardHeight)
-                            .buttonStyle(CardButtonStyle())
-                            .accessibilityLabel(accessibilityLabel(for: album))
+                VStack(spacing: 0) {
+                    HStack {
+                        Text(albumCountLabel)
+                            .foregroundStyle(.white.opacity(0.68))
+                        Spacer()
+                        Button {
+                            sharedOnly.toggle()
+                        } label: {
+                            Image(systemName: sharedOnly ? "person.2.fill" : "person.2")
+                                .foregroundStyle(sharedOnly ? Color.accentColor : Color.primary)
                         }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel(sharedOnly ? "Show all albums" : "Show shared albums only")
+                        .accessibilityValue(sharedOnly ? "Shared albums only" : "All albums")
+                        .accessibilityHint("Toggles the shared albums filter")
+
+                        Menu {
+                            ForEach(AlbumSortOrder.allCases, id: \.rawValue) { order in
+                                Button {
+                                    sortOrder = order.rawValue
+                                } label: {
+                                    Text(order.title + (sortOrder == order.rawValue ? "  ✓" : ""))
+                                }
+                                .accessibilityAddTraits(sortOrder == order.rawValue ? .isSelected : [])
+                            }
+                        } label: {
+                            Label(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title, systemImage: "arrow.up.arrow.down")
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: 132)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .frame(minWidth: 180, alignment: .trailing)
+                        .accessibilityLabel("Sort albums")
+                        .accessibilityValue(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title)
                     }
-                    .padding(.horizontal, 72)
-                    .padding(.vertical, 48)
-                }
-                .onScrollPhaseChange { _, newPhase, context in
-                    isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
-                        during: newPhase,
-                        velocity: context.velocity
-                    )
+                    .frame(width: cardWidth * 3 + 60)
+                    .focusSection()
+
+                    if albums.isEmpty {
+                        VStack(spacing: 16) {
+                            Image(systemName: sharedOnly ? "person.2" : "folder")
+                                .font(.largeTitle)
+                            Text(sharedOnly ? "No shared albums" : "No albums")
+                                .font(.title2)
+                        }
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        ScrollView {
+                            LazyVGrid(columns: columns, alignment: .center, spacing: 30) {
+                                ForEach(albums) { album in
+                                    Button {
+                                        onAlbumSelected(album)
+                                    } label: {
+                                        AlbumLockupCard(
+                                            album: album,
+                                            thumbnailProvider: thumbnailProvider,
+                                            currentUserEmail: currentUserEmail,
+                                            cardSize: CGSize(width: cardWidth, height: cardHeight),
+                                            shouldLoadImage: !isScrolling
+                                        )
+                                    }
+                                    .frame(width: cardWidth, height: cardHeight)
+                                    .buttonStyle(CardButtonStyle())
+                                    .accessibilityLabel(accessibilityLabel(for: album))
+                                }
+                            }
+                            .padding(.horizontal, 72)
+                            .padding(.vertical, 48)
+                        }
+                        .onScrollPhaseChange { _, newPhase, context in
+                            isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
+                                during: newPhase,
+                                velocity: context.velocity
+                            )
+                        }
+                        .focusSection()
+                    }
                 }
             }
         }
+    }
+
+    private var albumCountLabel: String {
+        let count = albums.filter { !$0.id.hasPrefix("smart_") }.count
+        return "\(count) \(count == 1 ? "album" : "albums")"
     }
 
     private func accessibilityLabel(for album: ImmichAlbum) -> String {

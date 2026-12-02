@@ -45,6 +45,7 @@ struct UserDefaultsKeys {
     static let showExploreTab = "showExploreTab"
     static let showSearchTab = "showSearchTab"
     static let folderNameSortOrder = "folderNameSortOrder"
+    static let albumSortOrder = "albumSortOrder"
     static let use24HourClock = "use24HourClock"
     static let enableReflectionsInSlideshow = "enableReflectionsInSlideshow"
     static let enableKenBurnsEffect = "enableKenBurnsEffect"
