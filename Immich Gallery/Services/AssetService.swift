@@ -624,6 +624,19 @@ class AssetService: ObservableObject {
         return url
     }
     
+    func fetchRandomPuzzlePhoto() async throws -> ImmichAsset? {
+        let request: [String: Any] = [
+            "size": 1,
+            "withExif": true,
+            "withPeople": true,
+            "filter": ["type": ["eq": "IMAGE"], "visibility": ["eq": "timeline"]],
+        ]
+        let assets: [ImmichAsset] = try await networkService.makeRequest(
+            endpoint: "/api/search/random", method: .POST, body: request, responseType: [ImmichAsset].self
+        )
+        return assets.first
+    }
+
     func fetchRandomAssets(albumIds: [String]? = nil, personIds: [String]? = nil, tagIds: [String]? = nil, folderPath: String? = nil, limit: Int = 50) async throws -> SearchResult {
         let searchRequest = Self.randomSearchRequest(
             albumIds: albumIds,
