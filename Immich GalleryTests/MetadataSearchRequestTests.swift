@@ -3,32 +3,32 @@ import Testing
 @testable import Immich_Gallery
 
 struct MetadataSearchRequestTests {
-    @Test func convertsFiltersAndRemovesDeprecatedFields() throws {
-        let request = AssetService.structuredMetadataRequest([
-            "page": 2, "size": 50, "order": "asc", "city": "Paris",
-            "albumIds": ["album-id"], "isFavorite": true, "type": "VIDEO",
-            "originalPath": "/photos/", "withExif": true,
-            "takenAfter": "2024-01-01T00:00:00.000Z",
-            "takenBefore": "2025-01-01T00:00:00.000Z"
-        ])
-        let filter = try #require(request["filter"] as? [String: [String: Any]])
-        #expect(filter["visibility"]?["eq"] as? String == "timeline")
-        #expect(filter["city"]?["eq"] as? String == "Paris")
-        #expect(filter["albumIds"]?["any"] as? [String] == ["album-id"])
-        #expect(filter["isFavorite"]?["eq"] as? Bool == true)
-        #expect(filter["type"]?["eq"] as? String == "VIDEO")
-        #expect(filter["originalPath"]?["startsWith"] as? String == "/photos/")
-        #expect(filter["takenAt"]?["gte"] as? String == "2024-01-01T00:00:00.000Z")
-        #expect(filter["takenAt"]?["lt"] as? String == "2025-01-01T00:00:00.000Z")
-        #expect((request["orderBy"] as? [String: String])?["direction"] == "asc")
+    @Test func sendsStructuredFiltersAndOpaqueCursor() throws {
+        let filter: [String: Any] = ["visibility": ["eq": "timeline"], "city": ["eq": "Paris"]]
+        let request = AssetService.metadataSearchRequest(filter: filter, cursor: "opaque-cursor", limit: 50, order: "asc", withPeople: true)
+        let actual = try #require(request["filter"] as? [String: [String: String]])
+        #expect(actual["visibility"]?["eq"] == "timeline")
+        #expect(actual["city"]?["eq"] == "Paris")
+        #expect(request["cursor"] as? String == "opaque-cursor")
         #expect(request["page"] == nil)
         #expect(request["city"] == nil)
         #expect(request["order"] == nil)
+        #expect((request["orderBy"] as? [String: String])?["direction"] == "asc")
     }
 
-    @Test func preservesNullMetadataFilter() throws {
-        let request = AssetService.structuredMetadataRequest(["city": NSNull()])
-        let filter = try #require(request["filter"] as? [String: [String: Any]])
-        #expect(filter["city"]?["eq"] is NSNull)
+    @Test func firstRequestOmitsCursor() {
+        let request = AssetService.metadataSearchRequest(filter: [:], cursor: nil, limit: nil, order: "desc")
+        #expect(request["cursor"] == nil)
+        #expect(request["page"] == nil)
+    }
+
+    @Test func decodesStructuredResponseWithoutDeprecatedTotal() throws {
+        let json = """
+        {"albums":{"total":0,"count":0,"items":[],"facets":[]},
+         "assets":{"count":0,"items":[],"facets":[],"nextCursor":"opaque-token","nextPage":null}}
+        """
+        let response = try JSONDecoder().decode(SearchResponse.self, from: Data(json.utf8))
+        #expect(response.assets.nextCursor == "opaque-token")
+        #expect(response.assets.total == 0)
     }
 }

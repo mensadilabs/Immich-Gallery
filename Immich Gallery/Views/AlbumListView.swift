@@ -200,9 +200,23 @@ struct AlbumListView: View {
 
         Task {
             do {
-                let result = try await assetService.fetchAssets(page: 1, limit: nil, isFavorite: true)
+                let result = try await assetService.fetchAssets(cursor: nil, limit: 200, isFavorite: true)
+                let count: Int
+                if let total = try? await assetService.fetchFavoriteCount() {
+                    count = total
+                } else {
+                    // API keys without statistics permission can still count the accessible results.
+                    var seen = Set(result.assets.map(\.id))
+                    var cursor = result.nextPage
+                    while let next = cursor {
+                        let page = try await assetService.fetchAssets(cursor: next, limit: 200, isFavorite: true)
+                        seen.formUnion(page.assets.map(\.id))
+                        cursor = page.nextPage
+                    }
+                    count = seen.count
+                }
                 await MainActor.run {
-                    self.favoritesCount = result.total
+                    self.favoritesCount = count
                     self.firstFavoriteAssetId = result.assets.first?.id
                 }
             } catch {

@@ -393,6 +393,18 @@ struct AssetSection: Codable {
     let facets: [Facet]
     let nextPage: String?
     let nextCursor: String?
+
+    enum CodingKeys: String, CodingKey { case total, count, items, facets, nextPage, nextCursor }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        count = try container.decode(Int.self, forKey: .count)
+        total = try container.decodeIfPresent(Int.self, forKey: .total) ?? count
+        items = try container.decode([ImmichAsset].self, forKey: .items)
+        facets = try container.decode([Facet].self, forKey: .facets)
+        nextPage = try container.decodeIfPresent(String.self, forKey: .nextPage)
+        nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
+    }
 }
 
 struct Facet: Codable {
