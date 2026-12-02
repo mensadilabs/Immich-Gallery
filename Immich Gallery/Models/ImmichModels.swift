@@ -392,6 +392,7 @@ struct AssetSection: Codable {
     let items: [ImmichAsset]
     let facets: [Facet]
     let nextPage: String?
+    let nextCursor: String?
 }
 
 struct Facet: Codable {

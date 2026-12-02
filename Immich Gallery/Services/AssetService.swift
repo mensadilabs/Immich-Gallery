@@ -21,9 +21,21 @@ enum AssetImageQuality {
     case thumbnail, preview, original
 }
 
+/// Maps the app's page-based callers to opaque Immich cursors per search query.
+private actor MetadataCursorStore {
+    private var cursors: [Data: [Int: String]] = [:]
+
+    func cursor(for page: Int, query: Data) -> String? { cursors[query]?[page] }
+    func reset(query: Data) { cursors[query] = [:] }
+    func save(_ cursor: String?, for page: Int, query: Data) {
+        cursors[query, default: [:]][page] = cursor
+    }
+}
+
 /// Service responsible for asset fetching, searching, and image loading
 class AssetService: ObservableObject {
     private let networkService: NetworkService
+    private let metadataCursors = MetadataCursorStore()
 
     init(networkService: NetworkService) {
         self.networkService = networkService
@@ -81,17 +93,64 @@ class AssetService: ObservableObject {
         if let folderPath = folderPath, !folderPath.isEmpty {
             searchRequest["originalPath"] = folderPath
         }
-        let result: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: searchRequest,
-            responseType: SearchResponse.self
-        )
-        return SearchResult(
-            assets: result.assets.items,
-            total: result.assets.total,
-            nextPage: result.assets.nextPage
-        )
+        return try await fetchMetadataSearch(searchRequest, page: page)
+    }
+
+    /// Converts legacy internal query parameters to the structured Immich search API.
+    static func structuredMetadataRequest(_ legacy: [String: Any]) -> [String: Any] {
+        var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
+        for key in ["albumIds", "personIds", "tagIds"] {
+            if let ids = legacy[key] as? [String], !ids.isEmpty { filter[key] = ["any": ids] }
+        }
+        for key in ["city", "state", "country", "make", "model", "lensModel", "isFavorite", "type"] {
+            if let value = legacy[key] { filter[key] = ["eq": value] }
+        }
+        if let path = legacy["originalPath"] as? String, !path.isEmpty {
+            filter["originalPath"] = ["startsWith": path]
+        }
+        var dates: [String: Any] = [:]
+        if let value = legacy["takenAfter"] { dates["gte"] = value }
+        if let value = legacy["takenBefore"] { dates["lt"] = value }
+        if !dates.isEmpty { filter["takenAt"] = dates }
+
+        var request: [String: Any] = [
+            "filter": filter,
+            "orderBy": ["field": "fileCreatedAt", "direction": legacy["order"] as? String ?? "desc"],
+        ]
+        for key in ["size", "withPeople", "withExif", "withStacked"] {
+            if let value = legacy[key] { request[key] = value }
+        }
+        return request
+    }
+
+    private func fetchMetadataSearch(_ legacy: [String: Any], page: Int) async throws -> SearchResult {
+        let request = Self.structuredMetadataRequest(legacy)
+        let query = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
+        let target = max(page, 1)
+        if target == 1 { await metadataCursors.reset(query: query) }
+        var currentPage = target
+        var cursor = target > 1 ? await metadataCursors.cursor(for: target, query: query) : nil
+        if target > 1 && cursor == nil { currentPage = 1 }
+
+        while true {
+            try Task.checkCancellation()
+            var body = request
+            if let cursor { body["cursor"] = cursor }
+            let response: SearchResponse = try await networkService.makeRequest(
+                endpoint: "/api/search/metadata", method: .POST, body: body, responseType: SearchResponse.self
+            )
+            let nextCursor = response.assets.nextCursor
+            await metadataCursors.save(nextCursor, for: currentPage + 1, query: query)
+            if currentPage == target || nextCursor == nil {
+                return SearchResult(
+                    assets: currentPage == target ? response.assets.items : [],
+                    total: response.assets.total,
+                    nextPage: currentPage == target && nextCursor != nil ? String(currentPage + 1) : nil
+                )
+            }
+            currentPage += 1
+            cursor = nextCursor
+        }
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -281,17 +340,7 @@ class AssetService: ObservableObject {
             isFavorite: isFavorite,
             assetType: assetType
         )
-        let response: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: request,
-            responseType: SearchResponse.self
-        )
-        return SearchResult(
-            assets: response.assets.items,
-            total: response.assets.total,
-            nextPage: response.assets.nextPage
-        )
+        return try await fetchMetadataSearch(request, page: page)
     }
 
     static func timelineSearchRequest(
@@ -450,18 +499,7 @@ class AssetService: ObservableObject {
             searchRequest["type"] = assetType.rawValue
         }
         
-        let result: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: searchRequest,
-            responseType: SearchResponse.self
-        )
-        
-        return SearchResult(
-            assets: result.assets.items,
-            total: result.assets.total,
-            nextPage: result.assets.nextPage
-        )
+        return try await fetchMetadataSearch(searchRequest, page: page)
     }
 
     func loadImage(assetId: String, size: String = "thumbnail") async throws -> UIImage? {
