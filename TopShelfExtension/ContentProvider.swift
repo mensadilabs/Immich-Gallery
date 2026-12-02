@@ -25,22 +25,25 @@ class ContentProvider: TVTopShelfContentProvider {
             return nil
         }
         
+        let imageSelection = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfImageSelection) ?? "recent"
         do {
-            let content = try await createTopShelfContent()
+            let content = try await createTopShelfContent(imageSelection: imageSelection)
             print("TopShelf: Successfully created content with sections")
             return content
         } catch {
             print("TopShelf: Failed to load top shelf content: \(error)")
+            // Album mode must never display unrelated library photos on failure.
+            if imageSelection == "album" { return nil }
             let fallback = createFallbackContent()
             print("TopShelf: Returning fallback content")
             return fallback
         }
     }
     
-    private func createTopShelfContent() async throws -> TVTopShelfContent {
-        let imageSelection = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfImageSelection) ?? "recent"
+    private func createTopShelfContent(imageSelection: String) async throws -> TVTopShelfContent? {
         let assets = try await fetchPhotos(imageSelection: imageSelection)
         print("TopShelf: Fetched \(assets.count) assets")
+        if imageSelection == "album" && assets.isEmpty { return nil }
         
         // Check user preference for TopShelf style
         let topShelfStyle = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfStyle) ?? "sectioned"
@@ -251,21 +254,13 @@ class ContentProvider: TVTopShelfContentProvider {
         try await testTokenValidity(serverURL: serverURL, accessToken: accessToken, authType: authType)
         
         if imageSelection == "album" {
-            if let albumId = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfAlbumId), !albumId.isEmpty {
-                do {
-                    let albumAssets = try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType, albumIds: [albumId])
-                    if !albumAssets.isEmpty {
-                        return albumAssets
-                    }
-                    print("TopShelf: Album \(albumId) returned no images, falling back to random photos")
-                } catch {
-                    // The album may have been deleted or unshared; don't leave the shelf empty.
-                    print("TopShelf: Album fetch failed (\(error)), falling back to random photos")
-                }
-            } else {
-                print("TopShelf: Album selection has no album set, falling back to random photos")
+            guard let albumId = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfAlbumId), !albumId.isEmpty else {
+                print("TopShelf: No album selected")
+                return []
             }
-            return try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType)
+            // Older servers may ignore the new filter and return unrelated photos.
+            try await requireAlbumFilterSupport(serverURL: serverURL)
+            return try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType, albumIds: [albumId])
         } else if imageSelection == "random" {
             return try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType)
         } else {
@@ -273,6 +268,19 @@ class ContentProvider: TVTopShelfContentProvider {
         }
     }
     
+    private func requireAlbumFilterSupport(serverURL: String) async throws {
+        guard let url = URL(string: "\(serverURL)/api/server/version") else { throw TopShelfError.invalidURL }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+            throw TopShelfError.networkError
+        }
+        let version = try JSONDecoder().decode(TopShelfServerVersion.self, from: data)
+        guard version.major > 3 || (version.major == 3 && version.minor >= 2) else {
+            print("TopShelf: Album filtering requires Immich 3.2 or newer")
+            throw TopShelfError.networkError
+        }
+    }
+
     private func fetchRecentPhotos(serverURL: String, accessToken: String, authType: SavedUser.AuthType) async throws -> [SimpleAsset] {
         let urlString = "\(serverURL)/api/search/metadata"
         print("TopShelf: Making request to: \(urlString)")
@@ -282,10 +290,9 @@ class ContentProvider: TVTopShelfContentProvider {
         }
         
         let searchRequest: [String: Any] = [
-            "page": 1,
             "size": TOTAL_ITEMS_COUNT,
             "withPeople": false,
-            "order": "desc",
+            "orderBy": ["field": "fileCreatedAt", "direction": "desc"],
             "withExif": true,
         ]
         print("TopShelf: Search request: \(searchRequest)")
@@ -340,7 +347,7 @@ class ContentProvider: TVTopShelfContentProvider {
             "withExif": true,
         ]
         if let albumIds, !albumIds.isEmpty {
-            searchRequest["albumIds"] = albumIds
+            searchRequest["filter"] = ["albumIds": ["any": albumIds]]
         }
 
         var request = URLRequest(url: url)
@@ -559,6 +566,11 @@ struct SimpleAsset: Codable, Identifiable {
 struct SimpleExifInfo: Codable {
     let exifImageWidth: Int?
     let exifImageHeight: Int?
+}
+
+private struct TopShelfServerVersion: Decodable {
+    let major: Int
+    let minor: Int
 }
 
 struct SimpleSearchResponse: Codable {

@@ -506,59 +506,57 @@ struct SettingsView: View {
                                     isOn: enableTopShelf
                                 )
                                 
-                                if enableTopShelf {
-                                    SettingsRow(
-                                        icon: "photo.on.rectangle.angled",
-                                        title: "Image Selection",
-                                        subtitle: "Choose recent photos, random photos from your library, or random photos from one album.",
-                                        content: AnyView(
-                                            Picker("Image Selection", selection: $topShelfImageSelection) {
-                                                Text("Recent Photos").tag("recent")
-                                                Text("Random Photos").tag("random")
-                                                Text("From Album").tag("album")
+                                SettingsRow(
+                                    icon: "photo.on.rectangle.angled",
+                                    title: "Image Selection",
+                                    subtitle: "Choose recent photos, random photos from your library, or random photos from one album.",
+                                    content: AnyView(
+                                        Picker("Image Selection", selection: $topShelfImageSelection) {
+                                            Text("Recent Photos").tag("recent")
+                                            Text("Random Photos").tag("random")
+                                            Text("From Album").tag("album")
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 500, alignment: .trailing)
+                                        .onChange(of: topShelfImageSelection) { _, newValue in
+                                            if newValue == "album" {
+                                                Task { await loadTopShelfAlbums() }
                                             }
-                                                .pickerStyle(.menu)
-                                                .frame(width: 500, alignment: .trailing)
-                                                .onChange(of: topShelfImageSelection) { _, newValue in
-                                                    if newValue == "album" {
-                                                        Task { await loadTopShelfAlbums() }
-                                                    }
-                                                    TVTopShelfContentProvider.topShelfContentDidChange()
-                                                }
-                                        )
+                                            TVTopShelfContentProvider.topShelfContentDidChange()
+                                        }
                                     )
+                                )
+                                .disabled(!enableTopShelf)
 
-                                    if topShelfImageSelection == "album" {
-                                        SettingsRow(
-                                            icon: "rectangle.stack",
-                                            title: "Top Shelf Album",
-                                            subtitle: "Top Shelf shows random photos from this album.",
-                                            content: AnyView(
-                                                Picker("Top Shelf Album", selection: Binding(
-                                                    get: { topShelfAlbumId },
-                                                    set: { newValue in
-                                                        topShelfAlbumId = newValue
-                                                        topShelfAlbumName = topShelfAlbums.first { $0.id == newValue }?.albumName ?? ""
-                                                        TVTopShelfContentProvider.topShelfContentDidChange()
-                                                    }
-                                                )) {
-                                                    if topShelfAlbumId.isEmpty {
-                                                        Text(isLoadingTopShelfAlbums ? "Loading…" : "Choose Album").tag("")
-                                                    }
-                                                    // Keep the saved album selectable before the list loads (or if it's gone).
-                                                    if !topShelfAlbumId.isEmpty && !topShelfAlbums.contains(where: { $0.id == topShelfAlbumId }) {
-                                                        Text(topShelfAlbumName.isEmpty ? "Saved Album" : topShelfAlbumName).tag(topShelfAlbumId)
-                                                    }
-                                                    ForEach(topShelfAlbums) { album in
-                                                        Text(album.albumName).tag(album.id)
-                                                    }
-                                                }
-                                                    .pickerStyle(.menu)
-                                                    .frame(width: 500, alignment: .trailing)
-                                            )
-                                        )
-                                    }
-                                }
+                                SettingsRow(
+                                    icon: "rectangle.stack",
+                                    title: "Top Shelf Album",
+                                    subtitle: "Only photos from this album appear on Top Shelf. If unavailable, no photos are shown.",
+                                    content: AnyView(
+                                        Picker("Top Shelf Album", selection: Binding(
+                                            get: { topShelfAlbumId },
+                                            set: { newValue in
+                                                topShelfAlbumId = newValue
+                                                topShelfAlbumName = topShelfAlbums.first { $0.id == newValue }?.albumName ?? ""
+                                                TVTopShelfContentProvider.topShelfContentDidChange()
+                                            }
+                                        )) {
+                                            if topShelfAlbumId.isEmpty {
+                                                Text(isLoadingTopShelfAlbums ? "Loading…" : "Choose Album").tag("")
+                                            }
+                                            // Keep the saved album selectable before the list loads (or if it's gone).
+                                            if !topShelfAlbumId.isEmpty && !topShelfAlbums.contains(where: { $0.id == topShelfAlbumId }) {
+                                                Text(topShelfAlbumName.isEmpty ? "Saved Album" : topShelfAlbumName).tag(topShelfAlbumId)
+                                            }
+                                            ForEach(topShelfAlbums) { album in
+                                                Text(album.albumName).tag(album.id)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 500, alignment: .trailing)
+                                    )
+                                )
+                                .disabled(!enableTopShelf || topShelfImageSelection != "album")
                             })
                         }
                         
