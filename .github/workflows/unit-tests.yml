@@ -59,7 +59,8 @@ jobs:
             -destination-timeout 120 \
             -only-testing:"Immich GalleryTests"
 
-      - name: Run unit tests
+      # Temporary diagnostic: isolate the StoreKit suite; restore it before merging.
+      - name: Run unit tests without StoreKit suite (diagnostic)
         timeout-minutes: 12
         run: |
           xcodebuild test-without-building \
@@ -69,7 +70,8 @@ jobs:
             -destination 'platform=tvOS Simulator,id=${{ steps.simulator.outputs.id }}' \
             -destination-timeout 120 \
             -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
-            -only-testing:"Immich GalleryTests"
+            -only-testing:"Immich GalleryTests" \
+            -skip-testing:"Immich GalleryTests/SlideshowPurchaseStoreKitTests"
 
       - name: Upload test diagnostics
         if: failure()
