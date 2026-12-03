@@ -71,14 +71,6 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
             -only-testing:"Immich GalleryTests"
 
-      - name: Collect simulator diagnostics
-        if: failure()
-        run: |
-          mkdir -p "$RUNNER_TEMP/tvos-diagnostics"
-          xcrun simctl list devices > "$RUNNER_TEMP/tvos-diagnostics/devices.txt" || true
-          /usr/bin/log show --last 10m --style compact --predicate 'process == "Simulator" OR process == "simulatord" OR process == "xcodebuild"' > "$RUNNER_TEMP/tvos-diagnostics/simulator.log" || true
-        timeout-minutes: 2
-
       - name: Upload test diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -86,6 +78,5 @@ jobs:
           name: tvos-test-diagnostics
           path: |
             ${{ runner.temp }}/UnitTests.xcresult
-            ${{ runner.temp }}/tvos-diagnostics
           if-no-files-found: warn
           retention-days: 7
