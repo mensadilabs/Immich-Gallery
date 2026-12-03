@@ -119,3 +119,12 @@ See the [Immich Gallery API key permissions guide](https://mensadilabs.github.io
 ## Stats
 
 ![Alt](https://repobeats.axiom.co/api/embed/afe816bac58715128633a3c518c2feda431a5d6c.svg "Repobeats analytics image")
+
+## Contributing
+
+- LLM generated code is fine.
+- Keep PRs small and focused.
+- Large feature? start with an issue before making the pr. If you're interested in making a pr, run it by me first to avoid wasting any effort.
+- PRs with Large wall of texts may not looked at.
+- Always include screenshots in the PRs.
+- Questions? Create an issue.
