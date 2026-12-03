@@ -81,13 +81,13 @@ class NetworkService: ObservableObject {
     private func buildAuthenticatedRequest(endpoint: String, method: HTTPMethod = .GET, body: [String: Any]? = nil) throws -> URLRequest {
         guard let accessToken = accessToken, !baseURL.isEmpty else {
             print("NetworkService: No access token or server URL available")
-            throw ImmichError.notAuthenticated
+            throw NetworkError.notAuthenticated
         }
         
         let urlString = "\(baseURL)\(endpoint)"
         guard let url = URL(string: urlString) else {
             print("NetworkService: Invalid URL: \(urlString)")
-            throw ImmichError.invalidURL
+            throw NetworkError.invalidURL
         }
         
         var request = URLRequest(url: url)
@@ -106,7 +106,7 @@ class NetworkService: ObservableObject {
             do {
                 request.httpBody = try JSONSerialization.data(withJSONObject: body)
             } catch {
-                throw ImmichError.requestEncoding(underlying: error)
+                throw NetworkError.requestEncoding(underlying: error)
             }
         }
         
@@ -117,7 +117,7 @@ class NetworkService: ObservableObject {
     private func processResponse(_ response: URLResponse, data: Data, context: String = "") throws -> Data {
         guard let httpResponse = response as? HTTPURLResponse else {
             print("NetworkService: Invalid HTTP response\(context.isEmpty ? "" : " in \(context)")")
-            throw ImmichError.networkError
+            throw NetworkError.invalidResponse
         }
         
         print("NetworkService: Response status code: \(httpResponse.statusCode)\(context.isEmpty ? "" : " (\(context))")")
@@ -129,19 +129,19 @@ class NetworkService: ObservableObject {
                 print("NetworkService: Response body: \(responseString)")
             }
             
-            // Classify HTTP status codes into appropriate ImmichError types
+            // Classify HTTP status codes into appropriate NetworkError types
             switch httpResponse.statusCode {
             case 401:
-                throw ImmichError.notAuthenticated
+                throw NetworkError.notAuthenticated
             case 403:
-                throw ImmichError.forbidden
+                throw NetworkError.forbidden
             case 500...599:
-                throw ImmichError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
+                throw NetworkError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
             case 400...499:
-                throw ImmichError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
+                throw NetworkError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
             default:
                 // For any other status codes, treat as server error
-                throw ImmichError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
+                throw NetworkError.httpError(statusCode: httpResponse.statusCode, message: responseMessage)
             }
         }
         
@@ -185,7 +185,7 @@ class NetworkService: ObservableObject {
             print("NetworkService: Network error occurred: \(error)")
             // Handle network connectivity issues (timeouts, connection refused, DNS failures, etc.)
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw ImmichError.connection(underlying: error)
+            throw NetworkError.connection(underlying: error)
         }
         
         let validatedData = try processResponse(response, data: data, context: "makeRequest")
@@ -199,7 +199,7 @@ class NetworkService: ObservableObject {
             if let responseString = String(data: validatedData, encoding: .utf8) {
                 print("NetworkService: Raw response: \(responseString)")
             }
-            throw ImmichError.decoding(underlying: error)
+            throw NetworkError.decoding(underlying: error)
         }
     }
     
@@ -220,7 +220,7 @@ class NetworkService: ObservableObject {
             print("NetworkService: Network error occurred in makeDataRequest: \(error)")
             // Handle network connectivity issues (timeouts, connection refused, DNS failures, etc.)
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw ImmichError.connection(underlying: error)
+            throw NetworkError.connection(underlying: error)
         }
         
         return try processResponse(response, data: data, context: "makeDataRequest")
@@ -244,7 +244,7 @@ class NetworkService: ObservableObject {
         } catch {
             print("NetworkService: Network error occurred in makeVoidRequest: \(error)")
             if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-            throw ImmichError.connection(underlying: error)
+            throw NetworkError.connection(underlying: error)
         }
 
         _ = try processResponse(response, data: data, context: "makeVoidRequest")
@@ -260,15 +260,12 @@ enum HTTPMethod: String {
     case HEAD = "HEAD"
 }
 
-enum ImmichError: Error, LocalizedError {
+enum NetworkError: Error, LocalizedError {
     case notAuthenticated           // 401 - Invalid/expired token
     case forbidden                  // 403 - Access denied
     case invalidURL                 // Malformed URL
-    case serverError(Int)          // 5xx - Server issues
-    case networkError              // Network connectivity issues
-    case clientError(Int)          // 4xx (except 401/403)
+    case invalidResponse
     case httpError(statusCode: Int, message: String?)
-    case invalidUnlockCredentials  // No password or PIN code provided
     case connection(underlying: Error)
     case decoding(underlying: Error)
     case requestEncoding(underlying: Error)
@@ -277,7 +274,7 @@ enum ImmichError: Error, LocalizedError {
         switch self {
         case .notAuthenticated, .forbidden:
             return true
-        case .serverError, .networkError, .invalidURL, .clientError, .httpError, .invalidUnlockCredentials, .connection, .decoding, .requestEncoding:
+        case .invalidResponse, .invalidURL, .httpError, .connection, .decoding, .requestEncoding:
             return false
         }
     }
@@ -290,12 +287,8 @@ enum ImmichError: Error, LocalizedError {
             return "Access forbidden. Please check your permissions."
         case .invalidURL:
             return "Invalid URL"
-        case .serverError(let statusCode):
-            return "Server error occurred (HTTP \(statusCode))"
-        case .networkError:
-            return "Network error occurred"
-        case .clientError(let statusCode):
-            return "Client error occurred (HTTP \(statusCode))"
+        case .invalidResponse:
+            return "Invalid server response."
         case .httpError(let statusCode, let message):
             if let message, !message.isEmpty {
                 return message
@@ -304,8 +297,6 @@ enum ImmichError: Error, LocalizedError {
                 return "Client error occurred (HTTP \(statusCode))"
             }
             return "Server error occurred (HTTP \(statusCode))"
-        case .invalidUnlockCredentials:
-            return "Enter your password or PIN code to unlock locked assets."
         case .connection:
             return "Network error occurred"
         case .decoding:
