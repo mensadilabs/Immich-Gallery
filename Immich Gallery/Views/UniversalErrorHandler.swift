@@ -27,7 +27,7 @@ struct RequestErrorView: View {
             Text(error.localizedDescription)
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
-            if case NetworkError.forbidden = error {
+            if let networkError = error as? NetworkError, case .forbidden = networkError {
                 PermissionsGuideQRCode()
             }
             Button("Retry", action: onRetry)
@@ -106,7 +106,7 @@ struct UniversalErrorDisplayView: View {
                             .multilineTextAlignment(.center)
                             .lineLimit(4)
                         
-                        if case NetworkError.forbidden = error {
+                        if let networkError = error as? NetworkError, case .forbidden = networkError {
                             PermissionsGuideQRCode()
                         }
 
