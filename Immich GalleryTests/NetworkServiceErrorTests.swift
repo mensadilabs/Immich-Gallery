@@ -26,7 +26,7 @@ struct NetworkServiceErrorTests {
             do {
                 _ = try await service.makeRequest(endpoint: "/test", responseType: Payload.self)
                 Issue.record("Expected HTTP \(status) to fail")
-            } catch let error as ImmichError {
+            } catch let error as NetworkError {
                 switch (status, error) {
                 case (401, .notAuthenticated), (403, .forbidden): break
                 case (503, .httpError(let code, _)): #expect(code == 503)
@@ -43,7 +43,7 @@ struct NetworkServiceErrorTests {
         do {
             _ = try await makeService().makeRequest(endpoint: "/test", responseType: Payload.self)
             Issue.record("Expected malformed response to fail")
-        } catch ImmichError.decoding(let underlying) {
+        } catch NetworkError.decoding(let underlying) {
             #expect(underlying is DecodingError)
         }
     }
@@ -53,7 +53,7 @@ struct NetworkServiceErrorTests {
         do {
             _ = try await makeService().makeDataRequest(endpoint: "/test")
             Issue.record("Expected request to fail")
-        } catch ImmichError.connection(let underlying) {
+        } catch NetworkError.connection(let underlying) {
             #expect((underlying as? URLError)?.code == .timedOut)
         }
     }
