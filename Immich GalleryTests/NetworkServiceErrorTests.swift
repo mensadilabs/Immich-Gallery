@@ -8,10 +8,15 @@ struct NetworkServiceErrorTests {
         let value: Int
     }
 
-    private func makeService() -> NetworkService {
+    @MainActor
+    private func makeService() async -> NetworkService {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ErrorTestURLProtocol.self]
         let service = NetworkService(userManager: UserManager(), session: URLSession(configuration: config))
+        // Wait for the initial credential-loading dispatch before setting test credentials.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
         service.baseURL = "https://example.invalid"
         service.accessToken = "test-token"
         return service
@@ -22,7 +27,7 @@ struct NetworkServiceErrorTests {
             ErrorTestURLProtocol.handler = { request in
                 (HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, Data())
             }
-            let service = makeService()
+            let service = await makeService()
             do {
                 _ = try await service.makeRequest(endpoint: "/test", responseType: Payload.self)
                 Issue.record("Expected HTTP \(status) to fail")
@@ -41,7 +46,7 @@ struct NetworkServiceErrorTests {
             (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data("{}".utf8))
         }
         do {
-            _ = try await makeService().makeRequest(endpoint: "/test", responseType: Payload.self)
+            _ = try await (await makeService()).makeRequest(endpoint: "/test", responseType: Payload.self)
             Issue.record("Expected malformed response to fail")
         } catch NetworkError.decoding(let underlying) {
             #expect(underlying is DecodingError)
@@ -51,7 +56,7 @@ struct NetworkServiceErrorTests {
     @Test func transportFailurePreservesUnderlyingError() async throws {
         ErrorTestURLProtocol.handler = { _ in throw URLError(.timedOut) }
         do {
-            _ = try await makeService().makeDataRequest(endpoint: "/test")
+            _ = try await (await makeService()).makeDataRequest(endpoint: "/test")
             Issue.record("Expected request to fail")
         } catch NetworkError.connection(let underlying) {
             #expect((underlying as? URLError)?.code == .timedOut)
