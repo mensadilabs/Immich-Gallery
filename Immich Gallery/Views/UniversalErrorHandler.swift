@@ -192,6 +192,12 @@ struct UniversalErrorDisplayView: View {
                 return message ?? error.localizedDescription
             case .invalidUnlockCredentials:
                 return "Enter your account password or session PIN to unlock protected folders and assets."
+            case .connection:
+                return "Network connection error. Please check your internet connection."
+            case .decoding:
+                return "Unable to read the server response. Please try again."
+            case .requestEncoding:
+                return "Unable to prepare the request. Please try again."
             }
         }
         
