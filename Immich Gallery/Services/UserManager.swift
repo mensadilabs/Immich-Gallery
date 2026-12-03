@@ -200,7 +200,7 @@ class UserManager: ObservableObject {
     /// Loads user profile image for the current user
     func loadUserProfileImage(userId: String) async throws -> UIImage {
         guard let networkService = createNetworkServiceForCurrentUser() else {
-            throw ImmichError.notAuthenticated
+            throw NetworkError.notAuthenticated
         }
         
         let user: User = try await networkService.makeRequest(
@@ -212,7 +212,7 @@ class UserManager: ObservableObject {
         let imageData = try await networkService.makeDataRequest(endpoint: endpoint)
         
         guard let image = UIImage(data: imageData) else {
-            throw ImmichError.clientError(404)
+            throw ProfileImageError.invalidImage
         }
         
         return image
@@ -427,4 +427,10 @@ class UserManager: ObservableObject {
             print("UserManager: Cleared all \(cookies.count) HTTP cookies")
         }
     }
+}
+
+private enum ProfileImageError: LocalizedError {
+    case invalidImage
+
+    var errorDescription: String? { "Unable to read the profile image." }
 }
