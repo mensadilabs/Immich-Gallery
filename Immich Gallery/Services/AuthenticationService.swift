@@ -247,7 +247,7 @@ class AuthenticationService: ObservableObject {
         guard
             let credentialBody = makeUnlockRequestBody(password: trimmedPassword, pinCode: trimmedPinCode)
         else {
-            throw ImmichError.invalidUnlockCredentials
+            throw UnlockError.missingCredentials
         }
 
         try await networkService.makeVoidRequest(
@@ -309,8 +309,8 @@ class AuthenticationService: ObservableObject {
             do {
                 try await fetchUserInfo()
                 print("AuthenticationService: Token validation successful")
-            } catch let error as ImmichError {
-                print("AuthenticationService: Token validation failed with ImmichError: \(error)")
+            } catch let error as NetworkError {
+                print("AuthenticationService: Token validation failed with NetworkError: \(error)")
                 
                 if error.shouldLogout {
                     print("AuthenticationService: Logging out user due to authentication error: \(error)")
@@ -350,5 +350,13 @@ class AuthenticationService: ObservableObject {
         }
 
         return body.isEmpty ? nil : body
+    }
+}
+
+private enum UnlockError: LocalizedError {
+    case missingCredentials
+
+    var errorDescription: String? {
+        "Enter your password or PIN code to unlock locked assets."
     }
 }
