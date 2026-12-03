@@ -555,89 +555,47 @@
             </div>
         </section>
 
-        <!-- Reviews / Testimonials Section (moved up, right after the hero) -->
+        <!-- Reviews / Testimonials Section -->
         <section id="reviews" class="pt-6 pb-20">
-            <div class="max-w-4xl mx-auto px-4">
+            <div class="max-w-7xl mx-auto px-4">
                 <div class="text-center mb-14">
                     <h2 class="text-3xl md:text-4xl font-bold">
                         What people are saying
                     </h2>
                 </div>
-                <div class="flex items-center justify-center">
-                    <!-- Stacked Cards Container -->
-                    <div class="relative w-full max-w-2xl min-h-[18rem]">
-                        <!-- Card 3 (Bottom) -->
-                        <div
-                            class="absolute inset-0 opacity-0 transform rotate-3 translate-y-8 translate-x-4 review-card"
-                            data-index="2"
-                        >
-                            <div
-                                class="bg-white/10 backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
-                            >
-                                <div
-                                    class="text-coral text-5xl leading-none mb-3 font-serif"
-                                >
-                                    &ldquo;
-                                </div>
-                                <p
-                                    class="text-gray-300 text-lg leading-relaxed"
-                                >
-                                    I've been testing it for a couple weeks now.
-                                    I really like it. OP is doing a great job
-                                    with the features, the UI, and feedback.
-                                    This is a great way to display Immich for
-                                    someone else to use with all the albums,
-                                    people and tags. A great way to make our
-                                    family photos and videos accessible to the
-                                    family.
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Card 2 (Middle) -->
-                        <div
-                            class="absolute inset-0 opacity-0 transform -rotate-2 translate-y-4 -translate-x-2 review-card"
-                            data-index="1"
-                        >
-                            <div
-                                class="bg-white/10 backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
-                            >
-                                <div
-                                    class="text-sun text-5xl leading-none mb-3 font-serif"
-                                >
-                                    &ldquo;
-                                </div>
-                                <p
-                                    class="text-gray-200 text-lg leading-relaxed"
-                                >
-                                    Love this app! Thank you! That is the first
-                                    actually working app with 100k+ photos.
-                                </p>
-                            </div>
-                        </div>
-
-                        <!-- Card 1 (Top) -->
-                        <div
-                            class="relative opacity-0 transform transition-transform duration-300 review-card"
-                            data-index="0"
-                        >
-                            <div
-                                class="relative bg-white/[0.12] backdrop-blur-xl border border-white/15 rounded-[2rem] p-8 md:p-10 shadow-2xl"
-                            >
-                                <div
-                                    class="text-teal text-5xl leading-none mb-3 font-serif"
-                                >
-                                    &ldquo;
-                                </div>
-                                <p class="text-white text-lg leading-relaxed">
-                                    Yours is the best Immich Apple TV app in my
-                                    opinion, including paid apps. Thank you for
-                                    making it (double thank you for making it
-                                    open-source).
-                                </p>
-                            </div>
-                        </div>
-                    </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-6">
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-teal text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">I've been testing it for a couple weeks now. I really like it. OP is doing a great job with the features, the UI, and feedback. This is a great way to display Immich for someone else to use with all the albums, people and tags. A great way to make our family photos and videos accessible to the family.</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-coral text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Love this app! Thank you! That is the first actually working app with 100k+ photos.</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-sun text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Yours is the best Immich Apple TV app in my opinion, including paid apps. Thank you for making it (double thank you for making it open-source).</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-teal text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Best immich tv app out there. I love the search functionality. I love the overlays that show people in the photo. I love the navigation. Great work!</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-coral text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Thanks for making this app. It was a smooth install on my AppleTV. Awesome work. I would love some kind of automatic slideshow feature by album or date range on immich gallery eventually. Thanks again</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-2 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-sun text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">You should sell this I would have easily paid 10 or bucks for it. It works really well. Why is this free?</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-3 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-teal text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Thank you soooo much for your work! Immich Gallery is incredible!</p>
+                    </blockquote>
+                    <blockquote class="lg:col-span-3 bg-white/10 backdrop-blur-xl border border-white/15 rounded-3xl p-7 md:p-8 shadow-2xl">
+                        <span class="text-coral text-5xl leading-none font-serif" aria-hidden="true">&ldquo;</span>
+                        <p class="text-gray-200 text-lg leading-relaxed mt-2">Thank you really much for the AppleTV Immich app!</p>
+                    </blockquote>
                 </div>
             </div>
         </section>
@@ -1092,51 +1050,6 @@
                         // The supporter row is optional; keep it hidden if its
                         // data file is unavailable or malformed.
                     });
-
-                // Review Cards Stacked Animation (active card on top, others visible behind)
-                const reviewCards = document.querySelectorAll(".review-card");
-                let currentCardIndex = 0;
-
-                function updateCardStack(activeIndex) {
-                    reviewCards.forEach((card, index) => {
-                        card.style.transition =
-                            "all 0.8s cubic-bezier(0.4, 0.0, 0.2, 1)";
-
-                        if (index === activeIndex) {
-                            card.style.opacity = "1";
-                            card.style.transform =
-                                "translateY(0) rotate(0deg) scale(1)";
-                            card.style.filter = "blur(0px)";
-                            card.style.zIndex = "30";
-                        } else if (
-                            index ===
-                            (activeIndex + 1) % reviewCards.length
-                        ) {
-                            card.style.opacity = "0.6";
-                            card.style.transform =
-                                "translateY(8px) translateX(-4px) rotate(-2deg) scale(0.95)";
-                            card.style.filter = "blur(2px)";
-                            card.style.zIndex = "20";
-                        } else {
-                            card.style.opacity = "0.3";
-                            card.style.transform =
-                                "translateY(16px) translateX(8px) rotate(3deg) scale(0.9)";
-                            card.style.filter = "blur(4px)";
-                            card.style.zIndex = "10";
-                        }
-                    });
-                }
-
-                function nextCard() {
-                    currentCardIndex =
-                        (currentCardIndex + 1) % reviewCards.length;
-                    updateCardStack(currentCardIndex);
-                }
-
-                setTimeout(() => {
-                    updateCardStack(0);
-                    setInterval(nextCard, 8000);
-                }, 500);
 
                 // Screenshot Slideshow
                 const screenshots =
