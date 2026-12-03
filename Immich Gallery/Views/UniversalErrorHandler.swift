@@ -139,7 +139,7 @@ struct UniversalErrorDisplayView: View {
     private var errorIcon: String {
         if let nsError = error as NSError?, nsError.domain == "SlideshowError" {
             return "photo.on.rectangle.angled"
-        } else if error is ImmichError {
+        } else if error is NetworkError {
             return "network.slash"
         } else if error.localizedDescription.contains("memory") || error.localizedDescription.contains("Memory") {
             return "memorychip.fill"
@@ -159,7 +159,7 @@ struct UniversalErrorDisplayView: View {
     private var errorColor: Color {
         if let nsError = error as NSError?, nsError.domain == "SlideshowError" {
             return .orange
-        } else if error is ImmichError {
+        } else if error is NetworkError {
             return .blue
         } else if error.localizedDescription.contains("memory") || error.localizedDescription.contains("Memory") {
             return .purple
@@ -174,7 +174,7 @@ struct UniversalErrorDisplayView: View {
     
     private var userFriendlyDescription: String {
         // Known specific errors
-        if let immichError = error as? ImmichError {
+        if let immichError = error as? NetworkError {
             switch immichError {
             case .notAuthenticated:
                 return "Authentication failed. Please check your login credentials and try again."
@@ -182,16 +182,10 @@ struct UniversalErrorDisplayView: View {
                 return "Access forbidden. Please check your permissions or contact your administrator."
             case .invalidURL:
                 return "Invalid server URL. Please check your server configuration in settings."
-            case .serverError(let statusCode):
-                return "Server communication error (HTTP \(statusCode)). Please check your connection and server status."
-            case .networkError:
-                return "Network connection error. Please check your internet connection."
-            case .clientError(let statusCode):
-                return "Request error (HTTP \(statusCode)). Please try again or contact support if the issue persists."
+            case .invalidResponse:
+                return "Invalid server response. Please try again."
             case .httpError(_, let message):
                 return message ?? error.localizedDescription
-            case .invalidUnlockCredentials:
-                return "Enter your account password or session PIN to unlock protected folders and assets."
             case .connection:
                 return "Network connection error. Please check your internet connection."
             case .decoding:
