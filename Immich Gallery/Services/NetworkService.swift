@@ -17,15 +17,17 @@ class NetworkService: ObservableObject {
     /// `URLSession.shared` only enforces a 60s *idle* timeout that resets on every
     /// byte received, so a trickling server can keep a request alive indefinitely.
     /// Bound both the idle gap and the total transfer time instead.
-    private let session: URLSession = {
+    private static func makeDefaultSession() -> URLSession {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 120
         return URLSession(configuration: configuration)
-    }()
+    }
+    private let session: URLSession
     private weak var userManager: UserManager?
     
-    init(userManager: UserManager) {
+    init(userManager: UserManager, session: URLSession? = nil) {
+        self.session = session ?? Self.makeDefaultSession()
         self.userManager = userManager
         loadCurrentUserCredentials()
     }
@@ -101,7 +103,11 @@ class NetworkService: ObservableObject {
         // Set body if provided
         if let body = body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            do {
+                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            } catch {
+                throw ImmichError.requestEncoding(underlying: error)
+            }
         }
         
         return request
@@ -178,7 +184,8 @@ class NetworkService: ObservableObject {
         } catch {
             print("NetworkService: Network error occurred: \(error)")
             // Handle network connectivity issues (timeouts, connection refused, DNS failures, etc.)
-            throw ImmichError.networkError
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw ImmichError.connection(underlying: error)
         }
         
         let validatedData = try processResponse(response, data: data, context: "makeRequest")
@@ -192,7 +199,7 @@ class NetworkService: ObservableObject {
             if let responseString = String(data: validatedData, encoding: .utf8) {
                 print("NetworkService: Raw response: \(responseString)")
             }
-            throw error
+            throw ImmichError.decoding(underlying: error)
         }
     }
     
@@ -212,7 +219,8 @@ class NetworkService: ObservableObject {
         } catch {
             print("NetworkService: Network error occurred in makeDataRequest: \(error)")
             // Handle network connectivity issues (timeouts, connection refused, DNS failures, etc.)
-            throw ImmichError.networkError
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw ImmichError.connection(underlying: error)
         }
         
         return try processResponse(response, data: data, context: "makeDataRequest")
@@ -235,7 +243,8 @@ class NetworkService: ObservableObject {
             responseByteCount = data.count
         } catch {
             print("NetworkService: Network error occurred in makeVoidRequest: \(error)")
-            throw ImmichError.networkError
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            throw ImmichError.connection(underlying: error)
         }
 
         _ = try processResponse(response, data: data, context: "makeVoidRequest")
@@ -260,12 +269,15 @@ enum ImmichError: Error, LocalizedError {
     case clientError(Int)          // 4xx (except 401/403)
     case httpError(statusCode: Int, message: String?)
     case invalidUnlockCredentials  // No password or PIN code provided
+    case connection(underlying: Error)
+    case decoding(underlying: Error)
+    case requestEncoding(underlying: Error)
     
     var shouldLogout: Bool {
         switch self {
         case .notAuthenticated, .forbidden:
             return true
-        case .serverError, .networkError, .invalidURL, .clientError, .httpError, .invalidUnlockCredentials:
+        case .serverError, .networkError, .invalidURL, .clientError, .httpError, .invalidUnlockCredentials, .connection, .decoding, .requestEncoding:
             return false
         }
     }
@@ -294,6 +306,12 @@ enum ImmichError: Error, LocalizedError {
             return "Server error occurred (HTTP \(statusCode))"
         case .invalidUnlockCredentials:
             return "Enter your password or PIN code to unlock locked assets."
+        case .connection:
+            return "Network error occurred"
+        case .decoding:
+            return "Unable to read the server response."
+        case .requestEncoding:
+            return "Unable to prepare the request."
         }
     }
 } 
