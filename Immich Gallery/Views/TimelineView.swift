@@ -66,7 +66,7 @@ struct TimelineView: View {
     @State private var isLoadingUnfilteredPage = false
     @State private var isLoading = false
     @State private var isScrolling = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var showingFilterModal = false
     @State private var filters = PhotoFilterSelection.saved
     @State private var favoritesOnly = false
@@ -188,24 +188,11 @@ struct TimelineView: View {
                         .foregroundColor(.white)
                         .scaleEffect(1.5)
                     Spacer()
-                } else if let errorMessage {
+                } else if let requestError {
                     filterAndSortToolbar
                         .padding(.horizontal, 72)
                     Spacer()
-                    VStack {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 60))
-                            .foregroundColor(.orange)
-                        Text("Error")
-                            .font(.title)
-                            .foregroundColor(.white)
-                        Text(errorMessage)
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                        Button("Retry") { reloadTimeline() }
-                            .buttonStyle(.borderedProminent)
-                    }
+                    RequestErrorView(error: requestError, onRetry: reloadTimeline)
                     Spacer()
                 } else if buckets.isEmpty {
                     filterAndSortToolbar
@@ -539,7 +526,7 @@ struct TimelineView: View {
 
     private func reloadTimeline() {
         guard authService.isAuthenticated else {
-            errorMessage = "Not authenticated. Please check your credentials."
+            requestError = NetworkError.notAuthenticated
             isLoading = false
             return
         }
@@ -554,7 +541,7 @@ struct TimelineView: View {
         isLoadingFilteredPage = false
         isLoadingUnfilteredPage = false
         isLoading = !preservesCurrentTimeline
-        errorMessage = nil
+        requestError = nil
 
         if !preservesCurrentTimeline {
             buckets = []
@@ -603,7 +590,7 @@ struct TimelineView: View {
             } catch {
                 await MainActor.run {
                     guard self.loadGeneration == generation else { return }
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                     self.isLoading = false
                 }
             }
@@ -726,7 +713,7 @@ struct TimelineView: View {
                     guard self.loadGeneration == generation else { return }
                     self.isLoadingFilteredPage = false
                     self.isLoading = false
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                 }
             }
         }

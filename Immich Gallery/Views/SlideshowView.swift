@@ -815,7 +815,7 @@ struct SlideshowView: View {
 
     private func configurationRequestErrorMessage(for error: Error) -> String? {
         guard slideshowConfig != nil else { return nil }
-        guard case let ImmichError.httpError(statusCode, message) = error else { return nil }
+        guard case let NetworkError.httpError(statusCode, message) = error else { return nil }
 
         let serverMessage = message?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let serverMessage, !serverMessage.isEmpty {

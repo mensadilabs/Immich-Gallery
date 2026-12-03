@@ -571,7 +571,7 @@ class AssetService: ObservableObject {
     }
 
     func loadVideoURL(asset: ImmichAsset) async throws -> URL {
-        guard asset.type == .video else { throw ImmichError.clientError(400) }
+        guard asset.type == .video else { throw VideoAssetError.notVideo }
         let endpoint: String
         switch UserDefaults.standard.videoPlaybackMode {
         case .preferTranscoded:
@@ -580,7 +580,7 @@ class AssetService: ObservableObject {
             endpoint = "/api/assets/\(asset.id)/original"
         }
         guard let url = URL(string: "\(networkService.baseURL)\(endpoint)") else {
-            throw ImmichError.invalidURL
+            throw NetworkError.invalidURL
         }
         // Optionally: check HEAD request for video availability
         return url
@@ -641,3 +641,9 @@ class AssetService: ObservableObject {
         return try await fetchRandomAssets(albumIds: albumIds, personIds: personIds, limit: limit)
     }
 } 
+
+private enum VideoAssetError: LocalizedError {
+    case notVideo
+
+    var errorDescription: String? { "This asset is not a video." }
+}

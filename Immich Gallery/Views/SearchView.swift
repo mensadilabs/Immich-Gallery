@@ -16,7 +16,7 @@ struct SearchView: View {
     @State private var searchText = ""
     @State private var assets: [ImmichAsset] = []
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var selectedAsset: ImmichAsset?
     @State private var showingFullScreen = false
     @State private var currentAssetIndex: Int = 0
@@ -93,23 +93,8 @@ struct SearchView: View {
             ProgressView("Searching...")
                 .foregroundColor(.white)
                 .scaleEffect(1.5)
-        } else if let errorMessage {
-            VStack {
-                Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: 60))
-                    .foregroundColor(.orange)
-                Text("Error")
-                    .font(.title)
-                    .foregroundColor(.white)
-                Text(errorMessage)
-                    .foregroundColor(.gray)
-                    .multilineTextAlignment(.center)
-                    .padding()
-                Button("Retry") {
-                    performSearch()
-                }
-                .buttonStyle(.borderedProminent)
-            }
+         } else if let requestError {
+            RequestErrorView(error: requestError, onRetry: performSearch)
         } else if assets.isEmpty && !searchText.isEmpty {
             VStack {
                 Image(systemName: "magnifyingglass")
@@ -146,7 +131,7 @@ struct SearchView: View {
         Task {
             await MainActor.run {
                 isLoading = true
-                errorMessage = nil
+                requestError = nil
                 assets = []
             }
 
@@ -160,7 +145,7 @@ struct SearchView: View {
             } catch {
                 await MainActor.run {
                     print("SearchView: Search failed with error: \(error)")
-                    errorMessage = error.localizedDescription
+                    requestError = error
                     isLoading = false
                 }
             }

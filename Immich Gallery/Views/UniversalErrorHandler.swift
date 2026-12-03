@@ -8,6 +8,55 @@
 import SwiftUI
 import Foundation
 
+
+/// A reusable error state for user-initiated requests.
+struct RequestErrorView: View {
+    let error: Error
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 60))
+                .foregroundColor(.orange)
+            Text("Error")
+                .font(.title)
+                .foregroundColor(.white)
+            Text(error.localizedDescription)
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+            if let networkError = error as? NetworkError, case .forbidden = networkError {
+                PermissionsGuideQRCode()
+            }
+            Button("Retry", action: onRetry)
+                .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+struct PermissionsGuideQRCode: View {
+    private let guideURL = "https://mensadilabs.github.io/Immich-Gallery/api-key-permissions/"
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image("PermissionsGuideQRCode")
+                .interpolation(.none)
+                .resizable()
+                .scaledToFit()
+                .padding(12)
+                .background(Color.white)
+                .frame(width: 180, height: 180)
+                .accessibilityLabel("QR code for the API key permissions guide")
+            Text("Scan for the API key permissions guide")
+                .font(.caption)
+                .foregroundColor(.white)
+            Text(guideURL)
+                .font(.caption2)
+                .foregroundColor(.gray)
+        }
+    }
+}
+
 struct UniversalErrorDisplayView: View {
     let error: Error
     let context: String
@@ -45,6 +94,10 @@ struct UniversalErrorDisplayView: View {
                             .multilineTextAlignment(.center)
                             .lineLimit(4)
                         
+                        if let networkError = error as? NetworkError, case .forbidden = networkError {
+                            PermissionsGuideQRCode()
+                        }
+
                         // System error description
                         Text(error.localizedDescription)
                             .font(.caption)
@@ -139,7 +192,7 @@ struct UniversalErrorDisplayView: View {
     private var errorIcon: String {
         if let nsError = error as NSError?, nsError.domain == "SlideshowError" {
             return "photo.on.rectangle.angled"
-        } else if error is ImmichError {
+        } else if error is NetworkError {
             return "network.slash"
         } else if error.localizedDescription.contains("memory") || error.localizedDescription.contains("Memory") {
             return "memorychip.fill"
@@ -159,7 +212,7 @@ struct UniversalErrorDisplayView: View {
     private var errorColor: Color {
         if let nsError = error as NSError?, nsError.domain == "SlideshowError" {
             return .orange
-        } else if error is ImmichError {
+        } else if error is NetworkError {
             return .blue
         } else if error.localizedDescription.contains("memory") || error.localizedDescription.contains("Memory") {
             return .purple
@@ -174,7 +227,7 @@ struct UniversalErrorDisplayView: View {
     
     private var userFriendlyDescription: String {
         // Known specific errors
-        if let immichError = error as? ImmichError {
+        if let immichError = error as? NetworkError {
             switch immichError {
             case .notAuthenticated:
                 return "Authentication failed. Please check your login credentials and try again."
@@ -182,16 +235,16 @@ struct UniversalErrorDisplayView: View {
                 return "Access forbidden. Please check your permissions or contact your administrator."
             case .invalidURL:
                 return "Invalid server URL. Please check your server configuration in settings."
-            case .serverError(let statusCode):
-                return "Server communication error (HTTP \(statusCode)). Please check your connection and server status."
-            case .networkError:
-                return "Network connection error. Please check your internet connection."
-            case .clientError(let statusCode):
-                return "Request error (HTTP \(statusCode)). Please try again or contact support if the issue persists."
+            case .invalidResponse:
+                return "Invalid server response. Please try again."
             case .httpError(_, let message):
                 return message ?? error.localizedDescription
-            case .invalidUnlockCredentials:
-                return "Enter your account password or session PIN to unlock protected folders and assets."
+            case .connection:
+                return "Network connection error. Please check your internet connection."
+            case .decoding:
+                return "Unable to read the server response. Please try again."
+            case .requestEncoding:
+                return "Unable to prepare the request. Please try again."
             }
         }
         

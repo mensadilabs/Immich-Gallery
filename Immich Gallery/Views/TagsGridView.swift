@@ -12,7 +12,7 @@ struct TagsGridView: View {
     @State private var tags: [Tag] = []
     @State private var selectedTag: Tag?
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     
     private var thumbnailProvider: TagThumbnailProvider {
         TagThumbnailProvider(assetService: assetService)
@@ -23,7 +23,7 @@ struct TagsGridView: View {
             tags: tags,
             thumbnailProvider: thumbnailProvider,
             isLoading: isLoading,
-            errorMessage: errorMessage,
+            requestError: requestError,
             onTagSelected: { tag in
                 selectedTag = tag
             },
@@ -47,7 +47,7 @@ struct TagsGridView: View {
     
     private func loadTags() async {
         isLoading = true
-        errorMessage = nil
+        requestError = nil
         
         do {
             let fetchedTags = try await tagService.fetchTags()
@@ -57,7 +57,7 @@ struct TagsGridView: View {
             }
         } catch {
             await MainActor.run {
-                self.errorMessage = "Failed to load tags: \(error.localizedDescription)"
+                self.requestError = error
                 self.isLoading = false
             }
         }
@@ -68,7 +68,7 @@ private struct TagLockupGridView: View {
     let tags: [Tag]
     let thumbnailProvider: TagThumbnailProvider
     let isLoading: Bool
-    let errorMessage: String?
+    let requestError: Error?
     let onTagSelected: (Tag) -> Void
     let onRetry: () -> Void
     @State private var isScrolling = false
@@ -90,21 +90,8 @@ private struct TagLockupGridView: View {
                 ProgressView("Loading tags...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
-            } else if let errorMessage {
-                VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.orange)
-                    Text("Error")
-                        .font(.title)
-                        .foregroundColor(.white)
-                    Text(errorMessage)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 80)
-                    Button("Retry", action: onRetry)
-                        .buttonStyle(.borderedProminent)
-                }
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: onRetry)
             } else if tags.isEmpty {
                 ReloadableEmptyStateView(
                     icon: "tag",

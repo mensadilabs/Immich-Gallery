@@ -14,7 +14,7 @@ struct AlbumListView: View {
     @ObservedObject var userManager: UserManager
     @State private var albums: [ImmichAlbum] = []
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var favoritesCount: Int = 0
     @State private var firstFavoriteAssetId: String?
     @State private var lockedAssetsCount: Int = 0
@@ -46,7 +46,7 @@ struct AlbumListView: View {
             albums: allAlbums,
             thumbnailProvider: thumbnailProvider,
             isLoading: isLoading,
-            errorMessage: errorMessage,
+            requestError: requestError,
             currentUserEmail: userManager.currentUser?.email,
             onAlbumSelected: { album in
                 handleAlbumSelection(album)
@@ -181,12 +181,12 @@ struct AlbumListView: View {
 
     private func loadAlbums() {
         guard authService.isAuthenticated else {
-            errorMessage = "Not authenticated. Please check your credentials."
+            requestError = NetworkError.notAuthenticated
             return
         }
 
         isLoading = true
-        errorMessage = nil
+        requestError = nil
 
         Task {
             do {
@@ -199,7 +199,7 @@ struct AlbumListView: View {
                 }
             } catch {
                 await MainActor.run {
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                     self.isLoading = false
                 }
             }
@@ -269,7 +269,7 @@ private struct AlbumLockupGridView: View {
     let albums: [ImmichAlbum]
     let thumbnailProvider: AlbumThumbnailProvider
     let isLoading: Bool
-    let errorMessage: String?
+    let requestError: Error?
     let currentUserEmail: String?
     let onAlbumSelected: (ImmichAlbum) -> Void
     let onRetry: () -> Void
@@ -292,21 +292,8 @@ private struct AlbumLockupGridView: View {
                 ProgressView("Loading albums...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
-            } else if let errorMessage {
-                VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.orange)
-                    Text("Error")
-                        .font(.title)
-                        .foregroundColor(.white)
-                    Text(errorMessage)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 80)
-                    Button("Retry", action: onRetry)
-                        .buttonStyle(.borderedProminent)
-                }
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: onRetry)
             } else if albums.isEmpty {
                 ReloadableEmptyStateView(
                     icon: "folder",

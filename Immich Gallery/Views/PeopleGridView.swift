@@ -17,7 +17,7 @@ struct PeopleGridView: View {
     @State private var isLoadingMore = false
     @State private var currentPage = 1
     @State private var hasNextPage = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var selectedPerson: Person?
 
     private let pageSize = 100
@@ -36,7 +36,7 @@ struct PeopleGridView: View {
             peopleService: peopleService,
             thumbnailProvider: thumbnailProvider,
             isLoading: isLoading,
-            errorMessage: errorMessage,
+            requestError: requestError,
             onPersonSelected: { person in
                 print("Person selected: \(person.id)")
                 selectedPerson = person
@@ -48,7 +48,7 @@ struct PeopleGridView: View {
             PersonPhotosView(person: person, peopleService: peopleService, authService: authService, assetService: assetService)
         }
         .onAppear {
-            print("PeopleGridView: View appeared, people count: \(people.count), isLoading: \(isLoading), errorMessage: \(errorMessage ?? "nil")")
+            print("PeopleGridView: View appeared, people count: \(people.count), isLoading: \(isLoading), error: \(requestError?.localizedDescription ?? "nil")")
             if people.isEmpty {
                 loadPeople()
             }
@@ -61,7 +61,7 @@ struct PeopleGridView: View {
     private func loadPeople() {
         print("PeopleGridView: loadPeople called - isAuthenticated: \(authService.isAuthenticated)")
         guard authService.isAuthenticated else {
-            errorMessage = "Not authenticated. Please check your credentials."
+            requestError = NetworkError.notAuthenticated
             return
         }
 
@@ -71,7 +71,7 @@ struct PeopleGridView: View {
         isLoadingMore = false
         currentPage = 1
         hasNextPage = false
-        errorMessage = nil
+        requestError = nil
         print("PeopleGridView: Set loading state to true")
 
         Task {
@@ -87,7 +87,7 @@ struct PeopleGridView: View {
             } catch {
                 print("Error fetching people: \(error)")
                 await MainActor.run {
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                     self.isLoading = false
                     print("PeopleGridView: Set error state, isLoading: \(self.isLoading)")
                 }
@@ -132,7 +132,7 @@ private struct PeopleLockupGridView: View {
     let peopleService: PeopleService
     let thumbnailProvider: PeopleThumbnailProvider
     let isLoading: Bool
-    let errorMessage: String?
+    let requestError: Error?
     let onPersonSelected: (Person) -> Void
     let onPersonAppear: (Person) -> Void
     let onRetry: () -> Void
@@ -156,21 +156,8 @@ private struct PeopleLockupGridView: View {
                 ProgressView("Loading people...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
-            } else if let errorMessage {
-                VStack(spacing: 14) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.orange)
-                    Text("Error")
-                        .font(.title)
-                        .foregroundColor(.white)
-                    Text(errorMessage)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 80)
-                    Button("Retry", action: onRetry)
-                        .buttonStyle(.borderedProminent)
-                }
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: onRetry)
             } else if people.isEmpty {
                 ReloadableEmptyStateView(
                     icon: "person.crop.circle",
