@@ -63,6 +63,19 @@ struct NetworkServiceErrorTests {
         }
     }
 
+    @Test func invalidRequestBodyProducesTypedError() async throws {
+        let service = await makeService()
+        do {
+            try await service.makeVoidRequest(
+                endpoint: "/test",
+                body: ["value": Double.nan]
+            )
+            Issue.record("Expected invalid JSON to fail")
+        } catch NetworkError.requestEncoding {
+            // A non-finite number cannot be encoded as JSON.
+        }
+    }
+
     @Test func cancelledRequestRemainsCancellation() async throws {
         ErrorTestURLProtocol.handler = { _ in throw URLError(.cancelled) }
         do {
