@@ -71,7 +71,7 @@ struct NetworkServiceErrorTests {
                 body: ["value": Double.nan]
             )
             Issue.record("Expected invalid JSON to fail")
-        } catch NetworkError.requestEncoding {
+        } catch NetworkError.requestEncoding(_) {
             // A non-finite number cannot be encoded as JSON.
         }
     }
