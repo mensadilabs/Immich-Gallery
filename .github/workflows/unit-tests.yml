@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: macos-26
+    timeout-minutes: 35
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -41,12 +42,50 @@ jobs:
             "$runtime_id")"
           echo "id=$simulator_id" >> "$GITHUB_OUTPUT"
 
-      - name: Run unit tests
+      - name: Boot tvOS simulator
+        timeout-minutes: 5
         run: |
-          set -o pipefail
-          xcodebuild test \
+          xcrun simctl boot "${{ steps.simulator.outputs.id }}"
+          xcrun simctl bootstatus "${{ steps.simulator.outputs.id }}" -b
+
+      - name: Build tests
+        timeout-minutes: 12
+        run: |
+          xcodebuild build-for-testing \
             -project "Immich Gallery.xcodeproj" \
             -scheme "Immich Gallery" \
+            -derivedDataPath "$RUNNER_TEMP/ImmichDerivedData" \
             -destination 'platform=tvOS Simulator,id=${{ steps.simulator.outputs.id }}' \
             -destination-timeout 120 \
             -only-testing:"Immich GalleryTests"
+
+      - name: Run unit tests
+        timeout-minutes: 12
+        run: |
+          xcodebuild test-without-building \
+            -project "Immich Gallery.xcodeproj" \
+            -scheme "Immich Gallery" \
+            -derivedDataPath "$RUNNER_TEMP/ImmichDerivedData" \
+            -destination 'platform=tvOS Simulator,id=${{ steps.simulator.outputs.id }}' \
+            -destination-timeout 120 \
+            -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
+            -only-testing:"Immich GalleryTests"
+
+      - name: Collect simulator diagnostics
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/tvos-diagnostics"
+          xcrun simctl list -j > "$RUNNER_TEMP/tvos-diagnostics/simulators.json" || true
+          xcrun simctl diagnose -b "$RUNNER_TEMP/tvos-diagnostics" || true
+        timeout-minutes: 2
+
+      - name: Upload test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tvos-test-diagnostics
+          path: |
+            ${{ runner.temp }}/UnitTests.xcresult
+            ${{ runner.temp }}/tvos-diagnostics
+          if-no-files-found: warn
+          retention-days: 7
