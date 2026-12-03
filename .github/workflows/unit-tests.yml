@@ -74,9 +74,7 @@ jobs:
       - name: Collect simulator diagnostics
         if: failure()
         run: |
-          mkdir -p "$RUNNER_TEMP/tvos-diagnostics"
-          xcrun simctl list -j > "$RUNNER_TEMP/tvos-diagnostics/simulators.json" || true
-          xcrun simctl diagnose -b "$RUNNER_TEMP/tvos-diagnostics" || true
+          xcrun simctl list devices || true
         timeout-minutes: 2
 
       - name: Upload test diagnostics
@@ -86,6 +84,5 @@ jobs:
           name: tvos-test-diagnostics
           path: |
             ${{ runner.temp }}/UnitTests.xcresult
-            ${{ runner.temp }}/tvos-diagnostics
           if-no-files-found: warn
           retention-days: 7
