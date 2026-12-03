@@ -16,7 +16,7 @@ struct ExploreView: View {
     @State private var assets: [ImmichAsset] = []
     @State private var exploreItems: [ExploreAsset] = []
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var selectedAsset: ImmichAsset?
     @State private var showingFullScreen = false
     @State private var currentAssetIndex: Int = 0
@@ -86,23 +86,8 @@ struct ExploreView: View {
                 ProgressView("Loading explore data...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
-            } else if let errorMessage = errorMessage {
-                VStack {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.orange)
-                    Text("Error")
-                        .font(.title)
-                        .foregroundColor(.white)
-                    Text(errorMessage)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                    Button("Retry") {
-                        loadExploreData()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: loadExploreData)
             } else if exploreItems.isEmpty {
                 ReloadableEmptyStateView(
                     icon: "photo",
@@ -252,12 +237,12 @@ struct ExploreView: View {
     
     private func loadExploreData() {
         guard authService.isAuthenticated else {
-            errorMessage = "Not authenticated. Please check your credentials."
+            requestError = NetworkError.notAuthenticated
             return
         }
         
         isLoading = true
-        errorMessage = nil
+        requestError = nil
         
         Task {
             do {
@@ -270,7 +255,7 @@ struct ExploreView: View {
                 }
             } catch {
                 await MainActor.run {
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                     self.isLoading = false
                 }
             }
