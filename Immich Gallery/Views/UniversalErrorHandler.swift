@@ -7,8 +7,6 @@
 
 import SwiftUI
 import Foundation
-import CoreImage.CIFilterBuiltins
-import UIKit
 
 
 /// A reusable error state for user-initiated requests.
@@ -39,26 +37,16 @@ struct RequestErrorView: View {
 struct PermissionsGuideQRCode: View {
     private let guideURL = "https://mensadilabs.github.io/Immich-Gallery/api-key-permissions/"
 
-    private var qrImage: UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(guideURL.utf8)
-        guard let output = filter.outputImage,
-              let image = CIContext().createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: image)
-    }
-
     var body: some View {
         VStack(spacing: 6) {
-            if let qrImage {
-                Image(uiImage: qrImage)
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .padding(12)
-                    .background(Color.white)
-                    .frame(width: 180, height: 180)
-                    .accessibilityLabel("QR code for the API key permissions guide")
-            }
+            Image("PermissionsGuideQRCode")
+                .interpolation(.none)
+                .resizable()
+                .scaledToFit()
+                .padding(12)
+                .background(Color.white)
+                .frame(width: 180, height: 180)
+                .accessibilityLabel("QR code for the API key permissions guide")
             Text("Scan for the API key permissions guide")
                 .font(.caption)
                 .foregroundColor(.white)
