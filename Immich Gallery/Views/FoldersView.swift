@@ -15,7 +15,7 @@ struct FoldersView: View {
     @State private var hierarchyRoot: FolderHierarchyNode?
     @State private var selectedFolder: ImmichFolder?
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var hasLoadedFolders = false
 
     private let thumbnailProvider: FolderThumbnailProvider
@@ -32,7 +32,7 @@ struct FoldersView: View {
             root: hierarchyRoot,
             thumbnailProvider: thumbnailProvider,
             isLoading: isLoading,
-            errorMessage: errorMessage,
+            requestError: requestError,
             onOpenFolder: { folder in
                 selectedFolder = folder
             },
@@ -59,7 +59,7 @@ struct FoldersView: View {
 
         await MainActor.run {
             isLoading = true
-            errorMessage = nil
+            requestError = nil
         }
 
         do {
@@ -75,7 +75,7 @@ struct FoldersView: View {
             }
         } catch {
             await MainActor.run {
-                errorMessage = "Failed to load folders: \(error.localizedDescription)"
+                requestError = error
                 isLoading = false
             }
         }
@@ -230,7 +230,7 @@ private struct FolderHierarchyView: View {
     let root: FolderHierarchyNode?
     let thumbnailProvider: FolderThumbnailProvider
     let isLoading: Bool
-    let errorMessage: String?
+    let requestError: Error?
     let onOpenFolder: (ImmichFolder) -> Void
     let onRetry: () -> Void
 
@@ -270,8 +270,8 @@ private struct FolderHierarchyView: View {
 
             if isLoading {
                 loadingState
-            } else if let errorMessage {
-                errorState(errorMessage)
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: onRetry)
             } else if root == nil {
                 emptyState
             } else {
@@ -386,24 +386,6 @@ private struct FolderHierarchyView: View {
             Text("Organizing indexed paths into a hierarchy…")
                 .font(.body)
                 .foregroundStyle(.white.opacity(0.68))
-        }
-        .foregroundStyle(.white)
-    }
-
-    private func errorState(_ message: String) -> some View {
-        VStack(spacing: 22) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 60))
-                .foregroundStyle(.orange)
-            Text("Folders couldn’t be loaded")
-                .font(.title2.weight(.bold))
-            Text(message)
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.68))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 80)
-            Button("Retry", action: onRetry)
-                .buttonStyle(.borderedProminent)
         }
         .foregroundStyle(.white)
     }
