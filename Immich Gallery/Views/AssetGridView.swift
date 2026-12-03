@@ -45,7 +45,7 @@ struct AssetGridView: View {
     @State private var assets: [ImmichAsset] = []
     @State private var isLoading = false
     @State private var isLoadingMore = false
-    @State private var errorMessage: String?
+    @State private var requestError: Error?
     @State private var selectedAsset: ImmichAsset?
     @State private var showingFullScreen = false
     @State private var currentAssetIndex: Int = 0 // Track current asset index for highlighting
@@ -111,23 +111,8 @@ struct AssetGridView: View {
                 ProgressView("Loading photos...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
-            } else if let errorMessage = errorMessage {
-                VStack {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 60))
-                        .foregroundColor(.orange)
-                    Text("Error")
-                        .font(.title)
-                        .foregroundColor(.white)
-                    Text(errorMessage)
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                    Button("Retry") {
-                        loadAssets()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
+            } else if let requestError {
+                RequestErrorView(error: requestError, onRetry: loadAssets)
             } else if assets.isEmpty {
                 VStack {
                     if shouldShowAllPhotosToolbar {
@@ -376,14 +361,14 @@ struct AssetGridView: View {
     
     private func loadAssets() {
         guard authService.isAuthenticated else {
-            errorMessage = "Not authenticated. Please check your credentials."
+            requestError = NetworkError.notAuthenticated
             return
         }
         
         isLoading = true
         isLoadingMore = false
         loadMoreTask?.cancel()
-        errorMessage = nil
+        requestError = nil
         nextPage = nil
         hasMoreAssets = true
         let generation = UUID()
@@ -414,7 +399,7 @@ struct AssetGridView: View {
             } catch {
                 await MainActor.run {
                     guard loadGeneration == generation else { return }
-                    self.errorMessage = error.localizedDescription
+                    self.requestError = error
                     self.isLoading = false
                 }
             }
