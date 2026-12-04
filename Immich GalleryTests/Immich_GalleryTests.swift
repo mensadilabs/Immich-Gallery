@@ -129,9 +129,9 @@ struct Immich_GalleryTests {
     @Test func timelineResponseCarriesVideoDuration() throws {
         let json = """
         {
-          "id": ["photo-1", "video-1"],
-          "isImage": [true, false],
-          "duration": [null, "0:01:05.480000"]
+          "id": ["photo-1", "video-1", "video-2"],
+          "isImage": [true, false, false],
+          "duration": [null, "0:01:05.480000", 13204]
         }
         """.data(using: .utf8)!
 
@@ -139,6 +139,7 @@ struct Immich_GalleryTests {
 
         #expect(assets[0].displayDuration == nil)
         #expect(assets[1].displayDuration == "1:05")
+        #expect(assets[2].displayDuration == "0:13")
     }
 
     @Test func videoDurationFormatting() {
@@ -149,7 +150,10 @@ struct Immich_GalleryTests {
         #expect(ImmichAsset.formatDuration("0:59:59.600000") == "1:00:00")
         #expect(ImmichAsset.formatDuration("1:02:03.000000") == "1:02:03")
         #expect(ImmichAsset.formatDuration("0:00:00.000000") == nil)
-        #expect(ImmichAsset.formatDuration("12") == nil)
+        #expect(ImmichAsset.formatDuration("13204") == "0:13")
+        #expect(ImmichAsset.formatDuration("12") == "0:01")
+        #expect(ImmichAsset.formatDuration("0") == nil)
+        #expect(ImmichAsset.formatDuration("-1000") == nil)
         #expect(ImmichAsset.formatDuration("0:00:12:bad") == nil)
         #expect(ImmichAsset.formatDuration("0::12:34") == nil)
         #expect(ImmichAsset.formatDuration("-0:01:00") == nil)

@@ -507,17 +507,22 @@ extension ImmichAsset {
         return Self.formatDuration(duration)
     }
 
-    /// Formats Immich's "H:MM:SS.ffffff" duration string.
+    /// Formats Immich's millisecond durations and legacy "H:MM:SS.ffffff" strings.
     static func formatDuration(_ raw: String) -> String? {
         let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
-        guard parts.count == 3,
-              !parts.contains(where: { $0.hasPrefix("-") }),
-              let hours = Int(parts[0]), hours >= 0,
-              let minutes = Int(parts[1]), minutes >= 0,
-              let seconds = Double(parts[2]), seconds.isFinite, seconds >= 0 else {
-            return nil
+        let totalSeconds: Double
+        if parts.count == 1, let milliseconds = Int64(raw), milliseconds > 0 {
+            totalSeconds = Double(milliseconds) / 1000
+        } else {
+            guard parts.count == 3,
+                  !parts.contains(where: { $0.hasPrefix("-") }),
+                  let hours = Int(parts[0]), hours >= 0,
+                  let minutes = Int(parts[1]), minutes >= 0,
+                  let seconds = Double(parts[2]), seconds.isFinite, seconds >= 0 else {
+                return nil
+            }
+            totalSeconds = Double(hours) * 3600 + Double(minutes) * 60 + seconds
         }
-        let totalSeconds = Double(hours) * 3600 + Double(minutes) * 60 + seconds
         guard totalSeconds.isFinite, totalSeconds > 0 else { return nil }
         let roundedSeconds = max(1, totalSeconds.rounded())
         guard roundedSeconds < Double(Int64.max) else { return nil }
