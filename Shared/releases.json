@@ -16,14 +16,15 @@
         "type": "improvement",
         "title": "A refreshed sign-in experience",
         "items": [
-          "Just a bit of clean up, and also shows required api key permissions so you don't have to go to Github. ;)"
+          "Just a bit of clean up, and also shows required api key permissions so you don't have to go to Github. ;)",
+          "Fixed video thumbnail navigation and made transitions smoother."
         ]
       },
       {
-        "type": "improvement",
+        "type": "bug_fix",
         "title": "Browsing and playback improvements",
         "items": [
-          "Fixed video thumbnail navigation and made transitions smoother.",
+          "Immich Gallery+ is available to buy again. Just a bit of bug. Thank you everyone for the support. Have a great holiday season!"
         ]
       }
     ],
