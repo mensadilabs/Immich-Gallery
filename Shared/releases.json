@@ -1,19 +1,13 @@
 [
   {
-    "version": "1.3.10",
+    "version": "1.4",
     "changes": [
       {
         "type": "new_feature",
         "title": "A new way to play",
         "items": [
-          "Turn photos from your library into a puzzle in the new Fun tab."
-        ]
-      },
-      {
-        "type": "new_feature",
-        "title": "More ways to enjoy your library",
-        "items": [
-          "Sort albums by name, creation date, or last modified, and filter to shared albums.",
+          "Holidays are here so I made a puzzle, go check out the Fun tab",
+          "A revolutionary feature called sorting comes to the Albums tab and you're gonna love it!",
           "Choose an album as the source for Top Shelf photos.",
           "Optionally loop videos and see their duration on thumbnails."
         ]
@@ -22,16 +16,16 @@
         "type": "improvement",
         "title": "A refreshed sign-in experience",
         "items": [
-          "Enjoy a redesigned sign-in screen with API key permission guidance."
+          "Just a bit of clean up, and also shows required api key permissions so you don't have to go to Github. ;)",
+          "Fixed video thumbnail navigation and made transitions smoother."
         ]
       },
       {
-        "type": "improvement",
-        "title": "Browsing and playback improvements",
+        "type": "bug_fix",
+        "title": "Ok, repurposing this one to thank you!",
         "items": [
-          "Updated search and timeline support for newer Immich servers.",
-          "Fixed video thumbnail navigation and made transitions smoother.",
-          "Top Shelf no longer shows unrelated photos when a selected album is unavailable."
+          "Immich Gallery+ is available to buy again. Just a bit of bug. Thank you everyone for the support.",
+          "Happy Holidays and happy new year!"
         ]
       }
     ],
