@@ -15,6 +15,7 @@ private final class SimpleVideoPlayerModel: ObservableObject {
     @Published private(set) var isLoading = true
     @Published private(set) var errorMessage: String?
 
+    private var looper: AVPlayerLooper?
     private var observers = Set<AnyCancellable>()
     private var loadID = UUID()
 
@@ -30,37 +31,67 @@ private final class SimpleVideoPlayerModel: ObservableObject {
             let headers = authenticationService.getAuthHeaders()
             let options: [String: Any]? = headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": headers]
             let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+
             // Observe before attaching the item, so fast failures are not lost.
-            let player = AVPlayer()
-            self.player = player
+            if UserDefaults.standard.loopVideos {
+                let queuePlayer = AVQueuePlayer()
+                self.player = queuePlayer
 
-            item.publisher(for: \.status, options: [.initial, .new])
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self, weak item] status in
-                    guard let self, let item, self.loadID == requestID, self.player?.currentItem === item, self.errorMessage == nil else { return }
-                    switch status {
-                    case .readyToPlay:
-                        self.isLoading = false
-                        self.player?.play()
-                    case .failed:
-                        self.showFailure(item.error)
-                    case .unknown:
-                        break
-                    @unknown default:
-                        break
+                queuePlayer.publisher(for: \.currentItem, options: [.initial, .new])
+                    .compactMap { $0 }
+                    .map { currentItem in
+                        currentItem.publisher(for: \.status, options: [.initial, .new])
+                            .compactMap { [weak currentItem] status in
+                                currentItem.map { ($0, status) }
+                            }
                     }
-                }
-                .store(in: &observers)
+                    .switchToLatest()
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] currentItem, status in
+                        self?.handleItemStatus(status, item: currentItem, requestID: requestID)
+                    }
+                    .store(in: &observers)
 
-            NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime, object: item)
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self, weak item] notification in
-                    guard let self, let item, self.loadID == requestID, self.player?.currentItem === item else { return }
-                    let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-                    self.showFailure(error ?? item.error)
-                }
-                .store(in: &observers)
-            player.replaceCurrentItem(with: item)
+                NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime, object: nil)
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] notification in
+                        self?.handleFailedToPlayToEndTime(notification, requestID: requestID)
+                    }
+                    .store(in: &observers)
+
+                let looper = AVPlayerLooper(player: queuePlayer, templateItem: item)
+                self.looper = looper
+
+                looper.publisher(for: \.status, options: [.initial, .new])
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self, weak looper] status in
+                        guard let self, let looper, self.loadID == requestID, self.looper === looper, self.errorMessage == nil else { return }
+                        if status == .failed {
+                            self.showFailure(looper.error)
+                        }
+                    }
+                    .store(in: &observers)
+            } else {
+                let player = AVPlayer()
+                self.player = player
+
+                item.publisher(for: \.status, options: [.initial, .new])
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self, weak item] status in
+                        guard let self, let item else { return }
+                        self.handleItemStatus(status, item: item, requestID: requestID)
+                    }
+                    .store(in: &observers)
+
+                NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime, object: item)
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] notification in
+                        self?.handleFailedToPlayToEndTime(notification, requestID: requestID)
+                    }
+                    .store(in: &observers)
+
+                player.replaceCurrentItem(with: item)
+            }
         } catch {
             guard !Task.isCancelled, requestID == loadID else { return }
             showFailure(error)
@@ -71,13 +102,47 @@ private final class SimpleVideoPlayerModel: ObservableObject {
         loadID = UUID()
         isLoading = false
         observers.removeAll()
+        looper?.disableLooping()
+        looper = nil
         player?.pause()
-        player?.replaceCurrentItem(with: nil)
+        if let queuePlayer = player as? AVQueuePlayer {
+            queuePlayer.removeAllItems()
+        } else {
+            player?.replaceCurrentItem(with: nil)
+        }
         player = nil
+    }
+
+    private func handleItemStatus(_ status: AVPlayerItem.Status, item: AVPlayerItem, requestID: UUID) {
+        guard loadID == requestID, player?.currentItem === item, errorMessage == nil else { return }
+        switch status {
+        case .readyToPlay:
+            if isLoading {
+                isLoading = false
+                player?.play()
+            }
+        case .failed:
+            showFailure(item.error)
+        case .unknown:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    private func handleFailedToPlayToEndTime(_ notification: Notification, requestID: UUID) {
+        guard let item = notification.object as? AVPlayerItem,
+              loadID == requestID,
+              player?.currentItem === item,
+              errorMessage == nil else { return }
+        let error = notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+        showFailure(error ?? item.error)
     }
 
     private func showFailure(_ error: Error?) {
         debugLog("Video playback failed: \(error?.localizedDescription ?? "unknown error")")
+        looper?.disableLooping()
+        looper = nil
         player?.pause()
         isLoading = false
         errorMessage = "Check your connection and access permissions. This video format may not be supported by Apple TV."

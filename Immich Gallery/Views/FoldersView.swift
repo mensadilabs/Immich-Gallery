@@ -366,7 +366,8 @@ private struct FolderHierarchyView: View {
             .accessibilityHint("Toggles the folder name sort direction")
         }
         .font(.body.weight(.medium))
-        .padding(.horizontal, 10)
+        .frame(width: cardWidth * 3 + 60)
+        .frame(maxWidth: .infinity)
         // Pair with the grid's focus section so navigation across the wide
         // header/content gap works in both directions with only one folder.
         .focusSection()

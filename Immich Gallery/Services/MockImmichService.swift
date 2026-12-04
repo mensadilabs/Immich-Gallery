@@ -41,7 +41,7 @@ class MockAssetService: AssetService {
         super.init(networkService: networkService)
     }
     
-     func fetchAssets(page: Int = 1, limit: Int? = 50, albumId: String? = nil, personId: String? = nil, tagId: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false) async throws -> SearchResult {
+    override func fetchAssets(cursor: String? = nil, limit: Int? = nil, albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, assetType: AssetType? = nil, filters: PhotoFilterSelection? = nil, sortOrder explicitSortOrder: String? = nil) async throws -> SearchResult {
         // Generate different mock assets based on tagId for animation preview
         let baseId = tagId ?? "default"
         let mockAssets = (1...100).map { index in

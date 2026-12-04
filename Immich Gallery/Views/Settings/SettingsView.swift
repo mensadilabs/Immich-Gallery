@@ -87,12 +87,14 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
+    @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
     @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
     @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
+    @AppStorage(UserDefaultsKeys.loopVideos) private var loopVideos = false
     @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -102,6 +104,10 @@ struct SettingsView: View {
     @AppStorage("enableTopShelf", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var enableTopShelf = true
     @AppStorage("topShelfStyle", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfStyle = "sectioned"
     @AppStorage("topShelfImageSelection", store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfImageSelection = "recent"
+    @AppStorage(UserDefaultsKeys.topShelfAlbumId, store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfAlbumId = ""
+    @AppStorage(UserDefaultsKeys.topShelfAlbumName, store: UserDefaults(suiteName: AppConstants.appGroupIdentifier)) private var topShelfAlbumName = ""
+    @State private var topShelfAlbums: [ImmichAlbum] = []
+    @State private var isLoadingTopShelfAlbums = false
     @AppStorage(UserDefaultsKeys.autoSlideshowTimeout) private var autoSlideshowTimeout: Int = 0 // 0 = off
     @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
     @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
@@ -121,6 +127,7 @@ struct SettingsView: View {
         if showFoldersTab { tabs.insert(.folders) }
         if showExploreTab { tabs.insert(.explore) }
         if showSearchTab { tabs.insert(.search) }
+        if showFunTab { tabs.insert(.fun) }
         return tabs
     }
 
@@ -470,6 +477,20 @@ struct SettingsView: View {
                                         .padding(.horizontal, 20)
                                         .padding(.vertical, 12)
                                 }
+                                SettingsRow(
+                                    icon: "repeat",
+                                    title: "Loop Videos",
+                                    subtitle: "Restart videos from the beginning when they finish.",
+                                    content: AnyView(
+                                        Picker("Loop Videos", selection: $loopVideos) {
+                                            Text("Off").tag(false)
+                                            Text("On").tag(true)
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: loopVideos
+                                )
                             })
                         }
 
@@ -502,24 +523,57 @@ struct SettingsView: View {
                                     isOn: enableTopShelf
                                 )
                                 
-                                if enableTopShelf {
-                                    SettingsRow(
-                                        icon: "photo.on.rectangle.angled",
-                                        title: "Image Selection",
-                                        subtitle: "Choose between recent photos or random photos from your library.",
-                                        content: AnyView(
-                                            Picker("Image Selection", selection: $topShelfImageSelection) {
-                                                Text("Recent Photos").tag("recent")
-                                                Text("Random Photos").tag("random")
+                                SettingsRow(
+                                    icon: "photo.on.rectangle.angled",
+                                    title: "Image Selection",
+                                    subtitle: "Choose recent photos, random photos from your library, or random photos from one album.",
+                                    content: AnyView(
+                                        Picker("Image Selection", selection: $topShelfImageSelection) {
+                                            Text("Recent Photos").tag("recent")
+                                            Text("Random Photos").tag("random")
+                                            Text("From Album").tag("album")
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 500, alignment: .trailing)
+                                        .onChange(of: topShelfImageSelection) { _, newValue in
+                                            if newValue == "album" {
+                                                Task { await loadTopShelfAlbums() }
                                             }
-                                                .pickerStyle(.menu)
-                                                .frame(width: 500, alignment: .trailing)
-                                                .onChange(of: topShelfImageSelection) { _, _ in
-                                                    TVTopShelfContentProvider.topShelfContentDidChange()
-                                                }
-                                        )
+                                            TVTopShelfContentProvider.topShelfContentDidChange()
+                                        }
                                     )
-                                }
+                                )
+                                .disabled(!enableTopShelf)
+
+                                SettingsRow(
+                                    icon: "rectangle.stack",
+                                    title: "Top Shelf Album",
+                                    subtitle: "Only photos from this album appear on Top Shelf. If unavailable, no photos are shown.",
+                                    content: AnyView(
+                                        Picker("Top Shelf Album", selection: Binding(
+                                            get: { topShelfAlbumId },
+                                            set: { newValue in
+                                                topShelfAlbumId = newValue
+                                                topShelfAlbumName = topShelfAlbums.first { $0.id == newValue }?.albumName ?? ""
+                                                TVTopShelfContentProvider.topShelfContentDidChange()
+                                            }
+                                        )) {
+                                            if topShelfAlbumId.isEmpty {
+                                                Text(isLoadingTopShelfAlbums ? "Loading…" : "Choose Album").tag("")
+                                            }
+                                            // Keep the saved album selectable before the list loads (or if it's gone).
+                                            if !topShelfAlbumId.isEmpty && !topShelfAlbums.contains(where: { $0.id == topShelfAlbumId }) {
+                                                Text(topShelfAlbumName.isEmpty ? "Saved Album" : topShelfAlbumName).tag(topShelfAlbumId)
+                                            }
+                                            ForEach(topShelfAlbums) { album in
+                                                Text(album.albumName).tag(album.id)
+                                            }
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 500, alignment: .trailing)
+                                    )
+                                )
+                                .disabled(!enableTopShelf || topShelfImageSelection != "album")
                             })
                         }
                         
@@ -842,6 +896,11 @@ struct SettingsView: View {
             .task {
                 await refreshSlideshowConfigSummary()
             }
+            .task {
+                if topShelfImageSelection == "album" {
+                    await loadTopShelfAlbums()
+                }
+            }
             .alert("Slideshow Configuration", isPresented: $showingSlideshowConfigValidation) {
                 Button("OK", role: .cancel) { }
             } message: {
@@ -897,6 +956,7 @@ struct SettingsView: View {
         showFoldersTab = tabs.contains(.folders)
         showExploreTab = tabs.contains(.explore)
         showSearchTab = tabs.contains(.search)
+        showFunTab = tabs.contains(.fun)
     }
     
     
@@ -973,6 +1033,28 @@ struct SettingsView: View {
                 isValidatingSlideshowConfig = false
                 showingSlideshowConfigValidation = true
             }
+        }
+    }
+
+    private func loadTopShelfAlbums() async {
+        guard topShelfAlbums.isEmpty, !isLoadingTopShelfAlbums else { return }
+        isLoadingTopShelfAlbums = true
+        defer { isLoadingTopShelfAlbums = false }
+        do {
+            let albums = try await AlbumService(
+                networkService: authService.authenticatedNetworkService
+            ).fetchAlbums()
+            topShelfAlbums = albums
+                .filter { $0.albumName != AppConstants.configAlbumName }
+                .sorted { $0.albumName.localizedCaseInsensitiveCompare($1.albumName) == .orderedAscending }
+            // Refresh the cached name in case the album was renamed on the server.
+            if let current = topShelfAlbums.first(where: { $0.id == topShelfAlbumId }),
+               current.albumName != topShelfAlbumName {
+                topShelfAlbumName = current.albumName
+                TVTopShelfContentProvider.topShelfContentDidChange()
+            }
+        } catch {
+            print("SettingsView: Failed to load albums for Top Shelf: \(error)")
         }
     }
 

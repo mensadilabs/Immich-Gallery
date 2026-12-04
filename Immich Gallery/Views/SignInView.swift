@@ -13,6 +13,7 @@ struct SignInView: View {
     let mode: Mode
     let onUserAdded: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var serverURL = "http://localhost:2283"
     @State private var email = ""
     @State private var password = ""
@@ -42,129 +43,144 @@ struct SignInView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                SharedGradientBackground()
-            VStack(spacing: 30) {
-                // Header
-                VStack(spacing: 16) {
-                    Image(systemName: mode == .addUser ? "person.badge.plus" : "photo.on.rectangle.angled")
-                        .font(.system(size: 60))
-                        .foregroundColor(.blue)
-                    
-                    Text("Immich Gallery")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                    
-                    Text(mode == .addUser ? "Add another account" : "Sign in to your Immich server")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                SharedGradientBackground().ignoresSafeArea()
+
+                HStack(spacing: 150) {
+                    signInForm
+                        .frame(width: 690)
+                        .focusSection()
+
+                    brandPanel
+                        .frame(width: 720, height: 820)
                 }
-                
-                // Form
-                VStack(spacing: 20) {
-                    // Authentication Type Picker
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Authentication")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                        
-                        Picker("Authentication Type", selection: $authType) {
-                            Text("Password").tag(AuthType.password)
-                            Text("API Key").tag(AuthType.apiKey)
-                        }
-                        .pickerStyle(SegmentedPickerStyle())
-                    }
-                    
-                    // Server URL
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Server URL")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                        
-                        TextField("https://your-immich-server.com", text: $serverURL)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .keyboardType(.URL)
-                            .onAppear {
-                                // Pre-fill with common Immich server URLs
-                                if serverURL.isEmpty {
-                                    serverURL = authService.baseURL.isEmpty ? "https://" : String(authService.baseURL)
-                                }
-                            }
-                    }
-                    
-                    // Email
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Email")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                        
-                        TextField("your-email@example.com", text: $email)
-                            .autocapitalization(.none)
-                            .disableAutocorrection(true)
-                            .keyboardType(.emailAddress)
-                    }
-                    
-                    // Password/API Key Field
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(authType == .password ? "Password" : "API Key")
-                            .font(.headline)
-                            .foregroundColor(.primary)
-                        
-                        if authType == .password {
-                            SecureField("Enter your password", text: $password)
-                        } else {
-                            SecureField("Enter your API key", text: $apiKey)
-                        }
-                    }
-                }
-                
-                // Sign In Button
-                Button(action: signIn) {
-                    HStack {
-                        if isLoading {
-                            ProgressView()
-                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                .scaleEffect(0.8)
-                        } else {
-                            Image(systemName: mode == .addUser ? "plus.circle.fill" : "arrow.right.circle.fill")
-                        }
-                        
-                        Text(isLoading ? (mode == .addUser ? "Adding User..." : "Signing In...") : (mode == .addUser ? "Add User" : "Sign In"))
-                            .fontWeight(.semibold)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
-                }
-                .buttonStyle(CardButtonStyle())
-                .disabled(isLoading || serverURL.isEmpty || email.isEmpty || (authType == .password ? password.isEmpty : apiKey.isEmpty))
-                .opacity((isLoading || serverURL.isEmpty || email.isEmpty || (authType == .password ? password.isEmpty : apiKey.isEmpty)) ? 0.6 : 1.0)
-                
-            
-                VStack(spacing: 8) {
-                    Text("Make sure your Immich server is running and accessible from this device.")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                }
-                
-                Spacer()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 100)
+                .padding(.vertical, 60)
             }
-            .frame(width: 1000)
-            .padding(.horizontal, 30)
-            .padding(.top, 50)
             .alert(mode == .addUser ? "Add User Error" : "Sign In Error", isPresented: $showError) {
                 Button("OK") { }
             } message: {
                 Text(errorMessage)
             }
-            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
+
+    private var signInForm: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(mode == .addUser ? "Add an account" : "Immich Gallery")
+                    .font(.largeTitle.bold())
+                Text(mode == .addUser ? "Connect another Immich account." : "Sign in to your Immich server.")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 8)
+
+            Picker("Authentication Type", selection: $authType) {
+                Text("Password").tag(AuthType.password)
+                Text("API Key").tag(AuthType.apiKey)
+            }
+            .pickerStyle(.segmented)
+            .disabled(isLoading)
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Server URL").font(.headline)
+                TextField("https://your-immich-server.com", text: $serverURL)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .keyboardType(.URL)
+                    .accessibilityLabel("Server URL")
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Email").font(.headline)
+                TextField("your-email@example.com", text: $email)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .keyboardType(.emailAddress)
+                    .accessibilityLabel("Email")
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text(authType == .password ? "Password" : "API Key").font(.headline)
+                if authType == .password {
+                    SecureField("Enter your password", text: $password)
+                        .accessibilityLabel("Password")
+                } else {
+                    SecureField("Enter your API key", text: $apiKey)
+                        .accessibilityLabel("API Key")
+                }
+            }
+
+            Button(action: signIn) {
+                HStack(spacing: 14) {
+                    if isLoading {
+                        ProgressView().scaleEffect(0.8)
+                    } else {
+                        Image(systemName: mode == .addUser ? "plus.circle.fill" : "arrow.right.circle.fill")
+                    }
+                    Text(isLoading ? (mode == .addUser ? "Adding User…" : "Signing In…") : (mode == .addUser ? "Add User" : "Sign In"))
+                        .fontWeight(.semibold)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isLoading || serverURL.isEmpty || email.isEmpty || (authType == .password ? password.isEmpty : apiKey.isEmpty))
+            .padding(.top, 8)
+
+            Text("Make sure your Immich server is accessible from this device.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var brandPanel: some View {
+        VStack(spacing: 34) {
+            Spacer(minLength: 0)
+            Image("icon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: authType == .apiKey ? 260 : 420, height: authType == .apiKey ? 178.75 : 288.75)
+                .clipShape(RoundedRectangle(cornerRadius: authType == .apiKey ? 24 : 38, style: .continuous))
+                .shadow(color: .black.opacity(0.25), radius: 28, y: 16)
+                .accessibilityHidden(true)
+
+            if authType == .apiKey {
+                permissionsPanel
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.4), value: authType)
+    }
+
+    private var permissionsPanel: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("API key permissions")
+                .font(.title2.bold())
+
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 15) {
+                ForEach(Self.apiKeyPermissions, id: \.self) { permission in
+                    Label(permission, systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 25, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+            }
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
+    }
+
+    private static let apiKeyPermissions = [
+        "album.read", "asset.download", "asset.read", "asset.statistics", "asset.view",
+        "folder.read", "person.read", "stack.read", "tag.read", "user.read", "userProfileImage.read"
+    ]
     
     private func signIn() {
         guard !serverURL.isEmpty && !email.isEmpty && (authType == .password ? !password.isEmpty : !apiKey.isEmpty) else {

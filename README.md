@@ -1,8 +1,6 @@
 ![Platform](https://img.shields.io/badge/platform-TvOS-blue) ![Language](https://img.shields.io/github/languages/top/mensadilabs/Immich-Gallery) [![Unit Tests](https://github.com/mensadilabs/Immich-Gallery/actions/workflows/unit-tests.yml/badge.svg?branch=dev)](https://github.com/mensadilabs/Immich-Gallery/actions/workflows/unit-tests.yml)
 
 
-> **This project needs your help.** Immich Gallery is built and maintained in my spare time. Your support helps cover ongoing development and App Store costs. [Support the project](https://www.buymeacoffee.com/zzpr69dnqtr) or [see project finances](https://mensadilabs.github.io/Immich-Gallery/#finances).
-
 <a href="https://apps.apple.com/ca/app/immich-gallery/id6748482378?itscg=30200&itsct=apps_box_badge&mttnsubad=6748482378" style="display: inline-block;">     <img src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us?releaseDate=1754092800" alt="Download on the App Store" style="width: 123; height: 41px; vertical-align: middle; object-fit: contain;" />     </a> 
 
 
@@ -119,3 +117,12 @@ See the [Immich Gallery API key permissions guide](https://mensadilabs.github.io
 ## Stats
 
 ![Alt](https://repobeats.axiom.co/api/embed/afe816bac58715128633a3c518c2feda431a5d6c.svg "Repobeats analytics image")
+
+## Contributing
+
+- LLM generated code is fine.
+- Keep PRs small and focused.
+- Large feature? start with an issue before making the pr. If you're interested in making a pr, run it by me first to avoid wasting any effort.
+- PRs with Large wall of texts may not looked at.
+- Always include screenshots in the PRs.
+- Questions? Create an issue.

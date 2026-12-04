@@ -392,6 +392,19 @@ struct AssetSection: Codable {
     let items: [ImmichAsset]
     let facets: [Facet]
     let nextPage: String?
+    let nextCursor: String?
+
+    enum CodingKeys: String, CodingKey { case total, count, items, facets, nextPage, nextCursor }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        count = try container.decode(Int.self, forKey: .count)
+        total = try container.decodeIfPresent(Int.self, forKey: .total) ?? count
+        items = try container.decode([ImmichAsset].self, forKey: .items)
+        facets = try container.decode([Facet].self, forKey: .facets)
+        nextPage = try container.decodeIfPresent(String.self, forKey: .nextPage)
+        nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
+    }
 }
 
 struct Facet: Codable {
@@ -485,3 +498,36 @@ struct ExploreAsset: Identifiable {
     var iconName: String { "photo" }
     var gridColor: Color? { nil }
 } 
+
+extension ImmichAsset {
+    /// Video length for display on thumbnails, e.g. "0:12" or "1:02:03".
+    /// Nil for images and for durations that are missing, zero, or unparseable.
+    var displayDuration: String? {
+        guard type == .video, let duration else { return nil }
+        return Self.formatDuration(duration)
+    }
+
+    /// Formats Immich's millisecond durations and legacy "H:MM:SS.ffffff" strings.
+    static func formatDuration(_ raw: String) -> String? {
+        let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+        let totalSeconds: Double
+        if parts.count == 1, let milliseconds = Int64(raw), milliseconds > 0 {
+            totalSeconds = Double(milliseconds) / 1000
+        } else {
+            guard parts.count == 3,
+                  !parts.contains(where: { $0.hasPrefix("-") }),
+                  let hours = Int(parts[0]), hours >= 0,
+                  let minutes = Int(parts[1]), minutes >= 0,
+                  let seconds = Double(parts[2]), seconds.isFinite, seconds >= 0 else {
+                return nil
+            }
+            totalSeconds = Double(hours) * 3600 + Double(minutes) * 60 + seconds
+        }
+        guard totalSeconds.isFinite, totalSeconds > 0 else { return nil }
+        let roundedSeconds = max(1, totalSeconds.rounded())
+        guard roundedSeconds < Double(Int64.max) else { return nil }
+        let wholeSeconds = Int64(roundedSeconds)
+        return Duration.seconds(wholeSeconds)
+            .formatted(.time(pattern: wholeSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+}

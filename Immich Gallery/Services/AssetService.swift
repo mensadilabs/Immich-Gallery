@@ -29,7 +29,7 @@ class AssetService: ObservableObject {
         self.networkService = networkService
     }
 
-    func fetchAssets(page: Int = 1, limit: Int? = nil, albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, assetType: AssetType? = nil, filters: PhotoFilterSelection? = nil, sortOrder explicitSortOrder: String? = nil) async throws -> SearchResult {
+    func fetchAssets(cursor: String? = nil, limit: Int? = nil, albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, assetType: AssetType? = nil, filters: PhotoFilterSelection? = nil, sortOrder explicitSortOrder: String? = nil) async throws -> SearchResult {
         // A slideshow passes an explicit All Photos query so its source cannot
         // drift if settings change after Play/Pause is pressed.
         let sortOrder = explicitSortOrder ?? (isAllPhotos
@@ -42,56 +42,43 @@ class AssetService: ObservableObject {
         let selectedCameraModel = filters.map { $0.cameraModel } ?? (isAllPhotos ? UserDefaults.standard.allPhotosFilterCameraModel : nil)
         let selectedLensModel = filters.map { $0.lensModel } ?? (isAllPhotos ? UserDefaults.standard.allPhotosFilterLensModel : nil)
         let selectedYear = filters.map { $0.year } ?? (isAllPhotos ? UserDefaults.standard.allPhotosFilterYear : nil)
-        var searchRequest: [String: Any] = [
-            "page": page,
-            "withPeople": true,
-            "order": sortOrder,
+        var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
+        if let albumId { filter["albumIds"] = ["any": [albumId]] }
+        if let personId { filter["personIds"] = ["any": [personId]] }
+        if let tagId { filter["tagIds"] = ["any": [tagId]] }
+        if isFavorite { filter["isFavorite"] = ["eq": true] }
+        if let assetType { filter["type"] = ["eq": assetType.rawValue] }
+        if let value = Self.metadataFilterValue(selectedCity) { filter["city"] = ["eq": value] }
+        if let value = Self.metadataFilterValue(selectedState) { filter["state"] = ["eq": value] }
+        if let value = Self.metadataFilterValue(selectedCountry) { filter["country"] = ["eq": value] }
+        if let value = Self.metadataFilterValue(selectedCameraMake) { filter["make"] = ["eq": value] }
+        if let value = Self.metadataFilterValue(selectedCameraModel) { filter["model"] = ["eq": value] }
+        if let value = Self.metadataFilterValue(selectedLensModel) { filter["lensModel"] = ["eq": value] }
+        if let selectedYear, let range = makeYearRange(year: selectedYear) {
+            filter["takenAt"] = ["gte": range.start, "lt": range.end]
+        }
+        if let folderPath, !folderPath.isEmpty { filter["originalPath"] = ["startsWith": folderPath] }
+        return try await fetchMetadataSearch(filter: filter, cursor: cursor, limit: limit, order: sortOrder, withPeople: true)
+    }
+
+    static func metadataSearchRequest(filter: [String: Any], cursor: String?, limit: Int?, order: String, withPeople: Bool = false) -> [String: Any] {
+        var request: [String: Any] = [
+            "filter": filter,
+            "orderBy": ["field": "fileCreatedAt", "direction": order],
             "withExif": true,
+            "withPeople": withPeople,
         ]
+        if let cursor { request["cursor"] = cursor }
+        if let limit { request["size"] = limit }
+        return request
+    }
 
-        if let limit = limit {
-            searchRequest["size"] = limit
-        }
-
-        if let albumId = albumId {
-            searchRequest["albumIds"] = [albumId]
-        }
-        if let personId = personId {
-            searchRequest["personIds"] = [personId]
-        }
-        if let tagId = tagId {
-            searchRequest["tagIds"] = [tagId]
-        }
-        if isFavorite {
-            searchRequest["isFavorite"] = true
-        }
-        if let assetType {
-            searchRequest["type"] = assetType.rawValue
-        }
-        if let value = Self.metadataFilterValue(selectedCity) { searchRequest["city"] = value }
-        if let value = Self.metadataFilterValue(selectedState) { searchRequest["state"] = value }
-        if let value = Self.metadataFilterValue(selectedCountry) { searchRequest["country"] = value }
-        if let value = Self.metadataFilterValue(selectedCameraMake) { searchRequest["make"] = value }
-        if let value = Self.metadataFilterValue(selectedCameraModel) { searchRequest["model"] = value }
-        if let value = Self.metadataFilterValue(selectedLensModel) { searchRequest["lensModel"] = value }
-        if let selectedYear, let yearRange = makeYearRange(year: selectedYear) {
-            searchRequest["takenAfter"] = yearRange.start
-            searchRequest["takenBefore"] = yearRange.end
-        }
-        if let folderPath = folderPath, !folderPath.isEmpty {
-            searchRequest["originalPath"] = folderPath
-        }
-        let result: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: searchRequest,
-            responseType: SearchResponse.self
+    private func fetchMetadataSearch(filter: [String: Any], cursor: String?, limit: Int?, order: String, withPeople: Bool = false) async throws -> SearchResult {
+        let request = Self.metadataSearchRequest(filter: filter, cursor: cursor, limit: limit, order: order, withPeople: withPeople)
+        let response: SearchResponse = try await networkService.makeRequest(
+            endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self
         )
-        return SearchResult(
-            assets: result.assets.items,
-            total: result.assets.total,
-            nextPage: result.assets.nextPage
-        )
+        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -254,7 +241,7 @@ class AssetService: ObservableObject {
     /// Filtered Timeline requests use the stable metadata search endpoint,
     /// because the bucket API cannot filter by media type, capture date, or EXIF.
     func fetchFilteredTimelineAssets(
-        page: Int,
+        cursor: String?,
         size: Int,
         order: String,
         city: String?,
@@ -267,35 +254,13 @@ class AssetService: ObservableObject {
         isFavorite: Bool = false,
         assetType: AssetType? = nil
     ) async throws -> SearchResult {
-        let request = Self.timelineSearchRequest(
-            page: page,
-            size: size,
-            order: order,
-            city: city,
-            state: state,
-            country: country,
-            cameraMake: cameraMake,
-            cameraModel: cameraModel,
-            lensModel: lensModel,
-            year: year,
-            isFavorite: isFavorite,
-            assetType: assetType
-        )
-        let response: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: request,
-            responseType: SearchResponse.self
-        )
-        return SearchResult(
-            assets: response.assets.items,
-            total: response.assets.total,
-            nextPage: response.assets.nextPage
-        )
+        let request = Self.timelineSearchRequest(cursor: cursor, size: size, order: order, city: city, state: state, country: country, cameraMake: cameraMake, cameraModel: cameraModel, lensModel: lensModel, year: year, isFavorite: isFavorite, assetType: assetType)
+        let response: SearchResponse = try await networkService.makeRequest(endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self)
+        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
     }
 
     static func timelineSearchRequest(
-        page: Int,
+        cursor: String?,
         size: Int,
         order: String,
         city: String?,
@@ -308,28 +273,19 @@ class AssetService: ObservableObject {
         isFavorite: Bool = false,
         assetType: AssetType? = nil
     ) -> [String: Any] {
-        var request: [String: Any] = [
-            "page": page,
-            "size": size,
-            "order": order,
-            "visibility": "timeline",
-            "withExif": true,
-        ]
-
-        if let value = metadataFilterValue(city) { request["city"] = value }
-        if let value = metadataFilterValue(state) { request["state"] = value }
-        if let value = metadataFilterValue(country) { request["country"] = value }
-        if let value = metadataFilterValue(cameraMake) { request["make"] = value }
-        if let value = metadataFilterValue(cameraModel) { request["model"] = value }
-        if let value = metadataFilterValue(lensModel) { request["lensModel"] = value }
-        if isFavorite { request["isFavorite"] = true }
-        if let assetType { request["type"] = assetType.rawValue }
+        var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
+        if let value = metadataFilterValue(city) { filter["city"] = ["eq": value] }
+        if let value = metadataFilterValue(state) { filter["state"] = ["eq": value] }
+        if let value = metadataFilterValue(country) { filter["country"] = ["eq": value] }
+        if let value = metadataFilterValue(cameraMake) { filter["make"] = ["eq": value] }
+        if let value = metadataFilterValue(cameraModel) { filter["model"] = ["eq": value] }
+        if let value = metadataFilterValue(lensModel) { filter["lensModel"] = ["eq": value] }
+        if isFavorite { filter["isFavorite"] = ["eq": true] }
+        if let assetType { filter["type"] = ["eq": assetType.rawValue] }
         if let year, let range = makeYearRange(year: year) {
-            request["takenAfter"] = range.start
-            request["takenBefore"] = range.end
+            filter["takenAt"] = ["gte": range.start, "lt": range.end]
         }
-
-        return request
+        return metadataSearchRequest(filter: filter, cursor: cursor, limit: size, order: order)
     }
 
     private static func metadataFilterValue(_ value: String?) -> Any? {
@@ -420,7 +376,7 @@ class AssetService: ObservableObject {
     /// Fetches assets using slideshow configuration
     func fetchAssets(
         config: SlideshowConfig,
-        page: Int = 1,
+        cursor: String? = nil,
         limit: Int = 50,
         isAllPhotos: Bool = false,
         assetType: AssetType? = nil
@@ -429,39 +385,12 @@ class AssetService: ObservableObject {
         let sortOrder = isAllPhotos
             ? UserDefaults.standard.allPhotosSortOrder
             : UserDefaults.standard.assetSortOrder
-        var searchRequest: [String: Any] = [
-            "page": page,
-            "size": limit,
-            "withPeople": true,
-            "order": sortOrder,
-            "withExif": true,
-        ]
-        
-        // Apply config parameters if they exist
-        if !config.albumIds.isEmpty {
-            searchRequest["albumIds"] = config.albumIds
-            searchRequest["type"] = "IMAGE"
-        }
-        if !config.personIds.isEmpty {
-            searchRequest["personIds"] = config.personIds
-            searchRequest["type"] = "IMAGE"
-        }
-        if let assetType {
-            searchRequest["type"] = assetType.rawValue
-        }
-        
-        let result: SearchResponse = try await networkService.makeRequest(
-            endpoint: "/api/search/metadata",
-            method: .POST,
-            body: searchRequest,
-            responseType: SearchResponse.self
-        )
-        
-        return SearchResult(
-            assets: result.assets.items,
-            total: result.assets.total,
-            nextPage: result.assets.nextPage
-        )
+        var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
+        if !config.albumIds.isEmpty { filter["albumIds"] = ["any": config.albumIds] }
+        if !config.personIds.isEmpty { filter["personIds"] = ["any": config.personIds] }
+        if let assetType { filter["type"] = ["eq": assetType.rawValue] }
+        else if !config.albumIds.isEmpty || !config.personIds.isEmpty { filter["type"] = ["eq": "IMAGE"] }
+        return try await fetchMetadataSearch(filter: filter, cursor: cursor, limit: limit, order: sortOrder, withPeople: true)
     }
 
     func loadImage(assetId: String, size: String = "thumbnail") async throws -> UIImage? {
@@ -586,6 +515,19 @@ class AssetService: ObservableObject {
         return url
     }
     
+    func fetchRandomPuzzlePhoto() async throws -> ImmichAsset? {
+        let request: [String: Any] = [
+            "size": 1,
+            "withExif": true,
+            "withPeople": true,
+            "filter": ["type": ["eq": "IMAGE"], "visibility": ["eq": "timeline"]],
+        ]
+        let assets: [ImmichAsset] = try await networkService.makeRequest(
+            endpoint: "/api/search/random", method: .POST, body: request, responseType: [ImmichAsset].self
+        )
+        return assets.first
+    }
+
     func fetchRandomAssets(albumIds: [String]? = nil, personIds: [String]? = nil, tagIds: [String]? = nil, folderPath: String? = nil, limit: Int = 50) async throws -> SearchResult {
         let searchRequest = Self.randomSearchRequest(
             albumIds: albumIds,

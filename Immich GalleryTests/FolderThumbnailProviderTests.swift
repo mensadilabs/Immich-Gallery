@@ -109,7 +109,7 @@ private final class FolderThumbnailAssetService: AssetService {
     }
 
     override func fetchAssets(
-        page: Int = 1,
+        cursor: String? = nil,
         limit: Int? = nil,
         albumId: String? = nil,
         personId: String? = nil,
@@ -122,7 +122,7 @@ private final class FolderThumbnailAssetService: AssetService {
         filters: PhotoFilterSelection? = nil,
         sortOrder explicitSortOrder: String? = nil
     ) async throws -> SearchResult {
-        requests.append(Request(page: page, folderPath: folderPath))
+        requests.append(Request(page: cursor.flatMap(Int.init) ?? 1, folderPath: folderPath))
         return SearchResult(assets: [defaultAsset], total: 1, nextPage: nil)
     }
 

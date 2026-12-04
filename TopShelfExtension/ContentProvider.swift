@@ -25,29 +25,40 @@ class ContentProvider: TVTopShelfContentProvider {
             return nil
         }
         
+        let imageSelection = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfImageSelection) ?? "recent"
         do {
-            let content = try await createTopShelfContent()
+            let content = try await createTopShelfContent(imageSelection: imageSelection)
             print("TopShelf: Successfully created content with sections")
             return content
         } catch {
             print("TopShelf: Failed to load top shelf content: \(error)")
+            // Album mode must never display unrelated library photos on failure.
+            if imageSelection == "album" { return nil }
             let fallback = createFallbackContent()
             print("TopShelf: Returning fallback content")
             return fallback
         }
     }
     
-    private func createTopShelfContent() async throws -> TVTopShelfContent {
-        let imageSelection = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfImageSelection) ?? "recent"
+    private func createTopShelfContent(imageSelection: String) async throws -> TVTopShelfContent? {
         let assets = try await fetchPhotos(imageSelection: imageSelection)
         print("TopShelf: Fetched \(assets.count) assets")
+        if imageSelection == "album" && assets.isEmpty { return nil }
         
         // Check user preference for TopShelf style
         let topShelfStyle = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfStyle) ?? "sectioned"
         print("TopShelf: Using style: \(topShelfStyle)")
         
         if topShelfStyle == "sectioned" {
-            let sectionTitle = imageSelection == "random" ? nil : "Recent Photos"
+            let sectionTitle: String?
+            switch imageSelection {
+            case "random":
+                sectionTitle = nil
+            case "album":
+                sectionTitle = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfAlbumName)
+            default:
+                sectionTitle = "Recent Photos"
+            }
             return try await createSectionedContent(
                 assets: Array(assets.prefix(10)),
                 title: sectionTitle
@@ -242,13 +253,34 @@ class ContentProvider: TVTopShelfContentProvider {
         // Test token validity first
         try await testTokenValidity(serverURL: serverURL, accessToken: accessToken, authType: authType)
         
-        if imageSelection == "random" {
+        if imageSelection == "album" {
+            guard let albumId = sharedDefaults.string(forKey: UserDefaultsKeys.topShelfAlbumId), !albumId.isEmpty else {
+                print("TopShelf: No album selected")
+                return []
+            }
+            // Older servers may ignore the new filter and return unrelated photos.
+            try await requireAlbumFilterSupport(serverURL: serverURL)
+            return try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType, albumIds: [albumId])
+        } else if imageSelection == "random" {
             return try await fetchRandomPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType)
         } else {
             return try await fetchRecentPhotos(serverURL: serverURL, accessToken: accessToken, authType: authType)
         }
     }
     
+    private func requireAlbumFilterSupport(serverURL: String) async throws {
+        guard let url = URL(string: "\(serverURL)/api/server/version") else { throw TopShelfError.invalidURL }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+            throw TopShelfError.networkError
+        }
+        let version = try JSONDecoder().decode(TopShelfServerVersion.self, from: data)
+        guard version.major > 3 || (version.major == 3 && version.minor >= 2) else {
+            print("TopShelf: Album filtering requires Immich 3.2 or newer")
+            throw TopShelfError.networkError
+        }
+    }
+
     private func fetchRecentPhotos(serverURL: String, accessToken: String, authType: SavedUser.AuthType) async throws -> [SimpleAsset] {
         let urlString = "\(serverURL)/api/search/metadata"
         print("TopShelf: Making request to: \(urlString)")
@@ -258,10 +290,9 @@ class ContentProvider: TVTopShelfContentProvider {
         }
         
         let searchRequest: [String: Any] = [
-            "page": 1,
             "size": TOTAL_ITEMS_COUNT,
             "withPeople": false,
-            "order": "desc",
+            "orderBy": ["field": "fileCreatedAt", "direction": "desc"],
             "withExif": true,
         ]
         print("TopShelf: Search request: \(searchRequest)")
@@ -303,7 +334,7 @@ class ContentProvider: TVTopShelfContentProvider {
         return allImageAssets
     }
     
-    private func fetchRandomPhotos(serverURL: String, accessToken: String, authType: SavedUser.AuthType) async throws -> [SimpleAsset] {
+    private func fetchRandomPhotos(serverURL: String, accessToken: String, authType: SavedUser.AuthType, albumIds: [String]? = nil) async throws -> [SimpleAsset] {
         let urlString = "\(serverURL)/api/search/random"
         print("TopShelf: Making request to: \(urlString)")
         guard let url = URL(string: urlString) else {
@@ -311,10 +342,13 @@ class ContentProvider: TVTopShelfContentProvider {
             throw TopShelfError.invalidURL
         }
 
-        let searchRequest: [String: Any] = [
+        var searchRequest: [String: Any] = [
             "size": TOTAL_ITEMS_COUNT,
             "withExif": true,
         ]
+        if let albumIds, !albumIds.isEmpty {
+            searchRequest["filter"] = ["albumIds": ["any": albumIds]]
+        }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -532,6 +566,11 @@ struct SimpleAsset: Codable, Identifiable {
 struct SimpleExifInfo: Codable {
     let exifImageWidth: Int?
     let exifImageHeight: Int?
+}
+
+private struct TopShelfServerVersion: Decodable {
+    let major: Int
+    let minor: Int
 }
 
 struct SimpleSearchResponse: Codable {

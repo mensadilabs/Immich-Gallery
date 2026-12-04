@@ -51,10 +51,13 @@ struct FullScreenImageView: View {
                     VideoThumbnailView(
                         asset: currentAsset,
                         assetService: assetService,
+                        thumbnail: $image,
+                        isCurrentAsset: { [assetID = currentAsset.id] in currentAsset.id == assetID },
                         onPlayButtonTapped: {
                             showingVideoPlayer = true
                         }
                     )
+                    .id(currentAsset.id)
                 }
             } else {
                 // Use image view for photos
@@ -547,12 +550,14 @@ struct ContentAwareModifier: ViewModifier {
 struct VideoThumbnailView: View {
     let asset: ImmichAsset
     let assetService: AssetService
+    @Binding var thumbnail: UIImage?
+    let isCurrentAsset: () -> Bool
     let onPlayButtonTapped: () -> Void
     // Plain reference, not @ObservedObject: this view only calls into the cache
     // and must not re-render every time the cache's stats publish.
     private let thumbnailCache = ThumbnailCache.shared
     
-    @State private var thumbnail: UIImage?
+    @State private var loadTask: Task<Void, Never>?
     @State private var isLoading = true
     @State private var errorMessage: String?
     @FocusState private var isFocused: Bool
@@ -561,7 +566,7 @@ struct VideoThumbnailView: View {
         ZStack {
             SharedOpaqueBackground()
             
-            if isLoading {
+            if isLoading && thumbnail == nil {
                 ProgressView("Loading thumbnail...")
                     .foregroundColor(.white)
                     .scaleEffect(1.5)
@@ -637,30 +642,43 @@ struct VideoThumbnailView: View {
         .onAppear {
             loadThumbnailForVideo()
         }
+        .onDisappear {
+            loadTask?.cancel()
+        }
         .onTapGesture {
             onPlayButtonTapped()
         }
     }
     
     private func loadThumbnailForVideo() {
+        loadTask?.cancel()
         isLoading = true
         errorMessage = nil
-        
-        Task {
+
+        loadTask = Task {
             do {
                 print("Loading thumbnail for video asset \(asset.id)")
                 let thumbnailImage = try await thumbnailCache.getThumbnail(for: asset.id, size: "preview") {
                     // Load from server if not in cache
                     try await assetService.loadImage(assetId: asset.id, size: "preview")
                 }
+                try Task.checkCancellation()
                 await MainActor.run {
+                    guard !Task.isCancelled, isCurrentAsset() else { return }
                     print("Loaded thumbnail for video asset \(asset.id)")
-                    self.thumbnail = thumbnailImage
+                    if let thumbnailImage {
+                        self.thumbnail = thumbnailImage
+                    } else {
+                        self.errorMessage = "Thumbnail unavailable."
+                    }
                     self.isLoading = false
                 }
+            } catch is CancellationError {
+                return
             } catch {
-                print("Failed to load thumbnail for video asset \(asset.id): \(error)")
                 await MainActor.run {
+                    guard !Task.isCancelled, isCurrentAsset() else { return }
+                    print("Failed to load thumbnail for video asset \(asset.id): \(error)")
                     self.errorMessage = error.localizedDescription
                     self.isLoading = false
                 }

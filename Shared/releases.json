@@ -1,5 +1,37 @@
 [
   {
+    "version": "1.4",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "A new way to play",
+        "items": [
+          "Holidays are here so I made a puzzle, go check out the Fun tab",
+          "A revolutionary feature called sorting comes to the Albums tab and you're gonna love it!",
+          "Choose an album as the source for Top Shelf photos.",
+          "Optionally loop videos and see their duration on thumbnails."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "A refreshed sign-in experience",
+        "items": [
+          "Just a bit of clean up, and also shows required api key permissions so you don't have to go to Github. ;)",
+          "Fixed video thumbnail navigation and made transitions smoother."
+        ]
+      },
+      {
+        "type": "bug_fix",
+        "title": "Ok, repurposing this one to thank you!",
+        "items": [
+          "Immich Gallery+ is available to buy again. Just a bit of bug. Thank you everyone for the support.",
+          "Happy Holidays and happy new year!"
+        ]
+      }
+    ],
+    "releaseDate": "2026-12-03T00:00:00"
+  },
+  {
     "version": "1.3.9",
     "changes": [
       {
