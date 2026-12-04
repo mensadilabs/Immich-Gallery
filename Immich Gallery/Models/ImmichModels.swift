@@ -498,3 +498,31 @@ struct ExploreAsset: Identifiable {
     var iconName: String { "photo" }
     var gridColor: Color? { nil }
 } 
+
+extension ImmichAsset {
+    /// Video length for display on thumbnails, e.g. "0:12" or "1:02:03".
+    /// Nil for images and for durations that are missing, zero, or unparseable.
+    var displayDuration: String? {
+        guard type == .video, let duration else { return nil }
+        return Self.formatDuration(duration)
+    }
+
+    /// Formats Immich's "H:MM:SS.ffffff" duration string.
+    static func formatDuration(_ raw: String) -> String? {
+        let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              !parts.contains(where: { $0.hasPrefix("-") }),
+              let hours = Int(parts[0]), hours >= 0,
+              let minutes = Int(parts[1]), minutes >= 0,
+              let seconds = Double(parts[2]), seconds.isFinite, seconds >= 0 else {
+            return nil
+        }
+        let totalSeconds = Double(hours) * 3600 + Double(minutes) * 60 + seconds
+        guard totalSeconds.isFinite, totalSeconds > 0 else { return nil }
+        let roundedSeconds = max(1, totalSeconds.rounded())
+        guard roundedSeconds < Double(Int64.max) else { return nil }
+        let wholeSeconds = Int64(roundedSeconds)
+        return Duration.seconds(wholeSeconds)
+            .formatted(.time(pattern: wholeSeconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+}
