@@ -87,6 +87,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
+    @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
     @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
@@ -126,6 +127,7 @@ struct SettingsView: View {
         if showFoldersTab { tabs.insert(.folders) }
         if showExploreTab { tabs.insert(.explore) }
         if showSearchTab { tabs.insert(.search) }
+        if showFunTab { tabs.insert(.fun) }
         return tabs
     }
 
@@ -954,6 +956,7 @@ struct SettingsView: View {
         showFoldersTab = tabs.contains(.folders)
         showExploreTab = tabs.contains(.explore)
         showSearchTab = tabs.contains(.search)
+        showFunTab = tabs.contains(.fun)
     }
     
     

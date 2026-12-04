@@ -36,32 +36,31 @@ struct SlideshowLaunchContext: Equatable {
 
 struct SlideshowAssetPage<Element> {
     let items: [Element]
-    let hasMore: Bool
+    let nextCursor: String?
 }
 
 struct LocatedSlideshowAssetPage<Element> {
-    let page: Int
     let offset: Int
     let items: [Element]
-    let hasMore: Bool
+    let nextCursor: String?
 }
 
 /// Searches the slideshow's own paginated results for its focused asset.
 enum SlideshowStartPosition {
     static func find<Element>(
         assetID: String,
-        fetchPage: (Int) async throws -> SlideshowAssetPage<Element>,
+        fetchPage: (String?) async throws -> SlideshowAssetPage<Element>,
         id: (Element) -> String
     ) async throws -> LocatedSlideshowAssetPage<Element>? {
-        var pageNumber = 1
+        var cursor: String?
         while true {
             try Task.checkCancellation()
-            let page = try await fetchPage(pageNumber)
+            let page = try await fetchPage(cursor)
             if let offset = page.items.firstIndex(where: { id($0) == assetID }) {
-                return LocatedSlideshowAssetPage(page: pageNumber, offset: offset, items: page.items, hasMore: page.hasMore)
+                return LocatedSlideshowAssetPage(offset: offset, items: page.items, nextCursor: page.nextCursor)
             }
-            guard page.hasMore else { return nil }
-            pageNumber += 1
+            guard let next = page.nextCursor else { return nil }
+            cursor = next
         }
     }
 }

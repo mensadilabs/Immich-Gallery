@@ -45,15 +45,15 @@ struct AssetProviderFactory {
 }
 
 protocol AssetProvider {
-    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult
+    func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult
     func fetchRandomAssets(limit: Int) async throws -> SearchResult
     func fetchAllCities() async throws -> [String]
     func fetchAllYears() async throws -> [Int]
 }
 
 extension AssetProvider {
-    func fetchAssets(page: Int, limit: Int) async throws -> SearchResult {
-        try await fetchAssets(page: page, limit: limit, assetType: nil)
+    func fetchAssets(cursor: String? = nil, limit: Int) async throws -> SearchResult {
+        try await fetchAssets(cursor: cursor, limit: limit, assetType: nil)
     }
 }
 
@@ -85,7 +85,8 @@ final class TimelineMonthAssetProvider: AssetProvider {
         )
     }
 
-    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+    func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        let page = cursor.flatMap(Int.init) ?? 1
         let loadedAssets = try await loadAssets()
         let assets = assetType.map { type in
             loadedAssets.filter { $0.type == type }
@@ -132,26 +133,25 @@ class AlbumAssetProvider: AssetProvider {
             return cachedAssets
         }
 
-        var nextPage: Int? = 1
+        var cursor: String?
         var allAssets: [ImmichAsset] = []
         var seenAssetIds = Set<String>()
 
-        while let page = nextPage {
-            let result = try await assetService.fetchAssets(page: page, limit: albumPageSize, albumId: albumId)
+        repeat {
+            let result = try await assetService.fetchAssets(cursor: cursor, limit: albumPageSize, albumId: albumId)
             for asset in result.assets where seenAssetIds.insert(asset.id).inserted {
                 allAssets.append(asset)
             }
-
-            nextPage = nextPageNumber(from: result.nextPage, after: page)
-        }
+            cursor = result.nextPage
+        } while cursor != nil
 
         cachedAssets = allAssets
         return allAssets
     }
     
-    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+    func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult {
         try await assetService.fetchAssets(
-            page: page,
+            cursor: cursor,
             limit: limit,
             albumId: albumId,
             assetType: assetType
@@ -194,22 +194,6 @@ class AlbumAssetProvider: AssetProvider {
         return Array(Set(years)).sorted(by: >)
     }
 
-    private func nextPageNumber(from nextPage: String?, after currentPage: Int) -> Int? {
-        guard let nextPage, !nextPage.isEmpty else { return nil }
-
-        if let pageNumber = Int(nextPage) {
-            return pageNumber
-        }
-
-        if let url = URL(string: nextPage),
-           let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let pageParam = components.queryItems?.first(where: { $0.name == "page" }),
-           let pageNumber = Int(pageParam.value ?? "") {
-            return pageNumber
-        }
-
-        return currentPage + 1
-    }
 }
 
 class GeneralAssetProvider: AssetProvider {
@@ -235,12 +219,12 @@ class GeneralAssetProvider: AssetProvider {
         self.slideshowContext = slideshowContext
     }
     
-    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+    func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult {
         // If config is provided, use it; otherwise fall back to individual parameters
         if let config = config {
             let result = try await assetService.fetchAssets(
                 config: config,
-                page: page,
+                cursor: cursor,
                 limit: limit,
                 isAllPhotos: isAllPhotos,
                 assetType: assetType
@@ -248,7 +232,7 @@ class GeneralAssetProvider: AssetProvider {
             return result
         } else if let slideshowContext {
             return try await assetService.fetchAssets(
-                page: page,
+                cursor: cursor,
                 limit: limit,
                 isAllPhotos: true,
                 isFavorite: slideshowContext.favoritesOnly,
@@ -258,7 +242,7 @@ class GeneralAssetProvider: AssetProvider {
             )
         } else {
             return try await assetService.fetchAssets(
-                page: page,
+                cursor: cursor,
                 limit: limit,
                 albumId: nil,
                 personId: personId,
@@ -317,7 +301,8 @@ class LockedAssetProvider: AssetProvider {
         return result.assets
     }
 
-    func fetchAssets(page: Int, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+    func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        let page = cursor.flatMap(Int.init) ?? 1
         let loadedAssets = try await loadLockedAssets()
         let assets = assetType.map { type in
             loadedAssets.filter { $0.type == type }

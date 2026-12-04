@@ -84,7 +84,7 @@ struct SlideshowView: View {
     @State private var isLoadingAssets = false
     @State private var isLocatingStartingPosition = false
     @State private var hasMoreAssets = true
-    @State private var currentPage = 1
+    @State private var nextCursor: String?
     @State private var loadAssetsTask: Task<Void, Never>?
     @State private var slideshowBackgroundColor: String = UserDefaults.standard.slideshowBackgroundColor
     @State private var hideImageOverlay: Bool = UserDefaults.standard.hideImageOverlay
@@ -758,11 +758,11 @@ struct SlideshowView: View {
             if fromStartingIndex, let launchContext {
                 guard let located = try await SlideshowStartPosition.find(
                     assetID: launchContext.startingAsset.id,
-                    fetchPage: { page in
-                        let result = try await assetProvider.fetchAssets(page: page, limit: 100)
+                    fetchPage: { cursor in
+                        let result = try await assetProvider.fetchAssets(cursor: cursor, limit: 100)
                         return SlideshowAssetPage(
                             items: result.assets.filter { $0.type == .image },
-                            hasMore: result.nextPage != nil
+                            nextCursor: result.nextPage
                         )
                     },
                     id: \.id
@@ -771,17 +771,18 @@ struct SlideshowView: View {
                 }
                 imageAssets = located.items
                 locatedOffset = located.offset
-                hasMore = located.hasMore
-                await MainActor.run { self.currentPage = located.page }
+                hasMore = located.nextCursor != nil
+                await MainActor.run { self.nextCursor = located.nextCursor }
             } else {
                 let result: SearchResult
                 if enableShuffle && !isSharedAlbum {
                     // Use random assets for non-shared albums when shuffle is enabled
                     result = try await assetProvider.fetchRandomAssets(limit: 100)
                 } else {
-                    result = try await assetProvider.fetchAssets(page: currentPage, limit: 100)
+                    result = try await assetProvider.fetchAssets(cursor: nil, limit: 100)
                 }
                 imageAssets = result.assets.filter { $0.type == .image }
+                await MainActor.run { self.nextCursor = result.nextPage }
                 hasMore = result.nextPage != nil || (enableShuffle && !isSharedAlbum)
             }
 
@@ -1277,7 +1278,7 @@ struct SlideshowView: View {
         // Reset pagination so the next fetch is page one again, and forget which
         // assets already burned their retry so each cycle gets fresh attempts.
         stopAutoAdvance()
-        currentPage = 1
+        nextCursor = nil
         hasMoreAssets = true
         retriedAssetIDs.removeAll()
 
@@ -1382,19 +1383,14 @@ struct SlideshowView: View {
                 // Use random assets for non-shared albums when shuffle is enabled
                 searchResult = try await assetProvider.fetchRandomAssets(limit: 100)
             } else {
-                await MainActor.run {
-                    self.currentPage += 1
-                }
-                // Use regular asset fetching for shared albums or when shuffle is disabled
-                searchResult = try await assetProvider.fetchAssets(
-                    page: currentPage,
-                    limit: 100
-                )
+                // Continue from the opaque cursor returned by the previous request.
+                searchResult = try await assetProvider.fetchAssets(cursor: nextCursor, limit: 100)
             }
 
             await MainActor.run {
                 let imageAssets = searchResult.assets.filter { $0.type == .image }
                 self.assetQueue.append(contentsOf: imageAssets)
+                self.nextCursor = searchResult.nextPage
                 self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum)
                 self.isLoadingAssets = false
                 print("SlideshowView: Loaded \(imageAssets.count) more assets, total queue: \(self.assetQueue.count)")

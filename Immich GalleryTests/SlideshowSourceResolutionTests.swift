@@ -80,45 +80,42 @@ struct SlideshowSourceResolutionTests {
 
     @Test func slideshowStartPositionFetchesPagesUntilFocusedAssetIsFound() async throws {
         let pages = [
-            1: SlideshowAssetPage(items: ["a", "b"], hasMore: true),
-            2: SlideshowAssetPage(items: ["c", "focused", "e"], hasMore: true)
+            "first": SlideshowAssetPage(items: ["a", "b"], nextCursor: "opaque-next"),
+            "opaque-next": SlideshowAssetPage(items: ["c", "focused", "e"], nextCursor: "opaque-third")
         ]
-        var requestedPages: [Int] = []
-
+        var requestedPages: [String] = []
         let result = try await SlideshowStartPosition.find(
             assetID: "focused",
-            fetchPage: { page in
-                requestedPages.append(page)
-                return pages[page]!
+            fetchPage: { cursor in
+                let key = cursor ?? "first"
+                requestedPages.append(key)
+                return pages[key]!
             },
             id: { $0 }
         )
-
-        #expect(requestedPages == [1, 2])
-        #expect(result?.page == 2)
+        #expect(requestedPages == ["first", "opaque-next"])
         #expect(result?.offset == 1)
         #expect(result?.items == ["c", "focused", "e"])
-        #expect(result?.hasMore == true)
+        #expect(result?.nextCursor == "opaque-third")
     }
 
     @Test func slideshowStartPositionStopsWhenFocusedAssetIsAbsent() async throws {
         let pages = [
-            1: SlideshowAssetPage(items: ["a"], hasMore: true),
-            2: SlideshowAssetPage(items: ["b"], hasMore: false)
+            "first": SlideshowAssetPage(items: ["a"], nextCursor: "opaque-next"),
+            "opaque-next": SlideshowAssetPage(items: ["b"], nextCursor: nil)
         ]
-        var requestedPages: [Int] = []
-
+        var requestedPages: [String] = []
         let result = try await SlideshowStartPosition.find(
             assetID: "missing",
-            fetchPage: { page in
-                requestedPages.append(page)
-                return pages[page]!
+            fetchPage: { cursor in
+                let key = cursor ?? "first"
+                requestedPages.append(key)
+                return pages[key]!
             },
             id: { $0 }
         )
-
-        #expect(requestedPages == [1, 2])
-        #expect(result.map { $0.page } == nil)
+        #expect(requestedPages == ["first", "opaque-next"])
+        #expect(result == nil)
     }
 
     @Test func slideshowConfigParserAcceptsWhitespaceCaseAndNewlines() {
