@@ -58,7 +58,6 @@ struct AlbumListView: View {
     @State private var sharedOnly = false
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var favoritesCount: Int = 0
     @State private var firstFavoriteAssetId: String?
     @State private var lockedAssetsCount: Int = 0
     @State private var selectedAlbum: ImmichAlbum?
@@ -106,7 +105,7 @@ struct AlbumListView: View {
         .onAppear {
             if albums.isEmpty {
                 loadAlbums()
-                loadFavoritesCount()
+                loadFavoritesThumbnail()
                 loadLockedAssetsSummary()
             }
         }
@@ -144,7 +143,7 @@ struct AlbumListView: View {
                 updatedAt: ISO8601DateFormatter().string(from: Date()),
                 albumUsers: [],
                 assets: [],
-                assetCount: favoritesCount,
+                assetCount: 0,
                 ownerId: user.id,
                 owner: owner,
                 shared: false,
@@ -195,32 +194,17 @@ struct AlbumListView: View {
         )
     }
 
-    private func loadFavoritesCount() {
+    private func loadFavoritesThumbnail() {
         guard authService.isAuthenticated else { return }
 
         Task {
             do {
-                let result = try await assetService.fetchAssets(cursor: nil, limit: 200, isFavorite: true)
-                let count: Int
-                if let total = try? await assetService.fetchFavoriteCount() {
-                    count = total
-                } else {
-                    // API keys without statistics permission can still count the accessible results.
-                    var seen = Set(result.assets.map(\.id))
-                    var cursor = result.nextPage
-                    while let next = cursor {
-                        let page = try await assetService.fetchAssets(cursor: next, limit: 200, isFavorite: true)
-                        seen.formUnion(page.assets.map(\.id))
-                        cursor = page.nextPage
-                    }
-                    count = seen.count
-                }
+                let result = try await assetService.fetchAssets(cursor: nil, limit: 1, isFavorite: true)
                 await MainActor.run {
-                    self.favoritesCount = count
                     self.firstFavoriteAssetId = result.assets.first?.id
                 }
             } catch {
-                print("Failed to fetch favorites count: \(error)")
+                print("Failed to fetch favorites thumbnail: \(error)")
             }
         }
     }
@@ -463,7 +447,10 @@ private struct AlbumLockupGridView: View {
     }
 
     private func accessibilityLabel(for album: ImmichAlbum) -> String {
-        var parts = [album.albumName, AlbumMetadataFormatter.photoCount(album.assetCount)]
+        var parts = [album.albumName]
+        if let photoCount = AlbumMetadataFormatter.photoCount(for: album) {
+            parts.append(photoCount)
+        }
 
         if album.shared {
             switch album.sharingDirection(currentUserEmail: currentUserEmail) {
@@ -498,7 +485,7 @@ private struct AlbumLockupCard: View {
             title: album.albumName,
             subtitle: nil,
             leadingIconName: isSmartAlbum ? album.iconName : nil,
-            primaryMetadata: AlbumMetadataFormatter.photoCount(album.assetCount),
+            primaryMetadata: AlbumMetadataFormatter.photoCount(for: album),
             secondaryMetadata: nil,
             trailingStatusIconNames: trailingStatusIconNames,
             fallbackIconName: album.iconName,
@@ -537,7 +524,9 @@ private struct AlbumLockupCard: View {
 }
 
 private enum AlbumMetadataFormatter {
-    static func photoCount(_ count: Int) -> String {
+    static func photoCount(for album: ImmichAlbum) -> String? {
+        guard album.id != "smart_favorites" else { return nil }
+        let count = album.assetCount
         let formatted = count.formatted(.number)
         return count == 1 ? "\(formatted) photo" : "\(formatted) photos"
     }

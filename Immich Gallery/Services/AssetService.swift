@@ -81,15 +81,6 @@ class AssetService: ObservableObject {
         return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
     }
 
-    func fetchFavoriteCount() async throws -> Int {
-        struct Statistics: Codable { let total: Int }
-        let body: [String: Any] = ["filter": ["visibility": ["eq": "timeline"], "isFavorite": ["eq": true]]]
-        let response: Statistics = try await networkService.makeRequest(
-            endpoint: "/api/search/statistics", method: .POST, body: body, responseType: Statistics.self
-        )
-        return response.total
-    }
-
     func fetchAllCities() async throws -> [String] {
         let assets: [ImmichAsset] = try await networkService.makeRequest(
             endpoint: "/api/search/cities",
