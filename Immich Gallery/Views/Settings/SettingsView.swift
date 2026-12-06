@@ -611,6 +611,9 @@ struct SettingsView: View {
                                     showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
+                                    showsEffectPicker: true,
+                                    showsInlineControls: false,
+                                    showsOverlayControls: true,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor

@@ -21,6 +21,9 @@ struct SlideshowSettings: View {
     @Binding var showLocationOverlay: Bool
     @Binding var imageEffect: String
     @Binding var enableShuffle: Bool
+    var showsEffectPicker = true
+    var showsInlineControls = true
+    var showsOverlayControls = true
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
     @FocusState.Binding var focusedColor: String?
@@ -30,6 +33,7 @@ struct SlideshowSettings: View {
     
     var body: some View {
         VStack(spacing: 12) {
+            if showsInlineControls {
             // Slideshow Interval Setting
             SettingsRow(
                 icon: "timer",
@@ -40,7 +44,7 @@ struct SlideshowSettings: View {
                         Button(action: {
                             print("clicked -")
                             print(slideshowInterval)
-                            if slideshowInterval > 8 {
+                            if slideshowInterval > 1 {
                                 slideshowInterval -= 1
                             }
                         }) {
@@ -61,7 +65,7 @@ struct SlideshowSettings: View {
                         Button(action: {
                             print("clicked +")
                             print(slideshowInterval)
-                            if slideshowInterval < 15 {
+                            if slideshowInterval < 60 {
                                 slideshowInterval += 1
                             }
                         }) {
@@ -133,19 +137,24 @@ struct SlideshowSettings: View {
                  )
              )
             
-            SettingsRow(
-                icon: "camera.macro.circle",
-                title: "Image Effects",
-                subtitle: "Choose visual effects for slideshow images",
-                content: AnyView(
-                    Button((SlideshowImageEffect(rawValue: imageEffect) ?? .none).displayName) {
-                        showEffectBrowser = true
-                    }
-                    .buttonStyle(SettingsActionButtonStyle())
-                    .frame(width: 400, alignment: .trailing)
+            }
+
+            if showsEffectPicker {
+                SettingsRow(
+                    icon: "camera.macro.circle",
+                    title: "Slideshow Effects",
+                    subtitle: "Choose and customize slideshow effects",
+                    content: AnyView(
+                        Button("Choose and Customize Slideshow Effects") {
+                            showEffectBrowser = true
+                        }
+                        .buttonStyle(SettingsActionButtonStyle())
+                        .frame(width: 500, alignment: .trailing)
+                    )
                 )
-            )
+            }
             
+            if showsInlineControls {
             SettingsRow(
                 icon: "shuffle",
                 title: "Shuffle Images (beta)",
@@ -161,6 +170,9 @@ struct SlideshowSettings: View {
                 isOn: enableShuffle
             )
 
+            }
+
+            if showsOverlayControls {
             // MARK: - Image Overlay group
             HStack {
                 Text("Image Overlay")
@@ -238,9 +250,10 @@ struct SlideshowSettings: View {
             }
             .opacity(hideOverlay ? 0.4 : 1.0)
             .disabled(hideOverlay)
+            }
         }
         .fullScreenCover(isPresented: $showEffectBrowser) {
-            SlideshowEffectBrowser(imageEffect: $imageEffect)
+            SlideshowEffectBrowser(imageEffect: $imageEffect, returnToPurchase: false)
         }
         .alert("Performance Warning", isPresented: $showPerformanceAlert) {
             Button("Cancel", role: .cancel) { }
@@ -290,6 +303,7 @@ struct SlideshowSettings: View {
         showLocationOverlay: $showLocationOverlay,
         imageEffect: $imageEffect,
         enableShuffle: $enableShuffle,
+        showsEffectPicker: true,
         isMinusFocused: $isMinusFocused,
         isPlusFocused: $isPlusFocused,
         focusedColor: $focusedColor

@@ -13,6 +13,7 @@ import SwiftUI
 struct LockScreenStyleOverlay: View {
     let asset: ImmichAsset
     let isSlideshowMode: Bool // Determines larger font sizes for slideshow
+    let responsiveTo: CGSize?
     
     @State private var currentTime = Date()
     @State private var timeUpdateTimer: Timer?
@@ -33,9 +34,19 @@ struct LockScreenStyleOverlay: View {
         UserDefaults.standard.showLocationOverlay
     }
     
-    init(asset: ImmichAsset, isSlideshowMode: Bool = false) {
+    init(asset: ImmichAsset, isSlideshowMode: Bool = false, responsiveTo: CGSize? = nil) {
         self.asset = asset
         self.isSlideshowMode = isSlideshowMode
+        self.responsiveTo = responsiveTo
+    }
+
+    private var responsiveScale: CGFloat {
+        guard let responsiveTo else { return 1 }
+        return min(max(responsiveTo.width / 1920, 0.35), max(responsiveTo.height / 1080, 0.35), 1)
+    }
+
+    private func overlayFontSize(_ base: CGFloat) -> CGFloat {
+        base * responsiveScale
     }
     
     var body: some View {
@@ -48,13 +59,13 @@ struct LockScreenStyleOverlay: View {
                 VStack(alignment: .trailing, spacing: 12) { // Increased spacing
                     // Current time in large text
                     Text(formatCurrentTime())
-                        .font(.system(size: isSlideshowMode ? 100 : 48, weight: .light, design: .default)) // Larger sizes
+                        .font(.system(size: overlayFontSize(isSlideshowMode ? 100 : 48), weight: .light, design: .default)) // Larger sizes
                         .foregroundColor(.black)
                         .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3) // Slightly stronger shadow
                     
                     // Current date
                     Text(formatCurrentDate())
-                        .font(.system(size: isSlideshowMode ? 32 : 22, weight: .regular, design: .default)) // Larger sizes
+                        .font(.system(size: overlayFontSize(isSlideshowMode ? 32 : 22), weight: .regular, design: .default)) // Larger sizes
                         .foregroundColor(.black.opacity(0.95))
                         .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3)
                 }
@@ -75,7 +86,7 @@ struct LockScreenStyleOverlay: View {
                     
                     if !nonEmptyNames.isEmpty {
                         Text(nonEmptyNames.joined(separator: ", "))
-                            .font(.system(size: 24, weight: .medium, design: .rounded))
+                            .font(.system(size: overlayFontSize(24), weight: .medium, design: .rounded))
                             .foregroundColor(.white)
                     }
                     
@@ -83,10 +94,10 @@ struct LockScreenStyleOverlay: View {
                     if showLocationOverlay, let location = getLocationString() {
                         HStack(spacing: 0) {
                             Image(systemName: "location.fill")
-                                .font(.system(size: 20))
+                                .font(.system(size: overlayFontSize(20)))
                                 .foregroundColor(.white.opacity(0.85))
                             Text(location)
-                                .font(.system(size: 20, weight: .regular, design: .rounded))
+                                .font(.system(size: overlayFontSize(20), weight: .regular, design: .rounded))
                                 .foregroundColor(.white)
                         }
                     }
@@ -95,10 +106,10 @@ struct LockScreenStyleOverlay: View {
                     if photoDateDisplayMode != "none" {
                         HStack(spacing: 0) {
                             Image(systemName: "calendar")
-                                .font(.system(size: 20))
+                                .font(.system(size: overlayFontSize(20)))
                                 .foregroundColor(.white.opacity(0.85))
                             Text(getDisplayDate())
-                                .font(.system(size: 20, weight: .regular, design: .rounded))
+                                .font(.system(size: overlayFontSize(20), weight: .regular, design: .rounded))
                                 .foregroundColor(.white)
                         }
                     }

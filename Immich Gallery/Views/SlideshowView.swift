@@ -18,6 +18,7 @@ struct SlideshowView: View {
     let isLocked: Bool
     let launchContext: SlideshowLaunchContext?
     private let previewEffect: SlideshowImageEffect?
+    private let previewOverlays: Bool?
     @Environment(\.dismiss) private var dismiss
 
     // Services created internally
@@ -29,7 +30,7 @@ struct SlideshowView: View {
     @State private var slideshowConfig: SlideshowConfig?
     @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, previewEffect: SlideshowImageEffect? = nil) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
@@ -39,6 +40,7 @@ struct SlideshowView: View {
         self.isLocked = isLocked
         self.launchContext = launchContext
         self.previewEffect = previewEffect
+        self.previewOverlays = previewOverlays
 
         // Create services internally
         let userManager = UserManager()
@@ -333,7 +335,7 @@ struct SlideshowView: View {
                                 .animation(.linear(duration: slideInterval), value: kenBurnsOffset)
                                 .overlay(
                                     Group {
-                                        if previewEffect == nil && !hideImageOverlay {
+                                        if (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay {
                                             // Calculate actual image display size within the frame
                                             GeometryReader { imageGeometry in
                                                 let actualImageSize = calculateActualImageSize(
@@ -348,7 +350,11 @@ struct SlideshowView: View {
                                                     VStack {
                                                         HStack {
                                                             Spacer()
-                                                            LockScreenStyleOverlay(asset: imageData.asset, isSlideshowMode: true)
+                                                            LockScreenStyleOverlay(
+                                                                asset: imageData.asset,
+                                                                isSlideshowMode: true,
+                                                                responsiveTo: previewEffect == nil ? nil : geometry.size
+                                                            )
                                                                 .opacity(isTransitioning ? 0.0 : 1.0)
                                                                 .animation(.easeInOut(duration: slideAnimationDuration), value: isTransitioning)
                                                         }
@@ -362,7 +368,11 @@ struct SlideshowView: View {
                                                         Spacer()
                                                         HStack {
                                                             Spacer()
-                                                            LockScreenStyleOverlay(asset: imageData.asset, isSlideshowMode: true)
+                                                            LockScreenStyleOverlay(
+                                                                asset: imageData.asset,
+                                                                isSlideshowMode: true,
+                                                                responsiveTo: previewEffect == nil ? nil : actualImageSize
+                                                            )
                                                                 .opacity(isTransitioning ? 0.0 : 1.0)
                                                                 .animation(.easeInOut(duration: slideAnimationDuration), value: isTransitioning)
                                                                 .padding(.trailing, 20)
@@ -481,6 +491,9 @@ struct SlideshowView: View {
             // Re-disable display sleep when app becomes active again (if slideshow is still running)
             if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = true }
             print("SlideshowView: Display sleep disabled (app foregrounded)")
+        }
+        .onChange(of: UserDefaults.standard.enableSlideshowShuffle) { _, enabled in
+            enableShuffle = enabled && previewEffect == nil && launchContext == nil
         }
         .onChange(of: purchaseManager.hasSlideshowPack) { _, hasPack in
             guard previewEffect == nil else { return }
