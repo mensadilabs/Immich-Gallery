@@ -15,6 +15,7 @@ enum SlideshowImageEffect: String, CaseIterable {
     case shiftingTiles
     case coverFlow
     case photoWall
+    case immersive
 
     var displayName: String {
         switch self {
@@ -25,6 +26,7 @@ enum SlideshowImageEffect: String, CaseIterable {
         case .shiftingTiles: "Shifting Tiles"
         case .coverFlow: "Album Covers"
         case .photoWall: "Photo Wall"
+        case .immersive: "Immersive"
         }
     }
 

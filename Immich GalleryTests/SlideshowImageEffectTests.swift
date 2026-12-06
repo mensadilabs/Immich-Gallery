@@ -26,6 +26,30 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func storesImmersiveEffect() {
+        withDefaults { defaults in
+            defaults.slideshowImageEffect = .immersive
+
+            #expect(defaults.slideshowImageEffect == .immersive)
+        }
+    }
+
+    @Test func immersiveDistinguishesPortraitsFromLandscapes() {
+        #expect(ImmersiveSlideshowView.isPortrait(CGSize(width: 600, height: 900)))
+        #expect(!ImmersiveSlideshowView.isPortrait(CGSize(width: 900, height: 600)))
+        #expect(!ImmersiveSlideshowView.isPortrait(CGSize(width: 600, height: 600)))
+        #expect(!ImmersiveSlideshowView.isPortrait(.zero))
+    }
+
+    @Test func immersivePairsOnlyAdjacentPortraits() {
+        let portrait = CGSize(width: 600, height: 900)
+        let landscape = CGSize(width: 900, height: 600)
+        #expect(ImmersiveSlideshowView.canPair(portrait, portrait))
+        #expect(!ImmersiveSlideshowView.canPair(portrait, landscape))
+        #expect(!ImmersiveSlideshowView.canPair(landscape, portrait))
+        #expect(!ImmersiveSlideshowView.canPair(portrait, nil))
+    }
+
     @Test func migratesLegacyShiftingTilesPreference() {
         withDefaults { defaults in
             defaults.enableShiftingTiles = true

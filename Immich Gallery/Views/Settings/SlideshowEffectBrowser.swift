@@ -173,7 +173,6 @@ struct SlideshowEffectBrowser: View {
                     }
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .padding(.top, 36)
                 .focusSection()
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -263,39 +262,45 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "BACKGROUND", symbol: "paintpalette.fill") {
-                HStack(spacing: 10) {
-                    Picker("Background", selection: $slideshowBackgroundColor) {
-                        ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
-                            Text(color.capitalized).tag(color)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .buttonStyle(SettingsActionButtonStyle())
-                    .fixedSize()
-                    .onChange(of: slideshowBackgroundColor) { _, value in
-                        UserDefaults.standard.slideshowBackgroundColor = value
-                        if value == "auto" { showingPerformanceAlert = true }
-                    }
-
-                    Group {
-                        if slideshowBackgroundColor == "auto" {
-                            ZStack {
-                                Circle()
-                                    .fill(LinearGradient(
-                                        colors: [.red, .orange, .yellow, .green, .blue, .purple],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    ))
-                                Image(systemName: "paintpalette.fill")
-                                    .foregroundStyle(.white)
-                                    .font(.system(size: 15, weight: .semibold))
+                if highlightedEffect == .immersive {
+                    Text("Photo blur")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 10) {
+                        Picker("Background", selection: $slideshowBackgroundColor) {
+                            ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
+                                Text(color.capitalized).tag(color)
                             }
-                        } else {
-                            Circle().fill(backgroundColor(for: slideshowBackgroundColor))
                         }
+                        .pickerStyle(.menu)
+                        .buttonStyle(SettingsActionButtonStyle())
+                        .fixedSize()
+                        .onChange(of: slideshowBackgroundColor) { _, value in
+                            UserDefaults.standard.slideshowBackgroundColor = value
+                            if value == "auto" { showingPerformanceAlert = true }
+                        }
+
+                        Group {
+                            if slideshowBackgroundColor == "auto" {
+                                ZStack {
+                                    Circle()
+                                        .fill(LinearGradient(
+                                            colors: [.red, .orange, .yellow, .green, .blue, .purple],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        ))
+                                    Image(systemName: "paintpalette.fill")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 15, weight: .semibold))
+                                }
+                            } else {
+                                Circle().fill(backgroundColor(for: slideshowBackgroundColor))
+                            }
+                        }
+                        .frame(width: 28, height: 28)
+                        .overlay(Circle().stroke(.white.opacity(0.45), lineWidth: 1))
                     }
-                    .frame(width: 28, height: 28)
-                    .overlay(Circle().stroke(.white.opacity(0.45), lineWidth: 1))
                 }
             }
 

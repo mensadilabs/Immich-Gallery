@@ -72,6 +72,11 @@ struct SlideshowView: View {
     @State private var imageQueue: [(asset: ImmichAsset, image: UIImage, dominantColor: Color?)] = []
     @State private var assetQueue: [ImmichAsset] = []
     @State private var currentImageData: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
+    @State private var immersiveCompanion: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
+    @State private var immersiveSlide: ImmersiveSlide?
+    @State private var immersiveOutgoingSlide: ImmersiveSlide?
+    @State private var immersiveIncomingOpacity = 1.0
+    @State private var immersiveTransitionTask: Task<Void, Never>?
     @State private var previousImageData: [(asset: ImmichAsset, image: UIImage)] = []
     @State private var photoWallPhotos: [PhotoWallPhoto?] = []
     @State private var photoWallDominantColors: [Color?] = []
@@ -139,6 +144,7 @@ struct SlideshowView: View {
 
     private var minimumImageQueueDepth: Int {
         switch imageEffect {
+        case .immersive: 4
         case .shiftingTiles: 6
         case .photoWall: 7
         case .coverFlow: 3
@@ -148,6 +154,7 @@ struct SlideshowView: View {
 
     private var imageLoadBatchSize: Int {
         switch imageEffect {
+        case .immersive: 4
         case .shiftingTiles: 8
         case .photoWall: 8
         case .coverFlow: 3
@@ -261,7 +268,7 @@ struct SlideshowView: View {
     var body: some View {
         ZStack {
             // Use dominant color if available, otherwise fall back to user setting, and animate changes
-            (slideshowBackgroundColor == "auto" ? dominantColor : getBackgroundColor(slideshowBackgroundColor))
+            (imageEffect == .immersive ? Color.black : (slideshowBackgroundColor == "auto" ? dominantColor : getBackgroundColor(slideshowBackgroundColor)))
                 .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.6), value: dominantColor)
 
@@ -309,6 +316,15 @@ struct SlideshowView: View {
                         slideInterval: slideInterval,
                         onFeaturedPresented: replaceFeaturedWallPhoto,
                         onFeaturedFinished: shufflePhotoWall
+                    )
+                } else if imageEffect == .immersive, let immersiveSlide {
+                    ImmersiveSlideshowView(
+                        slide: immersiveSlide,
+                        outgoingSlide: immersiveOutgoingSlide,
+                        incomingOpacity: immersiveIncomingOpacity,
+                        motionDuration: slideInterval + 1.5,
+                        showsClock: (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay && UserDefaults.standard.showCurrentTimeWidget,
+                        artModeLevel: artModeLevel
                     )
                 } else if let imageData = currentImageData {
                     GeometryReader { geometry in
@@ -508,14 +524,13 @@ struct SlideshowView: View {
             let newBackgroundColor = UserDefaults.standard.slideshowBackgroundColor
             let previousBackgroundColor = slideshowBackgroundColor
             slideshowBackgroundColor = newBackgroundColor
-
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
             artModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
             imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
 
             // Update dominant color if background color setting changed to/from auto
-            if newBackgroundColor != previousBackgroundColor {
+            if imageEffect != .immersive && newBackgroundColor != previousBackgroundColor {
                 if newBackgroundColor == "auto", let imageData = currentImageData {
                     if let cachedColor = imageData.dominantColor {
                         dominantColor = cachedColor
@@ -739,11 +754,17 @@ struct SlideshowView: View {
         // Cancel any ongoing tasks first
         loadAssetsTask?.cancel()
         loadAssetsTask = nil
+        immersiveTransitionTask?.cancel()
+        immersiveTransitionTask = nil
 
         stopAutoAdvance()
 
         // Clear all image data to free memory
         currentImageData = nil
+        immersiveCompanion = nil
+        immersiveSlide = nil
+        immersiveOutgoingSlide = nil
+        immersiveIncomingOpacity = 1
         featuredPreview = nil
         photoWallPhotos.removeAll()
         photoWallDominantColors.removeAll()
@@ -843,7 +864,7 @@ struct SlideshowView: View {
     private func loadInitialImages() async {
         // Standard effects show the first available image promptly. Multi-image
         // effects need a populated queue before composing their initial layout.
-        let target = (imageEffect == .shiftingTiles || imageEffect == .coverFlow || imageEffect == .photoWall) ? initialImageTarget : 1
+        let target = (imageEffect == .shiftingTiles || imageEffect == .coverFlow || imageEffect == .photoWall || imageEffect == .immersive) ? initialImageTarget : 1
         let initialAttemptCount = await MainActor.run {
             min(target == 1 ? 3 : target, self.assetQueue.count)
         }
@@ -908,7 +929,7 @@ struct SlideshowView: View {
                 return false
             }
 
-            let dominantColor = slideshowBackgroundColor == "auto" ?
+            let dominantColor = slideshowBackgroundColor == "auto" && imageEffect != .immersive ?
                 await ImageColorExtractor.extractDominantColorAsync(from: image) : nil
 
             await MainActor.run {
@@ -952,6 +973,10 @@ struct SlideshowView: View {
                 return
             }
             self.currentImageData = self.imageQueue.removeFirst()
+            if self.imageEffect == .immersive, let currentImageData = self.currentImageData {
+                self.selectImmersiveCompanion()
+                self.immersiveSlide = ImmersiveSlide(primary: currentImageData.image, companion: self.immersiveCompanion?.image)
+            }
             self.featuredPreview = nil
             self.isLoading = false
 
@@ -1066,6 +1091,11 @@ struct SlideshowView: View {
             return
         }
 
+        if imageEffect == .immersive {
+            advanceImmersiveSlide()
+            return
+        }
+
         if keepsPreviousImages {
             advanceMultiImageEffect()
             return
@@ -1123,6 +1153,46 @@ struct SlideshowView: View {
 
             print("SlideshowView: Advanced to next image, queue size: \(self.imageQueue.count)")
         }
+    }
+
+    private func advanceImmersiveSlide() {
+        guard let immersiveSlide, !imageQueue.isEmpty else { return }
+        immersiveTransitionTask?.cancel()
+
+        // Keep the outgoing composition opaque until the incoming one has
+        // completely covered it; fading both exposes the black background.
+        immersiveOutgoingSlide = immersiveSlide
+        immersiveIncomingOpacity = 0
+        currentImageData = imageQueue.removeFirst()
+        selectImmersiveCompanion()
+        if let currentImageData {
+            self.immersiveSlide = ImmersiveSlide(primary: currentImageData.image, companion: immersiveCompanion?.image)
+        }
+        emptyQueueRetryCount = 0
+
+        immersiveTransitionTask = Task { @MainActor in
+            // Commit the initial opacity before beginning the animation.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 1.5)) {
+                immersiveIncomingOpacity = 1
+            }
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            immersiveOutgoingSlide = nil
+            immersiveTransitionTask = nil
+            startAutoAdvance()
+        }
+        Task { await maintainImageQueue() }
+    }
+
+    /// Pair adjacent portraits only, preserving the source order and never
+    /// consuming a landscape merely to fill the second slot.
+    private func selectImmersiveCompanion() {
+        immersiveCompanion = nil
+        guard let currentImageData,
+              ImmersiveSlideshowView.canPair(currentImageData.image.size, imageQueue.first?.image.size) else { return }
+        immersiveCompanion = imageQueue.removeFirst()
     }
 
     private func replaceFeaturedWallPhoto(assetID: String, slot: Int) {
@@ -1349,32 +1419,13 @@ struct SlideshowView: View {
             return
         }
 
-        // Generate random Ken Burns parameters
-        let zoomDirections = [true, false] // true = zoom in, false = zoom out
-        let shouldZoomIn = zoomDirections.randomElement() ?? true
+        let motion = KenBurnsMotion.random()
+        kenBurnsScale = motion.startScale
+        kenBurnsOffset = motion.startOffset
 
-        let startScale: CGFloat = shouldZoomIn ? 1.0 : 1.2
-        let endScale: CGFloat = shouldZoomIn ? 1.2 : 1.0
-
-        // Random pan direction
-        let maxOffset: CGFloat = 20
-        let startOffset = CGSize(
-            width: CGFloat.random(in: -maxOffset...maxOffset),
-            height: CGFloat.random(in: -maxOffset...maxOffset)
-        )
-        let endOffset = CGSize(
-            width: CGFloat.random(in: -maxOffset...maxOffset),
-            height: CGFloat.random(in: -maxOffset...maxOffset)
-        )
-
-        // Set initial values
-        kenBurnsScale = startScale
-        kenBurnsOffset = startOffset
-
-        // Animate to end values over the slide duration
         withAnimation(.linear(duration: slideInterval)) {
-            kenBurnsScale = endScale
-            kenBurnsOffset = endOffset
+            kenBurnsScale = motion.endScale
+            kenBurnsOffset = motion.endOffset
         }
     }
 
