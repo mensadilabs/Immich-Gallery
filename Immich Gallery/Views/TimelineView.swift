@@ -20,6 +20,7 @@ struct TimelineView: View {
         case resetFilters
         case sort
         case calendar
+        case slideshow
     }
 
     private enum MediaFilter: Hashable {
@@ -52,6 +53,11 @@ struct TimelineView: View {
         case top
     }
 
+    private struct SlideshowPresentation: Identifiable {
+        let id = UUID()
+        let context: SlideshowLaunchContext
+    }
+
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
     @AppStorage(UserDefaultsKeys.allPhotosSortOrder) private var allPhotosSortOrder = "desc"
@@ -80,8 +86,7 @@ struct TimelineView: View {
 
     @State private var selectedAsset: ImmichAsset?
     @State private var showingFullScreen = false
-    @State private var showingSlideshow = false
-    @State private var slideshowLaunchContext: SlideshowLaunchContext?
+    @State private var slideshowPresentation: SlideshowPresentation?
     @State private var currentAssetIndex: Int = 0
     @FocusState private var focusedAssetId: String?
     @FocusState private var focusedToolbarButton: ToolbarButton?
@@ -132,6 +137,10 @@ struct TimelineView: View {
 
     private var renderedAssetCount: Int {
         renderedSections.reduce(0) { $0 + $1.assets.count }
+    }
+
+    private var firstDisplayedPhoto: ImmichAsset? {
+        renderedSections.lazy.flatMap(\.assets).first { $0.type == .image }
     }
 
     private var loadedAssetCount: Int {
@@ -251,38 +260,25 @@ struct TimelineView: View {
                 .diagnosticsOverlay()
             }
         }
-        .fullScreenCover(isPresented: $showingSlideshow) {
-            if let slideshowLaunchContext {
-                SlideshowEffectBrowser(
-                    imageEffect: Binding(
-                        get: { UserDefaults.standard.slideshowImageEffect.rawValue },
-                        set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
-                    ),
-                    launchContext: slideshowLaunchContext,
-                    onStart: {
-                        NotificationCenter.default.post(
-                            name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
-                            object: nil
-                        )
-                    }
-                )
-            }
+        .fullScreenCover(item: $slideshowPresentation) { presentation in
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
+                launchContext: presentation.context,
+                onStart: {
+                    NotificationCenter.default.post(
+                        name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+                        object: nil
+                    )
+                }
+            )
         }
         .onPlayPauseCommand {
-            guard let context = SlideshowLaunchContext.focused(
-                focusedAssetID: focusedAssetId,
-                in: loadedAssetsInOrder,
-                filters: filters,
-                favoritesOnly: favoritesOnly,
-                assetType: mediaFilter.assetType,
-                sortOrder: allPhotosSortOrder
-            ) else { return }
-            slideshowLaunchContext = context
-            NotificationCenter.default.post(
-                name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
-                object: nil
-            )
-            showingSlideshow = true
+            guard let focusedAssetId,
+                  let asset = loadedAssetsInOrder.first(where: { $0.id == focusedAssetId && $0.type == .image }) else { return }
+            startSlideshow(from: asset)
         }
         .onChange(of: focusedAssetId) { _, focusedAssetID in
             if let index = loadedAssetsInOrder.index(forFocusedAssetID: focusedAssetID) {
@@ -376,16 +372,44 @@ struct TimelineView: View {
             .focused($focusedToolbarButton, equals: .sort)
 
             Button(action: { showingCalendar = true }) {
-                Label("Months", systemImage: "calendar")
+                Image(systemName: "calendar")
             }
             .buttonStyle(.bordered)
             .focused($focusedToolbarButton, equals: .calendar)
             .accessibilityLabel("Browse by month")
             .accessibilityHint("Shows one card for every month containing photos")
+
+            Button(action: {
+                guard let firstDisplayedPhoto else { return }
+                startSlideshow(from: firstDisplayedPhoto)
+            }) {
+                Image(systemName: "play.rectangle")
+            }
+            .buttonStyle(.bordered)
+            .focused($focusedToolbarButton, equals: .slideshow)
+            .disabled(firstDisplayedPhoto == nil || isLoading || errorMessage != nil)
+            .accessibilityLabel("Start slideshow")
+            .accessibilityHint("Opens the slideshow preview starting with the first displayed photo")
         }
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
+    }
+
+    private func startSlideshow(from asset: ImmichAsset) {
+        guard slideshowPresentation == nil else { return }
+        let context = SlideshowLaunchContext(
+            startingAsset: asset,
+            filters: filters,
+            favoritesOnly: favoritesOnly,
+            assetType: mediaFilter.assetType,
+            sortOrder: allPhotosSortOrder
+        )
+        NotificationCenter.default.post(
+            name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+            object: nil
+        )
+        slideshowPresentation = SlideshowPresentation(context: context)
     }
 
     private func toggleSortOrder() {
