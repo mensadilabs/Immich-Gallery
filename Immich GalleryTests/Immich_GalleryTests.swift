@@ -129,9 +129,9 @@ struct Immich_GalleryTests {
     @Test func timelineResponseCarriesVideoDuration() throws {
         let json = """
         {
-          "id": ["photo-1", "video-1"],
-          "isImage": [true, false],
-          "duration": [null, "0:01:05.480000"]
+          "id": ["photo-1", "video-1", "video-2"],
+          "isImage": [true, false, false],
+          "duration": [null, "0:01:05.480000", 13204]
         }
         """.data(using: .utf8)!
 
@@ -139,6 +139,7 @@ struct Immich_GalleryTests {
 
         #expect(assets[0].displayDuration == nil)
         #expect(assets[1].displayDuration == "1:05")
+        #expect(assets[2].displayDuration == "0:13")
     }
 
     @Test func videoDurationFormatting() {
@@ -149,7 +150,10 @@ struct Immich_GalleryTests {
         #expect(ImmichAsset.formatDuration("0:59:59.600000") == "1:00:00")
         #expect(ImmichAsset.formatDuration("1:02:03.000000") == "1:02:03")
         #expect(ImmichAsset.formatDuration("0:00:00.000000") == nil)
-        #expect(ImmichAsset.formatDuration("12") == nil)
+        #expect(ImmichAsset.formatDuration("13204") == "0:13")
+        #expect(ImmichAsset.formatDuration("12") == "0:01")
+        #expect(ImmichAsset.formatDuration("0") == nil)
+        #expect(ImmichAsset.formatDuration("-1000") == nil)
         #expect(ImmichAsset.formatDuration("0:00:12:bad") == nil)
         #expect(ImmichAsset.formatDuration("0::12:34") == nil)
         #expect(ImmichAsset.formatDuration("-0:01:00") == nil)
@@ -228,14 +232,14 @@ struct Immich_GalleryTests {
         let assetService = PaginatedAlbumAssetService()
         let provider = AlbumAssetProvider(assetService: assetService, albumId: "album-1")
 
-        let firstPage = try await provider.fetchAssets(page: 1, limit: 200)
-        let thirdPage = try await provider.fetchAssets(page: 3, limit: 200)
+        let firstPage = try await provider.fetchAssets(cursor: nil, limit: 200)
+        let thirdPage = try await provider.fetchAssets(cursor: "opaque-page-3", limit: 200)
 
         #expect(assetService.requestedPages == [1, 3])
         #expect(assetService.requestedAssetTypes.allSatisfy { $0 == nil })
         #expect(firstPage.assets.count == 200)
         #expect(firstPage.total == 500)
-        #expect(firstPage.nextPage == "2")
+        #expect(firstPage.nextPage == "opaque-page-2")
         #expect(thirdPage.assets.count == 100)
         #expect(thirdPage.total == 500)
         #expect(thirdPage.nextPage == nil)
@@ -245,7 +249,7 @@ struct Immich_GalleryTests {
         let assetService = PaginatedAlbumAssetService()
         let provider = AlbumAssetProvider(assetService: assetService, albumId: "album-1")
 
-        _ = try await provider.fetchAssets(page: 1, limit: 200, assetType: .video)
+        _ = try await provider.fetchAssets(cursor: nil, limit: 200, assetType: .video)
 
         #expect(assetService.requestedAssetTypes.count == 1)
         #expect(assetService.requestedAssetTypes[0] == .video)
@@ -336,7 +340,7 @@ struct Immich_GalleryTests {
 
     @Test func timelineMetadataFilterUsesServerSideDateAndLocationFields() {
         let request = AssetService.timelineSearchRequest(
-            page: 1,
+            cursor: "opaque-cursor",
             size: 120,
             order: "desc",
             city: "Wavre",
@@ -349,42 +353,44 @@ struct Immich_GalleryTests {
             assetType: .video
         )
 
-        #expect(request["page"] as? Int == 1)
-        #expect(request["visibility"] as? String == "timeline")
+        let filter = request["filter"] as? [String: [String: Any]]
+        #expect(request["cursor"] as? String == "opaque-cursor")
+        #expect(request["page"] == nil)
+        #expect(filter?["visibility"]?["eq"] as? String == "timeline")
         #expect(request["withExif"] as? Bool == true)
-        #expect(request["city"] as? String == "Wavre")
-        #expect(request["state"] as? String == "Wallonia")
-        #expect(request["country"] as? String == "Belgium")
-        #expect(request["make"] as? String == "Apple")
-        #expect(request["model"] as? String == "iPhone 17 Pro")
-        #expect(request["lensModel"] as? String == "iPhone 17 Pro back triple camera")
-        #expect(request["type"] as? String == AssetType.video.rawValue)
-        #expect(request["takenAfter"] as? String == "2026-01-01T00:00:00.000Z")
-        #expect(request["takenBefore"] as? String == "2026-12-31T23:59:59.999Z")
+        #expect(filter?["city"]?["eq"] as? String == "Wavre")
+        #expect(filter?["state"]?["eq"] as? String == "Wallonia")
+        #expect(filter?["country"]?["eq"] as? String == "Belgium")
+        #expect(filter?["make"]?["eq"] as? String == "Apple")
+        #expect(filter?["model"]?["eq"] as? String == "iPhone 17 Pro")
+        #expect(filter?["lensModel"]?["eq"] as? String == "iPhone 17 Pro back triple camera")
+        #expect(filter?["type"]?["eq"] as? String == AssetType.video.rawValue)
+        #expect(filter?["takenAt"]?["gte"] as? String == "2026-01-01T00:00:00.000Z")
+        #expect(filter?["takenAt"]?["lt"] as? String == "2026-12-31T23:59:59.999Z")
     }
 
     @Test func timelineAllMediaFilterOmitsAssetType() {
         let request = AssetService.timelineSearchRequest(
-            page: 1,
+            cursor: nil,
             size: 120,
             order: "desc",
             city: nil,
             year: nil
         )
 
-        #expect(request["type"] == nil)
+        #expect((request["filter"] as? [String: Any])?["type"] == nil)
     }
 
     @Test func timelineMetadataFilterPreservesUnknownSuggestionsAsNull() {
         let request = AssetService.timelineSearchRequest(
-            page: 1,
+            cursor: nil,
             size: 120,
             order: "desc",
             city: SearchSuggestionType.nullValue,
             year: nil
         )
 
-        #expect(request["city"] is NSNull)
+        #expect((request["filter"] as? [String: [String: Any]])?["city"]?["eq"] is NSNull)
     }
 
     private func decodeAsset(durationJSON: String) throws -> ImmichAsset {
@@ -453,7 +459,7 @@ private final class PaginatedAlbumAssetService: AssetService {
     }
 
     override func fetchAssets(
-        page: Int = 1,
+        cursor: String? = nil,
         limit: Int? = nil,
         albumId: String? = nil,
         personId: String? = nil,
@@ -466,6 +472,7 @@ private final class PaginatedAlbumAssetService: AssetService {
         filters: PhotoFilterSelection? = nil,
         sortOrder explicitSortOrder: String? = nil
     ) async throws -> SearchResult {
+        let page = cursor.flatMap { Int($0.replacingOccurrences(of: "opaque-page-", with: "")) } ?? 1
         requestedPages.append(page)
         requestedAssetTypes.append(assetType)
         #expect(limit == 200)
@@ -474,7 +481,7 @@ private final class PaginatedAlbumAssetService: AssetService {
         let start = (page - 1) * 200
         let count = page < 3 ? 200 : 100
         let assets = (start..<(start + count)).map { makeAsset(index: $0) }
-        let nextPage = page < 3 ? String(page + 1) : nil
+        let nextPage = page < 3 ? "opaque-page-\(page + 1)" : nil
 
         return SearchResult(assets: assets, total: 500, nextPage: nextPage)
     }

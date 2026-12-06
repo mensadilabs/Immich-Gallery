@@ -17,6 +17,7 @@ enum TabName: Int, CaseIterable, Hashable {
     case explore = 5
     case search = 6
     case settings = 7
+    case fun = 8
     
     var title: String {
         switch self {
@@ -27,6 +28,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .folders: return "Folders"
         case .explore: return "Explore"
         case .search: return "Search"
+        case .fun: return "Fun"
         case .settings: return "Settings"
         }
     }
@@ -40,6 +42,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .folders: return "folder.fill"
         case .explore: return "globe"
         case .search: return "magnifyingglass"
+        case .fun: return "puzzlepiece"
         case .settings: return "gear"
         }
     }
@@ -53,6 +56,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .folders: return "folders"
         case .explore: return "explore"
         case .search: return "search"
+        case .fun: return "fun"
         case .settings: return "settings"
         }
     }
@@ -103,6 +107,7 @@ struct ContentView: View {
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
+    @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage(UserDefaultsKeys.lastSeenVersion) private var lastSeenVersion = ""
     @AppStorage(UserDefaultsKeys.navigationStyle) private var navigationStyle = NavigationStyle.tabs.rawValue
@@ -244,6 +249,16 @@ struct ContentView: View {
                                 .tag(TabName.search.rawValue)
                         }
                         
+                        if showFunTab {
+                            FunPuzzleView(assetService: assetService)
+                                .errorBoundary(context: "Fun Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.fun.iconName)
+                                    Text(TabName.fun.title)
+                                }
+                                .tag(TabName.fun.rawValue)
+                        }
+
                         SettingsView(authService: authService, userManager: userManager)
                             .errorBoundary(context: "Settings Tab")
                             .tabItem {
@@ -566,7 +581,7 @@ struct ContentView: View {
     }
 
     private var configurableTabs: [TabName] {
-        [.photos, .albums, .people, .tags, .folders, .explore, .search]
+        [.photos, .albums, .people, .tags, .folders, .explore, .search, .fun]
     }
 
     private func isTabVisible(_ tab: TabName) -> Bool {
@@ -578,6 +593,7 @@ struct ContentView: View {
         case .folders: return showFoldersTab
         case .explore: return showExploreTab
         case .search: return showSearchTab
+        case .fun: return showFunTab
         case .settings: return true
         }
     }

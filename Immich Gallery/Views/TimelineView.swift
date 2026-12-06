@@ -72,7 +72,7 @@ struct TimelineView: View {
     @State private var favoritesOnly = false
     @State private var mediaFilter: MediaFilter = .all
     @State private var loadGeneration = UUID()
-    @State private var filteredNextPage: Int?
+    @State private var filteredNextPage: String?
     @State private var isLoadingFilteredPage = false
     @State private var showingCalendar = false
 
@@ -576,7 +576,7 @@ struct TimelineView: View {
         }
 
         if hasMetadataFilter {
-            loadFilteredTimelinePage(1, generation: generation, isInitialPage: true)
+            loadFilteredTimelinePage(nil, generation: generation, isInitialPage: true)
         } else {
             loadBuckets(generation: generation)
         }
@@ -702,7 +702,7 @@ struct TimelineView: View {
         return result
     }
 
-    private func loadFilteredTimelinePage(_ page: Int, generation: UUID, isInitialPage: Bool) {
+    private func loadFilteredTimelinePage(_ cursor: String?, generation: UUID, isInitialPage: Bool) {
         guard !isLoadingFilteredPage else { return }
         isLoadingFilteredPage = true
         let order = allPhotosSortOrder
@@ -713,7 +713,7 @@ struct TimelineView: View {
         Task {
             do {
                 let result = try await assetService.fetchFilteredTimelineAssets(
-                    page: page,
+                    cursor: cursor,
                     size: assetPageSize,
                     order: order,
                     city: filters.city,
@@ -729,7 +729,7 @@ struct TimelineView: View {
                 await MainActor.run {
                     guard self.loadGeneration == generation else { return }
                     self.mergeFilteredAssets(result.assets, order: order, replacing: isInitialPage)
-                    self.filteredNextPage = Self.nextPageNumber(from: result.nextPage, after: page)
+                    self.filteredNextPage = result.nextPage
                     self.isLoadingFilteredPage = false
                     self.isLoading = false
                 }
@@ -807,17 +807,6 @@ struct TimelineView: View {
         let captureDate = asset.localDateTime.isEmpty ? asset.fileCreatedAt : asset.localDateTime
         let month = String(captureDate.prefix(7))
         return "\(month)-01T00:00:00.000Z"
-    }
-
-    static func nextPageNumber(from nextPage: String?, after currentPage: Int) -> Int? {
-        guard let nextPage, !nextPage.isEmpty else { return nil }
-        if let page = Int(nextPage) { return page }
-        if let components = URLComponents(string: nextPage),
-           let value = components.queryItems?.first(where: { $0.name == "page" })?.value,
-           let page = Int(value) {
-            return page
-        }
-        return currentPage + 1
     }
 
     static func filteredAndSortedBuckets(_ buckets: [TimelineBucket], order: String, year: Int?) -> [TimelineBucket] {

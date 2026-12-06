@@ -16,6 +16,7 @@ struct VisibleTabsSettingsView: View {
         .folders,
         .explore,
         .search,
+        .fun,
     ]
 
     init(

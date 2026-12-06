@@ -406,7 +406,7 @@ struct AssetGridView: View {
         Task {
             do {
                 let searchResult = try await assetProvider.fetchAssets(
-                    page: 1,
+                    cursor: nil,
                     limit: 200,
                     assetType: assetType
                 )
@@ -473,9 +473,9 @@ struct AssetGridView: View {
     }
     
     private func loadMoreAssets() {
-        guard hasMoreAssets && nextPage != nil else { 
+        guard hasMoreAssets, let cursor = nextPage else {
             isLoadingMore = false
-            return 
+            return
         }
         
         let generation = loadGeneration
@@ -483,10 +483,8 @@ struct AssetGridView: View {
 
         Task {
             do {
-                // Extract page number from nextPage string
-                let pageNumber = extractPageFromNextPage(nextPage!)
                 let searchResult = try await assetProvider.fetchAssets(
-                    page: pageNumber,
+                    cursor: cursor,
                     limit: 200,
                     assetType: assetType
                 )
@@ -514,25 +512,6 @@ struct AssetGridView: View {
                 }
             }
         }
-    }
-    
-    private func extractPageFromNextPage(_ nextPageString: String) -> Int {
-        // Optimized page extraction with caching
-        if let pageNumber = Int(nextPageString) {
-            return pageNumber
-        }
-        
-        // Try to extract from URL parameters more efficiently
-        if nextPageString.contains("page="),
-           let url = URL(string: nextPageString),
-           let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           let pageParam = components.queryItems?.first(where: { $0.name == "page" }),
-           let pageNumber = Int(pageParam.value ?? "2") {
-            return pageNumber
-        }
-        
-        // Default fallback - calculate based on current assets count
-        return (assets.count / 100) + 2
     }
     
     private func getEmptyStateTitle() -> String {

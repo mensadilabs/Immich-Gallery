@@ -26,7 +26,7 @@ private func loadSingleThumbnail(
             )
         } else {
             searchResult = try await assetService.fetchAssets(
-                page: 1,
+                cursor: nil,
                 limit: 1,
                 personId: personId,
                 tagId: tagId,
@@ -92,7 +92,7 @@ class AlbumThumbnailProvider {
 
         do {
             let albumProvider = AlbumAssetProvider(assetService: assetService, albumId: album.id)
-            let searchResult = try await albumProvider.fetchAssets(page: 1, limit: 1)
+            let searchResult = try await albumProvider.fetchAssets(cursor: nil, limit: 1)
             guard let asset = searchResult.assets.first(where: { $0.type == .image }) else {
                 return nil
             }
