@@ -179,54 +179,62 @@ struct TimelineView: View {
         ZStack {
             SharedGradientBackground()
 
-            VStack(spacing: 18) {
+            Group {
                 if isLoading {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    ProgressView("Loading timeline...")
-                        .foregroundColor(.white)
-                        .scaleEffect(1.5)
-                    Spacer()
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        ProgressView("Loading timeline...")
+                            .foregroundColor(.white)
+                            .scaleEffect(1.5)
+                        Spacer()
+                    }
+                    .padding(.top, 20)
                 } else if let errorMessage {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    VStack {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 60))
-                            .foregroundColor(.orange)
-                        Text("Error")
-                            .font(.title)
-                            .foregroundColor(.white)
-                        Text(errorMessage)
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                        Button("Retry") { reloadTimeline() }
-                            .buttonStyle(.borderedProminent)
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        VStack {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 60))
+                                .foregroundColor(.orange)
+                            Text("Error")
+                                .font(.title)
+                                .foregroundColor(.white)
+                            Text(errorMessage)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                                .padding()
+                            Button("Retry") { reloadTimeline() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.top, 20)
                 } else if buckets.isEmpty {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    VStack {
-                        Image(systemName: emptyStateIconName)
-                            .font(.system(size: 60))
-                            .foregroundColor(.gray)
-                        Text(emptyStateTitle)
-                            .font(.title)
-                            .foregroundColor(.white)
-                        Text(emptyStateMessage)
-                            .foregroundColor(.gray)
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        VStack {
+                            Image(systemName: emptyStateIconName)
+                                .font(.system(size: 60))
+                                .foregroundColor(.gray)
+                            Text(emptyStateTitle)
+                                .font(.title)
+                                .foregroundColor(.white)
+                            Text(emptyStateMessage)
+                                .foregroundColor(.gray)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.top, 20)
                 } else {
                     timelineContent
                 }
             }
-            .padding(.top, 20)
         }
         .fullScreenCover(isPresented: $showingFullScreen) {
             if let selectedAsset = selectedAsset {
@@ -421,7 +429,7 @@ struct TimelineView: View {
                 if let firstSection = sections.first {
                     timelineHeader(for: firstSection.bucket)
                         .padding(.horizontal, 72)
-                        .padding(.top, 16)
+                        .padding(.top, 36)
                         .id(ScrollAnchor.top)
                 }
 
