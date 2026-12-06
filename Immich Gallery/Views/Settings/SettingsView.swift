@@ -111,6 +111,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
     @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
     @AppStorage("artModeLevel") private var artModeLevel = "off"
+    @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
     @AppStorage("artModeDayStart") private var artModeDayStart = 7
     @AppStorage("artModeNightStart") private var artModeNightStart = 20
     @FocusState private var isMinusFocused: Bool
@@ -661,17 +662,31 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "paintbrush",
                                     title: "Dim Level",
-                                    subtitle: "Apply a transparent overlay to dim slideshow images. Best used with black slideshow background color",
+                                    subtitle: "Set the slideshow image dimming from 0% to 100% in 10% steps",
                                     content: AnyView(
-                                        Picker("Dim Level", selection: $artModeLevel) {
-                                            ForEach(ArtModeLevel.allCases, id: \.self) { level in
-                                                Text(level.displayName).tag(level.rawValue)
+                                        HStack(spacing: 18) {
+                                            Button {
+                                                artModeDimPercentage = max(0, artModeDimPercentage - 10)
+                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                                            } label: {
+                                                Image(systemName: "minus.circle.fill")
                                             }
+                                            .buttonStyle(CustomFocusButtonStyle())
+
+                                            Text("\(artModeDimPercentage)%")
+                                                .font(.headline.monospacedDigit())
+                                                .frame(minWidth: 72)
+
+                                            Button {
+                                                artModeDimPercentage = min(100, artModeDimPercentage + 10)
+                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                                            } label: {
+                                                Image(systemName: "plus.circle.fill")
+                                            }
+                                            .buttonStyle(CustomFocusButtonStyle())
                                         }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 400, alignment: .trailing)
                                     ),
-                                    isOn: artModeLevel != "off"
+                                    isOn: artModeDimPercentage > 0
                                 )
                                 
                                 if artModeLevel == "automatic" {

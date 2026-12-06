@@ -4,24 +4,61 @@ import SwiftUI
 struct SlideshowEffectBrowser: View {
     @Binding var imageEffect: String
     var returnToPurchase = false
+    var launchContext: SlideshowLaunchContext? = nil
+    var albumId: String? = nil
+    var personId: String? = nil
+    var tagId: String? = nil
+    var city: String? = nil
+    var startingIndex: Int = 0
+    var isFavorite = false
+    var isLocked = false
+    var onStart: (() -> Void)? = nil
+    var startsSlideshowOnPlayPause = false
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
     @FocusState private var focusedEffect: SlideshowImageEffect?
+    @FocusState private var startButtonFocused: Bool
     @State private var previewEffect: SlideshowImageEffect?
     @State private var highlightedEffect: SlideshowImageEffect?
     @State private var showingPurchase = false
     @State private var previewID = UUID()
+    @State private var previewLoadCompleted = false
+    @State private var isLaunchingSlideshow = false
     @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: UserDefaultsKeys.slideshowInterval) as? Double ?? 8.0
     @AppStorage(UserDefaultsKeys.slideshowBackgroundColor) private var slideshowBackgroundColor = "white"
     @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = true
     @AppStorage(UserDefaultsKeys.enableSlideshowShuffle) private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.hideImageOverlay) private var hideImageOverlay = true
+    @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
     @State private var showingPerformanceAlert = false
 
-    init(imageEffect: Binding<String>, returnToPurchase: Bool = false) {
+    init(
+        imageEffect: Binding<String>,
+        returnToPurchase: Bool = false,
+        launchContext: SlideshowLaunchContext? = nil,
+        albumId: String? = nil,
+        personId: String? = nil,
+        tagId: String? = nil,
+        city: String? = nil,
+        startingIndex: Int = 0,
+        isFavorite: Bool = false,
+        isLocked: Bool = false,
+        onStart: (() -> Void)? = nil,
+        startsSlideshowOnPlayPause: Bool = false
+    ) {
         self._imageEffect = imageEffect
         self.returnToPurchase = returnToPurchase
+        self.launchContext = launchContext
+        self.albumId = albumId
+        self.personId = personId
+        self.tagId = tagId
+        self.city = city
+        self.startingIndex = startingIndex
+        self.isFavorite = isFavorite
+        self.isLocked = isLocked
+        self.onStart = onStart
+        self.startsSlideshowOnPlayPause = startsSlideshowOnPlayPause
     }
 
     private var selectedEffect: SlideshowImageEffect {
@@ -74,12 +111,24 @@ struct SlideshowEffectBrowser: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ZStack {
                         Color.black
-                        if let previewEffect {
-                            SlideshowView(previewEffect: previewEffect, previewOverlays: !UserDefaults.standard.hideImageOverlay)
+                        if previewLoadCompleted, let previewEffect {
+                            SlideshowView(
+                                albumId: albumId,
+                                personId: personId,
+                                tagId: tagId,
+                                city: city,
+                                startingIndex: startingIndex,
+                                isFavorite: isFavorite,
+                                isLocked: isLocked,
+                                launchContext: launchContext,
+                                previewEffect: previewEffect,
+                                previewOverlays: !UserDefaults.standard.hideImageOverlay
+                            )
                                 .id(previewID)
                                 .allowsHitTesting(false)
                         } else {
-                            ProgressView("Loading preview…").foregroundStyle(.white)
+                            ProgressView(previewLoadCompleted ? "Preparing preview…" : "Loading preview…")
+                                .foregroundStyle(.white)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -103,6 +152,25 @@ struct SlideshowEffectBrowser: View {
                     .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48, alignment: .trailing)
 
                     slideshowSettingsCards
+
+                    if onStart != nil {
+                        Button {
+                            onStart?()
+                            isLaunchingSlideshow = true
+                        } label: {
+                            VStack(spacing: 6) {
+                                Label("Start Slideshow", systemImage: "play.fill")
+                                    .font(.system(size: 28, weight: .bold))
+                                if startsSlideshowOnPlayPause {
+                                    Text("or press Play/Pause")
+                                        .font(.system(size: 20, weight: .medium))
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 72)
+                        }
+                        .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
+                        .focused($startButtonFocused)
+                    }
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.top, 36)
@@ -113,9 +181,28 @@ struct SlideshowEffectBrowser: View {
         .padding(.horizontal, 60)
         .padding(.vertical, 36)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .presentationBackground(.black)
-        .onAppear { focusedEffect = selectedEffect }
+        .onAppear {
+            previewEffect = selectedEffect
+            previewLoadCompleted = true
+            focusedEffect = selectedEffect
+            if startsSlideshowOnPlayPause {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    startButtonFocused = true
+                }
+            }
+        }
+        .onPlayPauseCommand {
+            guard startsSlideshowOnPlayPause else { return }
+            onStart?()
+            isLaunchingSlideshow = true
+        }
+        .onChange(of: artModeDimPercentage) { _, value in
+            UserDefaults.standard.artModeDimPercentage = value
+            UserDefaults.standard.artModeLevel = value == 0 ? "off" : "custom"
+        }
         .task(id: focusedEffect) {
             guard let effect = focusedEffect else { return }
             highlightedEffect = effect
@@ -124,6 +211,18 @@ struct SlideshowEffectBrowser: View {
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled else { return }
             startPreview(effect)
+        }
+        .fullScreenCover(isPresented: $isLaunchingSlideshow) {
+            SlideshowView(
+                albumId: albumId,
+                personId: personId,
+                tagId: tagId,
+                city: city,
+                startingIndex: startingIndex,
+                isFavorite: isFavorite,
+                isLocked: isLocked,
+                launchContext: launchContext
+            )
         }
         .sheet(isPresented: $showingPurchase) { SlideshowPackPurchaseView() }
         .alert("Performance Warning", isPresented: $showingPerformanceAlert) {
@@ -146,7 +245,7 @@ struct SlideshowEffectBrowser: View {
                     } label: {
                         Image(systemName: "minus.circle.fill")
                     }
-                    .buttonStyle(SettingsActionButtonStyle())
+                    .buttonStyle(CustomFocusButtonStyle())
                     Text("\(Int(slideshowInterval))s")
                         .monospacedDigit()
                         .frame(minWidth: 52)
@@ -155,7 +254,7 @@ struct SlideshowEffectBrowser: View {
                     } label: {
                         Image(systemName: "plus.circle.fill")
                     }
-                    .buttonStyle(SettingsActionButtonStyle())
+                    .buttonStyle(CustomFocusButtonStyle())
                 }
                 .font(.system(size: 27, weight: .semibold))
                 .onChange(of: slideshowInterval) { _, value in
@@ -228,6 +327,34 @@ struct SlideshowEffectBrowser: View {
                     UserDefaults.standard.hideImageOverlay = value
                 }
             }
+
+            settingCard(title: "DIM", symbol: "circle.lefthalf.filled") {
+                HStack(spacing: 10) {
+                    Button {
+                        artModeDimPercentage = max(0, artModeDimPercentage - 5)
+                        UserDefaults.standard.artModeDimPercentage = artModeDimPercentage
+                        UserDefaults.standard.artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                    } label: {
+                        Image(systemName: "minus.circle.fill")
+                    }
+                    .buttonStyle(CustomFocusButtonStyle())
+
+                    Text("\(artModeDimPercentage)%")
+                        .font(.system(size: 22, weight: .semibold))
+                        .monospacedDigit()
+                        .frame(minWidth: 70)
+
+                    Button {
+                        artModeDimPercentage = min(100, artModeDimPercentage + 5)
+                        UserDefaults.standard.artModeDimPercentage = artModeDimPercentage
+                        UserDefaults.standard.artModeLevel = "custom"
+                    } label: {
+                        Image(systemName: "plus.circle.fill")
+                    }
+                    .buttonStyle(CustomFocusButtonStyle())
+                }
+                .font(.system(size: 27, weight: .semibold))
+            }
         }
     }
 
@@ -269,7 +396,12 @@ struct SlideshowEffectBrowser: View {
         VStack(spacing: 10) {
             Label(title, systemImage: symbol)
                 .font(.system(size: 18, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
                 .tracking(0.8)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(.secondary)
             content()
                 .font(.system(size: 24, weight: .semibold))
@@ -286,5 +418,6 @@ struct SlideshowEffectBrowser: View {
     private func startPreview(_ effect: SlideshowImageEffect) {
         previewID = UUID()
         previewEffect = effect
+        previewLoadCompleted = true
     }
 }

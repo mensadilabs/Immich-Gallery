@@ -245,7 +245,19 @@ struct TimelineView: View {
         }
         .fullScreenCover(isPresented: $showingSlideshow) {
             if let slideshowLaunchContext {
-                SlideshowView(launchContext: slideshowLaunchContext)
+                SlideshowEffectBrowser(
+                    imageEffect: Binding(
+                        get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                        set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                    ),
+                    launchContext: slideshowLaunchContext,
+                    onStart: {
+                        NotificationCenter.default.post(
+                            name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+                            object: nil
+                        )
+                    }
+                )
             }
         }
         .onPlayPauseCommand {

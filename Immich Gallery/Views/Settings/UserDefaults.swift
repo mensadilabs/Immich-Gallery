@@ -263,6 +263,14 @@ extension UserDefaults {
         get { string(forKey: UserDefaultsKeys.artModeLevel) ?? "off" }
         set { set(newValue, forKey: UserDefaultsKeys.artModeLevel) }
     }
+
+    var artModeDimPercentage: Int {
+        get {
+            guard object(forKey: UserDefaultsKeys.artModeDimPercentage) != nil else { return 35 }
+            return min(max(integer(forKey: UserDefaultsKeys.artModeDimPercentage), 0), 100)
+        }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeDimPercentage) }
+    }
     
     var artModeAutomatic: Bool {
         get { bool(forKey: UserDefaultsKeys.artModeAutomatic) }

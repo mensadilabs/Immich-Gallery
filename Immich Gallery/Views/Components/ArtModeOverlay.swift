@@ -23,11 +23,13 @@ struct ArtModeOverlay: View {
         case .off:
             return 0.0
         case .low:
-            return 0.15 // 15% darkening
+            return 0.15 // Legacy setting: 15% darkening
         case .high:
-            return 0.35 // 35% darkening
+            return 0.35 // Legacy setting: 35% darkening
         case .automatic:
             return automaticOpacity
+        case .custom:
+            return Double(UserDefaults.standard.artModeDimPercentage) / 100
         }
     }
     
@@ -61,6 +63,7 @@ enum ArtModeLevel: String, CaseIterable {
     case low = "low"
     case high = "high"
     case automatic = "automatic"
+    case custom = "custom"
     
     var displayName: String {
         switch self {
@@ -68,6 +71,7 @@ enum ArtModeLevel: String, CaseIterable {
         case .low: return "Low (Always)"
         case .high: return "High (Always)"
         case .automatic: return "Automatic (Time-based)"
+        case .custom: return "Custom"
         }
     }
 }

@@ -56,13 +56,15 @@ struct ExploreDetailView: View {
             }
         }
         .fullScreenCover(isPresented: $slideshowTrigger) {
-            SlideshowView(
-                albumId: nil,
-                personId: nil, 
-                tagId: nil,
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
                 city: city,
-                startingIndex: 0,
-                isFavorite: false
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
             )
         }
         .onAppear(){

@@ -83,6 +83,7 @@ struct SlideshowView: View {
     @State private var isTransitioning = false
     @State private var slideDirection: SlideDirection = .right
     @State private var dominantColor: Color = getBackgroundColor(UserDefaults.standard.slideshowBackgroundColor)
+    @State private var artModeLevel: ArtModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
     @State private var isLoadingAssets = false
     @State private var isLocatingStartingPosition = false
     @State private var hasMoreAssets = true
@@ -388,7 +389,7 @@ struct SlideshowView: View {
                                 )
                                 .overlay(
                                     // Art Mode overlay
-                                    ArtModeOverlay(level: currentArtModeLevel)
+                                    ArtModeOverlay(level: artModeLevel)
                                 )
 
                             // Reflection with performance optimizations
@@ -509,6 +510,7 @@ struct SlideshowView: View {
             slideshowBackgroundColor = newBackgroundColor
 
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
+            artModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
             imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
 

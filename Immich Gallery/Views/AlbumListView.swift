@@ -570,14 +570,17 @@ struct AlbumDetailView: View {
             }
         }
         .fullScreenCover(isPresented: $slideshowTrigger) {
-            SlideshowView(
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
                 albumId: album.id.hasPrefix("smart_") ? nil : album.id,
-                personId: nil,
-                tagId: nil,
-                city: nil,
-                startingIndex: 0,
                 isFavorite: album.id == "smart_favorites",
-                isLocked: album.id == "smart_locked"
+                isLocked: album.id == "smart_locked",
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
             )
         }
         .onAppear(){

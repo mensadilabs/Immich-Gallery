@@ -267,11 +267,24 @@ struct AssetGridView: View {
             let imageAssets = assets.filter { $0.type == .image }
             if let slideshowLaunchAsset {
                 let startingIndex = imageAssets.firstIndex(of: slideshowLaunchAsset) ?? 0
-                if isAllPhotos, let allPhotosSlideshowContext {
-                    SlideshowView(launchContext: allPhotosSlideshowContext)
-                } else {
-                    SlideshowView(albumId: albumId, personId: personId, tagId: tagId, city: city, startingIndex: startingIndex, isFavorite: isFavorite, isLocked: isLocked)
-                }
+                SlideshowEffectBrowser(
+                    imageEffect: Binding(
+                        get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                        set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                    ),
+                    launchContext: isAllPhotos ? allPhotosSlideshowContext : nil,
+                    albumId: isAllPhotos ? nil : albumId,
+                    personId: isAllPhotos ? nil : personId,
+                    tagId: isAllPhotos ? nil : tagId,
+                    city: isAllPhotos ? nil : city,
+                    startingIndex: startingIndex,
+                    isFavorite: isFavorite,
+                    isLocked: isLocked,
+                    onStart: {
+                        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                    },
+                    startsSlideshowOnPlayPause: true
+                )
             }
         }
         .onPlayPauseCommand(perform: {
