@@ -26,6 +26,13 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func multiImageEffectsPrepareTheirInitialComposition() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(SlideshowView.needsInitialCompositionQueue(effect) ==
+                [.shiftingTiles, .coverFlow, .photoWall, .immersive].contains(effect))
+        }
+    }
+
     @Test func storesImmersiveEffect() {
         withDefaults { defaults in
             defaults.slideshowImageEffect = .immersive

@@ -13,12 +13,11 @@ struct SlideshowEffectBrowser: View {
     var isFavorite = false
     var isLocked = false
     var onStart: (() -> Void)? = nil
-    var startsSlideshowOnPlayPause = false
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
     @FocusState private var focusedEffect: SlideshowImageEffect?
-    @FocusState private var startButtonFocused: Bool
+    @State private var selectedEffect: SlideshowImageEffect
     @State private var previewEffect: SlideshowImageEffect?
     @State private var highlightedEffect: SlideshowImageEffect?
     @State private var showingPurchase = false
@@ -44,10 +43,10 @@ struct SlideshowEffectBrowser: View {
         startingIndex: Int = 0,
         isFavorite: Bool = false,
         isLocked: Bool = false,
-        onStart: (() -> Void)? = nil,
-        startsSlideshowOnPlayPause: Bool = false
+        onStart: (() -> Void)? = nil
     ) {
         self._imageEffect = imageEffect
+        self._selectedEffect = State(initialValue: SlideshowImageEffect(rawValue: imageEffect.wrappedValue) ?? .none)
         self.returnToPurchase = returnToPurchase
         self.launchContext = launchContext
         self.albumId = albumId
@@ -58,11 +57,6 @@ struct SlideshowEffectBrowser: View {
         self.isFavorite = isFavorite
         self.isLocked = isLocked
         self.onStart = onStart
-        self.startsSlideshowOnPlayPause = startsSlideshowOnPlayPause
-    }
-
-    private var selectedEffect: SlideshowImageEffect {
-        SlideshowImageEffect(rawValue: imageEffect) ?? .none
     }
 
     var body: some View {
@@ -75,8 +69,8 @@ struct SlideshowEffectBrowser: View {
                             if effect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack {
                                 if returnToPurchase { dismiss() } else { showingPurchase = true }
                             } else {
+                                selectedEffect = effect
                                 imageEffect = effect.rawValue
-                                dismiss()
                             }
                         } label: {
                             HStack {
@@ -108,7 +102,7 @@ struct SlideshowEffectBrowser: View {
                 .frame(width: 360)
                 .focusSection()
 
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .center, spacing: 12) {
                     ZStack {
                         Color.black
                         if previewLoadCompleted, let previewEffect {
@@ -131,7 +125,6 @@ struct SlideshowEffectBrowser: View {
                                 .foregroundStyle(.white)
                         }
                     }
-                    .frame(maxWidth: .infinity)
                     .aspectRatio(16 / 9, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay {
@@ -139,17 +132,7 @@ struct SlideshowEffectBrowser: View {
                             .stroke(.white.opacity(0.35), lineWidth: 2)
                             .allowsHitTesting(false)
                     }
-
-                    ZStack(alignment: .trailing) {
-                        if let effect = highlightedEffect,
-                           effect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack {
-                            Button("Get Immich Gallery+") {
-                                if returnToPurchase { dismiss() } else { showingPurchase = true }
-                            }
-                            .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48, alignment: .trailing)
+                    .frame(maxWidth: .infinity, alignment: .center)
 
                     slideshowSettingsCards
 
@@ -161,18 +144,15 @@ struct SlideshowEffectBrowser: View {
                             VStack(spacing: 6) {
                                 Label("Start Slideshow", systemImage: "play.fill")
                                     .font(.system(size: 28, weight: .bold))
-                                if startsSlideshowOnPlayPause {
-                                    Text("or press Play/Pause")
-                                        .font(.system(size: 20, weight: .medium))
-                                }
+                                Text("or press Play/Pause anywhere to start slideshow")
+                                    .font(.system(size: 20, weight: .medium))
                             }
                             .frame(maxWidth: .infinity, minHeight: 72)
                         }
                         .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
-                        .focused($startButtonFocused)
                     }
             }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .focusSection()
             }
             .frame(maxHeight: .infinity, alignment: .top)
@@ -187,16 +167,21 @@ struct SlideshowEffectBrowser: View {
             previewEffect = selectedEffect
             previewLoadCompleted = true
             focusedEffect = selectedEffect
-            if startsSlideshowOnPlayPause {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    startButtonFocused = true
-                }
-            }
         }
         .onPlayPauseCommand {
-            guard startsSlideshowOnPlayPause else { return }
-            onStart?()
+            guard !isLaunchingSlideshow, !showingPurchase, !showingPerformanceAlert else { return }
+            if let onStart {
+                onStart()
+            } else {
+                NotificationCenter.default.post(
+                    name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+                    object: nil
+                )
+            }
             isLaunchingSlideshow = true
+        }
+        .onChange(of: imageEffect) { _, value in
+            selectedEffect = SlideshowImageEffect(rawValue: value) ?? .none
         }
         .onChange(of: artModeDimPercentage) { _, value in
             UserDefaults.standard.artModeDimPercentage = value

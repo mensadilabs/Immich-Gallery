@@ -142,6 +142,15 @@ struct SlideshowView: View {
         }
     }
 
+    /// Multi-photo compositions need their surrounding images before their
+    /// first frame, even when launched from a focused All Photos asset.
+    static func needsInitialCompositionQueue(_ effect: SlideshowImageEffect) -> Bool {
+        switch effect {
+        case .shiftingTiles, .coverFlow, .photoWall, .immersive: true
+        default: false
+        }
+    }
+
     private var minimumImageQueueDepth: Int {
         switch imageEffect {
         case .immersive: 4
@@ -573,10 +582,19 @@ struct SlideshowView: View {
                 let focusedImageLoaded = await loadImageIntoQueue(asset: launchContext.startingAsset)
 
                 if focusedImageLoaded {
-                    await showFirstImage()
-                    await loadInitialAssets(startingAssetAlreadyDisplayed: true)
-                    await MainActor.run { self.isLocatingStartingPosition = false }
-                    await maintainImageQueue()
+                    if Self.needsInitialCompositionQueue(imageEffect) {
+                        // Keep the focused image at the front, then populate the
+                        // wall/pair/tiles before their initial composition.
+                        await loadInitialAssets(startingAssetAlreadyDisplayed: true)
+                        await MainActor.run { self.isLocatingStartingPosition = false }
+                        await loadInitialImages(continueAcrossPages: true)
+                        await showFirstImage()
+                    } else {
+                        await showFirstImage()
+                        await loadInitialAssets(startingAssetAlreadyDisplayed: true)
+                        await MainActor.run { self.isLocatingStartingPosition = false }
+                        await maintainImageQueue()
+                    }
                 } else {
                     // If the focused original cannot be loaded, fall back to the
                     // normal path so another nearby image can start the slideshow.
@@ -861,21 +879,29 @@ struct SlideshowView: View {
         return "Immich returned HTTP \(statusCode)."
     }
 
-    private func loadInitialImages() async {
+    private func loadInitialImages(continueAcrossPages: Bool = false) async {
         // Standard effects show the first available image promptly. Multi-image
         // effects need a populated queue before composing their initial layout.
-        let target = (imageEffect == .shiftingTiles || imageEffect == .coverFlow || imageEffect == .photoWall || imageEffect == .immersive) ? initialImageTarget : 1
-        let initialAttemptCount = await MainActor.run {
-            min(target == 1 ? 3 : target, self.assetQueue.count)
-        }
-        var loadedCount = 0
+        let target = Self.needsInitialCompositionQueue(imageEffect) ? initialImageTarget : 1
+        var loadedCount = await MainActor.run { self.imageQueue.count }
         var failedAssets: [ImmichAsset] = []
+        var attempts = 0
+        var fetchedPages = 0
+        let maxAttempts = target == 1 ? 3 : target
 
-        for _ in 0..<initialAttemptCount {
-            guard let asset = await MainActor.run(body: { self.assetQueue.first }) else {
-                break
+        while loadedCount < target && attempts < maxAttempts && !Task.isCancelled {
+            if await MainActor.run(body: { self.assetQueue.isEmpty }) {
+                // A focused asset may be at the end of a page. Fetch a bounded
+                // number of following pages rather than constructing an empty wall.
+                guard continueAcrossPages, fetchedPages < 3,
+                      await MainActor.run(body: { self.hasMoreAssets }) else { break }
+                fetchedPages += 1
+                await loadMoreAssets()
+                continue
             }
 
+            guard let asset = await MainActor.run(body: { self.assetQueue.first }) else { break }
+            attempts += 1
             let loaded = await loadImageIntoQueue(asset: asset)
             await MainActor.run {
                 if self.assetQueue.first?.id == asset.id {
@@ -885,7 +911,6 @@ struct SlideshowView: View {
 
             if loaded {
                 loadedCount += 1
-                if loadedCount >= target { break }
             } else {
                 failedAssets.append(asset)
             }

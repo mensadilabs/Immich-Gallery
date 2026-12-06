@@ -282,8 +282,7 @@ struct AssetGridView: View {
                     isLocked: isLocked,
                     onStart: {
                         NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
-                    },
-                    startsSlideshowOnPlayPause: true
+                    }
                 )
             }
         }
