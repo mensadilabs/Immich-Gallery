@@ -60,21 +60,19 @@ struct LockScreenStyleOverlay: View {
                     // Current time in large text
                     Text(formatCurrentTime())
                         .font(.system(size: overlayFontSize(isSlideshowMode ? 100 : 48), weight: .light, design: .default)) // Larger sizes
-                        .foregroundColor(.black)
-                        .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3) // Slightly stronger shadow
+                        .foregroundColor(isSlideshowMode ? .white : .black)
+                        .shadow(color: isSlideshowMode ? .black.opacity(0.6) : .white.opacity(0.6), radius: 6, x: 0, y: 3)
                     
                     // Current date
                     Text(formatCurrentDate())
                         .font(.system(size: overlayFontSize(isSlideshowMode ? 32 : 22), weight: .regular, design: .default)) // Larger sizes
-                        .foregroundColor(.black.opacity(0.95))
-                        .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3)
+                        .foregroundColor(isSlideshowMode ? .white.opacity(0.95) : .black.opacity(0.95))
+                        .shadow(color: isSlideshowMode ? .black.opacity(0.6) : .white.opacity(0.6), radius: 6, x: 0, y: 3)
                 }
                 .padding(.horizontal, 48)
                 .padding(.top, 12)
                 .padding(.bottom, 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.black.opacity(0.6)))
+                .lockScreenOverlayBackground()
             }
             
             Spacer() // Pushes content to the top (or bottom if this is the only spacer)
@@ -117,9 +115,7 @@ struct LockScreenStyleOverlay: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.black.opacity(0.6)))
+            .lockScreenOverlayBackground()
         }
         //        .padding(40) // Overall padding for the entire overlay to push it in from edges
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) // Align content to top right
@@ -221,6 +217,21 @@ struct LockScreenStyleOverlay: View {
     }
 }
 
+
+private extension View {
+    @ViewBuilder
+    func lockScreenOverlayBackground() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        if #available(tvOS 26.0, *) {
+            glassEffect(.clear.tint(.black.opacity(0.2)), in: shape)
+        } else {
+            background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Color.black.opacity(0.2)))
+            }
+        }
+    }
+}
 
 #Preview {
     SlideshowView(albumId: nil, personId: nil, tagId: nil, startingIndex: 0, isFavorite: false)
