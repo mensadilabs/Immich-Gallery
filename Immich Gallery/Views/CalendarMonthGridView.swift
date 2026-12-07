@@ -261,10 +261,8 @@ private struct CalendarMonthDetailView: View {
                 personId: nil,
                 tagId: nil,
                 city: nil,
-                isAllPhotos: false,
                 isFavorite: false,
                 onAssetsLoaded: nil,
-                deepLinkAssetId: nil,
                 allowsSlideshow: false
             )
             .navigationTitle(TimelineView.monthLabel(for: bucket.timeBucket))

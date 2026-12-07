@@ -378,13 +378,9 @@ class AssetService: ObservableObject {
         config: SlideshowConfig,
         cursor: String? = nil,
         limit: Int = 50,
-        isAllPhotos: Bool = false,
         assetType: AssetType? = nil
     ) async throws -> SearchResult {
-        // Use separate sort order for All Photos tab vs everything else
-        let sortOrder = isAllPhotos
-            ? UserDefaults.standard.allPhotosSortOrder
-            : UserDefaults.standard.assetSortOrder
+        let sortOrder = UserDefaults.standard.assetSortOrder
         var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
         if !config.albumIds.isEmpty { filter["albumIds"] = ["any": config.albumIds] }
         if !config.personIds.isEmpty { filter["personIds"] = ["any": config.personIds] }

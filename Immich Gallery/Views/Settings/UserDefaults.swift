@@ -177,11 +177,6 @@ extension UserDefaults {
         set { set(newValue, forKey: UserDefaultsKeys.navigationStyle) }
     }
     
-    var photosViewMode: String {
-        get { string(forKey: UserDefaultsKeys.photosViewMode) ?? "timeline" }
-        set { set(newValue, forKey: UserDefaultsKeys.photosViewMode) }
-    }
-
     var lockupThumbnailMode: String {
         get { string(forKey: UserDefaultsKeys.lockupThumbnailMode) ?? LockupThumbnailMode.current.rawValue }
         set { set(newValue, forKey: UserDefaultsKeys.lockupThumbnailMode) }

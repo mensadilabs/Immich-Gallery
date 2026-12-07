@@ -540,10 +540,8 @@ struct FolderDetailView: View {
                               personId: nil,
                               tagId: nil,
                               city: nil,
-                              isAllPhotos: false,
                               isFavorite: false,
-                              onAssetsLoaded: nil,
-                              deepLinkAssetId: nil)
+                              onAssetsLoaded: nil)
             }
             .navigationTitle(folderTitle)
             .toolbar {

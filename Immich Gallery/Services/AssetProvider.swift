@@ -13,7 +13,6 @@ struct AssetProviderFactory {
         personId: String? = nil,
         tagId: String? = nil,
         city: String? = nil,
-        isAllPhotos: Bool = false,
         isFavorite: Bool = false,
         isLocked: Bool = false,
         folderPath: String? = nil,
@@ -34,7 +33,6 @@ struct AssetProviderFactory {
                 personId: personId,
                 tagId: tagId,
                 city: city,
-                isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
                 folderPath: folderPath,
                 config: config,
@@ -201,18 +199,16 @@ class GeneralAssetProvider: AssetProvider {
     private let personId: String?
     private let tagId: String?
     private let city: String?
-    private let isAllPhotos: Bool
     private let isFavorite: Bool
     private let config: SlideshowConfig?
     private let folderPath: String?
     private let slideshowContext: SlideshowLaunchContext?
     
-    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil, slideshowContext: SlideshowLaunchContext? = nil) {
+    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil, slideshowContext: SlideshowLaunchContext? = nil) {
         self.assetService = assetService
         self.personId = personId
         self.tagId = tagId
         self.city = city
-        self.isAllPhotos = isAllPhotos
         self.isFavorite = isFavorite
         self.config = config
         self.folderPath = folderPath
@@ -226,7 +222,6 @@ class GeneralAssetProvider: AssetProvider {
                 config: config,
                 cursor: cursor,
                 limit: limit,
-                isAllPhotos: isAllPhotos,
                 assetType: assetType
             )
             return result
@@ -248,7 +243,6 @@ class GeneralAssetProvider: AssetProvider {
                 personId: personId,
                 tagId: tagId,
                 city: city,
-                isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
                 folderPath: folderPath,
                 assetType: assetType

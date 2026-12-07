@@ -29,12 +29,10 @@ struct ExploreDetailView: View {
                     personId: nil,
                     tagId: nil,
                     city: city,
-                    isAllPhotos: false,
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.cityAssets = loadedAssets
-                    },
-                    deepLinkAssetId: nil
+                    }
                 )
             }
             .navigationTitle(city)

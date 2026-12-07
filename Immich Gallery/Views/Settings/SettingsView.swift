@@ -95,7 +95,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
     @AppStorage(UserDefaultsKeys.loopVideos) private var loopVideos = false
-    @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
     @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
@@ -371,20 +370,6 @@ struct SettingsView: View {
                                             .buttonStyle(.bordered)
                                         )
                                     )
-                                    SettingsRow(
-                                        icon: "calendar",
-                                        title: "Photos View",
-                                        subtitle: "How the Photos tab displays your library. Timeline groups photos by month and loads each month on demand for better performance on large libraries.",
-                                        content: AnyView(
-                                            Picker("Photos View", selection: $photosViewMode) {
-                                                Text("Grid").tag("grid")
-                                                Text("Timeline").tag("timeline")
-                                            }
-                                                .pickerStyle(.menu)
-                                                .frame(width: 300, alignment: .trailing)
-                                        )
-                                    )
-
                                     SettingsRow(
                                         icon: "photo.on.rectangle",
                                         title: "Lockup Thumbnails",

@@ -54,7 +54,6 @@ struct SlideshowView: View {
             personId: personId,
             tagId: tagId,
             city: city,
-            isAllPhotos: false, // Slideshow doesn't use "All Photos" mode
             isFavorite: isFavorite,
             isLocked: isLocked,
             assetService: assetService,
@@ -673,7 +672,6 @@ struct SlideshowView: View {
                 personId: selection.personId,
                 tagId: selection.tagId,
                 city: selection.city,
-                isAllPhotos: false,
                 isFavorite: selection.isFavorite,
                 assetService: assetService,
                 albumService: albumService,
@@ -684,7 +682,6 @@ struct SlideshowView: View {
                 albumId: nil,
                 personId: nil,
                 tagId: nil,
-                isAllPhotos: false,
                 isFavorite: false,
                 assetService: assetService,
                 albumService: albumService,

@@ -2,7 +2,7 @@
 //  TimelineView.swift
 //  Immich Gallery
 //
-//  A sectioned-by-month alternative to the All Photos grid. Built on the
+//  The Photos tab, sectioned by month. Built on the
 //  Immich timeline buckets API: one cheap call fetches every month + count,
 //  then each month's assets load lazily as its section scrolls into view.
 //  Because the columnar bucket payload is small and month lookups skip the

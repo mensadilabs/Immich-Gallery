@@ -111,10 +111,8 @@ struct ContentView: View {
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage(UserDefaultsKeys.lastSeenVersion) private var lastSeenVersion = ""
     @AppStorage(UserDefaultsKeys.navigationStyle) private var navigationStyle = NavigationStyle.tabs.rawValue
-    @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @State private var searchTabHighlighted = false
     @State private var nearbyBirthdayCount = 0
-    @State private var deepLinkAssetId: String?
     @State private var deepLinkedAsset: ImmichAsset?
     @State private var deepLinkedAssetIndex = 0
     
@@ -152,26 +150,10 @@ struct ContentView: View {
                     // Main app interface
                     TabView(selection: $selectedTab) {
                         if showPhotosTab {
-                            Group {
-                                if photosViewMode == "timeline" {
-                                    TimelineView(
-                                        assetService: assetService,
-                                        authService: authService
-                                    )
-                                } else {
-                                    AssetGridView(
-                                        assetService: assetService,
-                                        authService: authService,
-                                        assetProvider: AssetProviderFactory.createProvider(
-                                            isAllPhotos: true,
-                                            assetService: assetService
-                                        ),
-                                        albumId: nil, personId: nil, tagId: nil, city: nil, isAllPhotos: true, isFavorite: false,
-                                        onAssetsLoaded: nil,
-                                        deepLinkAssetId: deepLinkAssetId
-                                    )
-                                }
-                            }
+                            TimelineView(
+                                assetService: assetService,
+                                authService: authService
+                            )
                             .errorBoundary(context: "Photos Tab")
                             .tabItem {
                                 Image(systemName: TabName.photos.iconName)
@@ -313,9 +295,8 @@ struct ContentView: View {
             if let assetId = notification.userInfo?["assetId"] as? String {
                 print("ContentView: Received OpenAsset notification for asset: \(assetId)")
                 
-                // Switch to Photos tab and set deep link asset ID
+                // Switch to Photos and open the requested asset.
                 selectedTab = TabName.photos.rawValue
-                deepLinkAssetId = assetId
 
                 Task {
                     do {
@@ -324,7 +305,6 @@ struct ContentView: View {
                             guard !isPrivacyLockVisible else { return }
                             deepLinkedAssetIndex = 0
                             deepLinkedAsset = asset
-                            deepLinkAssetId = nil
                         }
                     } catch {
                         print("ContentView: Failed to open deep-linked asset \(assetId): \(error)")
@@ -369,7 +349,6 @@ struct ContentView: View {
                     privacyPINError = nil
                     showingAutoSlideshow = false
                     deepLinkedAsset = nil
-                    deepLinkAssetId = nil
                     showWhatsNew = false
                 }
             @unknown default:
@@ -545,8 +524,7 @@ struct ContentView: View {
     }
     
     /// Kick off the auto-slideshow right after launch when the user has opted in.
-    /// Uses the same root presentation as the inactivity timer, independent of the
-    /// selected Photos view mode.
+    /// Uses the same root presentation as the inactivity timer.
     private func startLaunchSlideshowIfNeeded() {
         guard launchIntoSlideshow else { return }
         print("ContentView: Launch-into-slideshow enabled, starting slideshow")

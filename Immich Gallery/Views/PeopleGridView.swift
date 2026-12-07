@@ -452,12 +452,10 @@ struct PersonPhotosView: View {
                      personId: person.id,
                     tagId: nil,
                     city: nil,
-                    isAllPhotos: false,
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.personAssets = loadedAssets
-                    },
-                    deepLinkAssetId: nil
+                    }
                 )
             }
             .navigationTitle(person.name.isEmpty ? "Unknown Person" : person.name)

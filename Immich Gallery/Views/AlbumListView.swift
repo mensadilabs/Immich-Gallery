@@ -646,13 +646,11 @@ struct AlbumDetailView: View {
                     personId: nil,
                     tagId: nil,
                     city: nil,
-                    isAllPhotos: false,
                     isFavorite: album.id == "smart_favorites",
                     isLocked: album.id == "smart_locked",
                     onAssetsLoaded: { loadedAssets in
                         self.albumAssets = loadedAssets
-                    },
-                    deepLinkAssetId: nil
+                    }
                 )
             }
             .navigationTitle(album.albumName)
