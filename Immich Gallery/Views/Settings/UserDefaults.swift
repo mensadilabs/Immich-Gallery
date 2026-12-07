@@ -31,7 +31,11 @@ enum SlideshowImageEffect: String, CaseIterable {
     }
 
     var requiresSlideshowPack: Bool {
-        self == .shiftingTiles || self == .coverFlow || self == .photoWall
+        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall
+    }
+
+    func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
+        requiresSlideshowPack && !hasSlideshowPack ? .none : self
     }
 }
 

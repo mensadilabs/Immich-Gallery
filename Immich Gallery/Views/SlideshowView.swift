@@ -523,7 +523,7 @@ struct SlideshowView: View {
         .onChange(of: purchaseManager.hasSlideshowPack) { _, hasPack in
             guard previewEffect == nil else { return }
             let selectedEffect = UserDefaults.standard.slideshowImageEffect
-            imageEffect = selectedEffect.requiresSlideshowPack && !hasPack ? .none : selectedEffect
+            imageEffect = selectedEffect.availableForPlayback(hasSlideshowPack: hasPack)
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             // Update all settings if they changed
@@ -535,7 +535,7 @@ struct SlideshowView: View {
             hideImageOverlay = UserDefaults.standard.hideImageOverlay
             artModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
-            imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
+            imageEffect = previewEffect ?? selectedEffect.availableForPlayback(hasSlideshowPack: purchaseManager.hasSlideshowPack)
 
             // Update dominant color if background color setting changed to/from auto
             if imageEffect != .immersive && newBackgroundColor != previousBackgroundColor {
@@ -569,7 +569,7 @@ struct SlideshowView: View {
         loadAssetsTask = Task {
             if previewEffect == nil { await purchaseManager.refreshEntitlements() }
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
-            imageEffect = previewEffect == nil && selectedEffect.requiresSlideshowPack && !purchaseManager.hasSlideshowPack ? .none : selectedEffect
+            imageEffect = previewEffect ?? selectedEffect.availableForPlayback(hasSlideshowPack: purchaseManager.hasSlideshowPack)
             guard !Task.isCancelled, await fetchConfigAndUpdateProvider() else { return }
             await checkIfAlbumIsShared()
 

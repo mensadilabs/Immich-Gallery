@@ -236,7 +236,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Get Immich Gallery+")
                         .font(.headline)
-                    Text("Unlock three slideshow effects")
+                    Text("Unlock four slideshow effects")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

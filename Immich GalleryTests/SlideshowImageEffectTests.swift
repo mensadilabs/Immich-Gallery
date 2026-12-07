@@ -5,7 +5,14 @@ import Testing
 struct SlideshowImageEffectTests {
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
-            #expect(effect.requiresSlideshowPack == [.shiftingTiles, .coverFlow, .photoWall].contains(effect))
+            #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall].contains(effect))
+        }
+    }
+
+    @Test func paidEffectsRequireEntitlementForPlayback() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.availableForPlayback(hasSlideshowPack: true) == effect)
+            #expect(effect.availableForPlayback(hasSlideshowPack: false) == (effect.requiresSlideshowPack ? .none : effect))
         }
     }
 
