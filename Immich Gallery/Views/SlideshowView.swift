@@ -411,10 +411,12 @@ struct SlideshowView: View {
                                         }
                                     }
                                 )
-                                .overlay(
-                                    // Art Mode overlay
-                                    ArtModeOverlay(level: artModeLevel)
-                                )
+                                .overlay {
+                                    // Reflections dim the entire composition separately below.
+                                    if !enableReflectionsInSlideshow {
+                                        ArtModeOverlay(level: artModeLevel)
+                                    }
+                                }
 
                             // Reflection with performance optimizations
                             if enableReflectionsInSlideshow {
@@ -480,6 +482,10 @@ struct SlideshowView: View {
                             .foregroundColor(.gray)
                     }
                 }
+            }
+
+            if enableReflectionsInSlideshow, currentImageData != nil, !isLoading {
+                ArtModeOverlay(level: artModeLevel)
             }
         }
         .task(id: currentAsset?.id) {

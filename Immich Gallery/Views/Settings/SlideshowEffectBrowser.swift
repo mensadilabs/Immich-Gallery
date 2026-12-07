@@ -61,8 +61,11 @@ struct SlideshowEffectBrowser: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top, spacing: 32) {
+        ZStack {
+            previewBackground
+
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 32) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(SlideshowImageEffect.allCases, id: \.self) { effect in
@@ -91,7 +94,7 @@ struct SlideshowEffectBrowser: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                         }
-                        .font(.system(size: 29, weight: effect == selectedEffect ? .semibold : .medium))
+                        .font(.system(size: 29, weight: .bold))
                         .buttonStyle(SettingsActionButtonStyle())
                         .focused($focusedEffect, equals: effect)
                     }
@@ -101,39 +104,16 @@ struct SlideshowEffectBrowser: View {
                         .padding(.vertical, 18)
                 }
                 .frame(width: 360)
+                .background {
+                    effectListGlassSurface
+                }
                 .focusSection()
 
                 VStack(alignment: .center, spacing: 12) {
-                    ZStack {
-                        Color.black
-                        if previewLoadCompleted, let previewEffect {
-                            SlideshowView(
-                                albumId: albumId,
-                                personId: personId,
-                                tagId: tagId,
-                                city: city,
-                                startingIndex: startingIndex,
-                                isFavorite: isFavorite,
-                                isLocked: isLocked,
-                                launchContext: launchContext,
-                                previewEffect: previewEffect,
-                                previewOverlays: !UserDefaults.standard.hideImageOverlay
-                            )
-                                .id(previewID)
-                                .allowsHitTesting(false)
-                        } else {
-                            ProgressView(previewLoadCompleted ? "Preparing preview…" : "Loading preview…")
-                                .foregroundStyle(.white)
-                        }
-                    }
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(.white.opacity(0.35), lineWidth: 2)
-                            .allowsHitTesting(false)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
+                    Color.clear
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .allowsHitTesting(false)
 
                     slideshowSettingsCards
 
@@ -150,17 +130,19 @@ struct SlideshowEffectBrowser: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 72)
                         }
-                        .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
+                        .buttonStyle(ClearGlassActionButtonStyle())
                     }
             }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .focusSection()
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
+            .padding(.horizontal, 60)
+            .padding(.vertical, 36)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.horizontal, 60)
-        .padding(.vertical, 36)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .presentationBackground(.black)
@@ -215,6 +197,56 @@ struct SlideshowEffectBrowser: View {
         } message: {
             Text("Auto background color analyzes each image and may affect performance with large photos.")
         }
+    }
+
+    private var previewBackground: some View {
+        ZStack {
+            Color.black
+            if previewLoadCompleted, let previewEffect {
+                SlideshowView(
+                    albumId: albumId,
+                    personId: personId,
+                    tagId: tagId,
+                    city: city,
+                    startingIndex: startingIndex,
+                    isFavorite: isFavorite,
+                    isLocked: isLocked,
+                    launchContext: launchContext,
+                    previewEffect: previewEffect,
+                    previewOverlays: !hideImageOverlay
+                )
+                .id(previewID)
+            } else {
+                ProgressView(previewLoadCompleted ? "Preparing preview…" : "Loading preview…")
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var effectListGlassSurface: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Color.clear
+            .background {
+                if #available(tvOS 26.0, *) {
+                    Color.clear.glassEffect(.clear.tint(.black.opacity(0.4)), in: shape)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.fill(.black.opacity(0.12)))
+                        .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1))
+                }
+            }
+    }
+
+    private func glassSurface(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return shape
+            .fill(.ultraThinMaterial)
+            .overlay(shape.fill(.black.opacity(0.3)))
+            .overlay(shape.strokeBorder(.white.opacity(0.2), lineWidth: 1))
     }
 
     private var slideshowSettingsCards: some View {
@@ -402,12 +434,41 @@ struct SlideshowEffectBrowser: View {
         .frame(maxWidth: .infinity, minHeight: 108, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .background {
+            glassSurface(cornerRadius: 14)
+        }
     }
 
     private func startPreview(_ effect: SlideshowImageEffect) {
         previewID = UUID()
         previewEffect = effect
         previewLoadCompleted = true
+    }
+}
+
+private struct ClearGlassActionButtonStyle: ButtonStyle {
+    @Environment(\.isFocused) private var isFocused
+
+    @ViewBuilder
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let label = configuration.label
+            .foregroundStyle(isFocused ? Color.black : Color.white)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+
+        label
+            .background {
+                if isFocused {
+                    shape.fill(.white)
+                } else if #available(tvOS 26.0, *) {
+                    Color.clear.glassEffect(.clear.interactive(), in: shape)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                }
+            }
+        .scaleEffect(isFocused ? 1.025 : 1)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
     }
 }
