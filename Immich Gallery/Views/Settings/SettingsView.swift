@@ -313,10 +313,8 @@ struct SettingsView: View {
             }) {
                 Image(systemName: "trash")
                     .foregroundColor(.red)
-                    .font(.title3)
+                    .font(.title2)
                     .padding(8)
-                    .background(Color.red.opacity(0.1))
-                    .cornerRadius(8)
             }
             .buttonStyle(CardButtonStyle())
         }
