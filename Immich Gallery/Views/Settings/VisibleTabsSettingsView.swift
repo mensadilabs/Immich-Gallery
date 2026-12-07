@@ -66,7 +66,7 @@ struct VisibleTabsSettingsView: View {
                                 }
                                 .frame(width: 680)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(SettingsActionButtonStyle())
                             .focused($focusedTab, equals: tab)
                             .disabled(selection.count == 1 && selection.contains(tab))
                             .accessibilityValue(selection.contains(tab) ? "Visible" : "Hidden")
@@ -89,6 +89,7 @@ struct VisibleTabsSettingsView: View {
                         }
                     }
                     .pickerStyle(.menu)
+                    .buttonStyle(SettingsActionButtonStyle())
                     .frame(width: 300, alignment: .trailing)
                 }
                 .frame(width: 680)
@@ -96,19 +97,22 @@ struct VisibleTabsSettingsView: View {
                 .padding(.vertical, 12)
                 .background(Color.white.opacity(0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 14))
+                .focusSection()
 
                 HStack(spacing: 28) {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SettingsActionButtonStyle())
 
                     Button("Done") {
                         onApply(selection, defaultTab)
                         dismiss()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(SettingsActionButtonStyle(isPrimary: true))
                 }
+                .frame(width: 680)
+                .focusSection()
             }
             .padding(.horizontal, 80)
             .padding(.vertical, 50)
