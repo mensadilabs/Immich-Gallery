@@ -30,6 +30,7 @@ struct SlideshowEffectBrowser: View {
     @AppStorage(UserDefaultsKeys.enableSlideshowShuffle) private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.hideImageOverlay) private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
+    @AppStorage(UserDefaultsKeys.artModeLevel) private var artModeLevel = "off"
     @State private var showingPerformanceAlert = false
 
     init(
@@ -183,10 +184,6 @@ struct SlideshowEffectBrowser: View {
         .onChange(of: imageEffect) { _, value in
             selectedEffect = SlideshowImageEffect(rawValue: value) ?? .none
         }
-        .onChange(of: artModeDimPercentage) { _, value in
-            UserDefaults.standard.artModeDimPercentage = value
-            UserDefaults.standard.artModeLevel = value == 0 ? "off" : "custom"
-        }
         .task(id: focusedEffect) {
             guard let effect = focusedEffect else { return }
             highlightedEffect = effect
@@ -319,31 +316,34 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "DIM", symbol: "circle.lefthalf.filled") {
-                HStack(spacing: 10) {
-                    Button {
-                        artModeDimPercentage = max(0, artModeDimPercentage - 5)
-                        UserDefaults.standard.artModeDimPercentage = artModeDimPercentage
-                        UserDefaults.standard.artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                    }
-                    .buttonStyle(CustomFocusButtonStyle())
-
-                    Text("\(artModeDimPercentage)%")
+                if artModeLevel == "automatic" {
+                    Text("Automatic")
                         .font(.system(size: 22, weight: .semibold))
-                        .monospacedDigit()
-                        .frame(minWidth: 70)
+                } else {
+                    HStack(spacing: 10) {
+                        Button {
+                            artModeDimPercentage = max(0, artModeDimPercentage - 5)
+                            UserDefaults.standard.artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                        }
+                        .buttonStyle(CustomFocusButtonStyle())
 
-                    Button {
-                        artModeDimPercentage = min(100, artModeDimPercentage + 5)
-                        UserDefaults.standard.artModeDimPercentage = artModeDimPercentage
-                        UserDefaults.standard.artModeLevel = "custom"
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
+                        Text("\(artModeDimPercentage)%")
+                            .font(.system(size: 22, weight: .semibold))
+                            .monospacedDigit()
+                            .frame(minWidth: 70)
+
+                        Button {
+                            artModeDimPercentage = min(100, artModeDimPercentage + 5)
+                            UserDefaults.standard.artModeLevel = "custom"
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                        }
+                        .buttonStyle(CustomFocusButtonStyle())
                     }
-                    .buttonStyle(CustomFocusButtonStyle())
+                    .font(.system(size: 27, weight: .semibold))
                 }
-                .font(.system(size: 27, weight: .semibold))
             }
         }
     }

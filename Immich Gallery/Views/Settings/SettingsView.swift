@@ -112,11 +112,41 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
     @AppStorage("artModeLevel") private var artModeLevel = "off"
     @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
+    @AppStorage(UserDefaultsKeys.artModeDayDimPercentage) private var artModeDayDimPercentage = 15
+    @AppStorage(UserDefaultsKeys.artModeNightDimPercentage) private var artModeNightDimPercentage = 35
     @AppStorage("artModeDayStart") private var artModeDayStart = 7
     @AppStorage("artModeNightStart") private var artModeNightStart = 20
     @FocusState private var isMinusFocused: Bool
     @FocusState private var isPlusFocused: Bool
     @FocusState private var focusedColor: String?
+
+    private func dimLevelControls(_ percentage: Binding<Int>, label: String, onChange: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                percentage.wrappedValue = max(0, percentage.wrappedValue - 5)
+                onChange?()
+            } label: {
+                Image(systemName: "minus.circle.fill")
+            }
+            .buttonStyle(SettingsActionButtonStyle())
+            .accessibilityLabel("Decrease \(label) dim level")
+
+            Text("\(percentage.wrappedValue)%")
+                .font(.headline.monospacedDigit())
+                .frame(minWidth: 70)
+                .accessibilityLabel("\(label) dim level")
+                .accessibilityValue("\(percentage.wrappedValue) percent")
+
+            Button {
+                percentage.wrappedValue = min(100, percentage.wrappedValue + 5)
+                onChange?()
+            } label: {
+                Image(systemName: "plus.circle.fill")
+            }
+            .buttonStyle(SettingsActionButtonStyle())
+            .accessibilityLabel("Increase \(label) dim level")
+        }
+    }
 
     private var visibleTabs: Set<TabName> {
         var tabs = Set<TabName>()
@@ -418,6 +448,34 @@ struct SettingsView: View {
                                     )
 
                                     SettingsRow(
+                                        icon: "lock.shield",
+                                        title: "Privacy Screen",
+                                        subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
+                                        content: AnyView(
+                                            Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
+                                                if privacyScreenEnabled {
+                                                    privacyScreenEnabled = false
+                                                    privacyScreenPIN = ""
+                                                } else {
+                                                    showingPrivacyPINSetup = true
+                                                }
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .sheet(isPresented: $showingPrivacyPINSetup) {
+                                                PrivacyPINSetupView(
+                                                    onCancel: { showingPrivacyPINSetup = false },
+                                                    onSave: { pin in
+                                                        privacyScreenPIN = pin
+                                                        privacyScreenEnabled = true
+                                                        showingPrivacyPINSetup = false
+                                                    }
+                                                )
+                                            }
+                                        ),
+                                        isOn: privacyScreenEnabled
+                                    )
+
+                                    SettingsRow(
                                         icon: "arrow.left.arrow.right",
                                         title: "Reverse Fullscreen Left/Right",
                                         subtitle: "Flip horizontal navigation in the fullscreen image viewer.",
@@ -587,125 +645,6 @@ struct SettingsView: View {
                                     isOn: autoSlideshowTimeout > 0
                                 )
 
-                                SlideshowSettings(
-                                    slideshowInterval: $slideshowInterval,
-                                    slideshowBackgroundColor: $slideshowBackgroundColor,
-                                    use24HourClock: $use24HourClock,
-                                    hideOverlay: $hideImageOverlay,
-                                    showCurrentTimeWidget: $showCurrentTimeWidget,
-                                    photoDateDisplayMode: $photoDateDisplayMode,
-                                    showLocationOverlay: $showLocationOverlay,
-                                    imageEffect: $slideshowImageEffect,
-                                    enableShuffle: $enableSlideshowShuffle,
-                                    showsEffectPicker: true,
-                                    showsInlineControls: false,
-                                    showsOverlayControls: true,
-                                    isMinusFocused: $isMinusFocused,
-                                    isPlusFocused: $isPlusFocused,
-                                    focusedColor: $focusedColor
-                                )
-                                .onChange(of: slideshowInterval) { _, newValue in
-                                    UserDefaults.standard.set(newValue, forKey: "slideshowInterval")
-                                }
-                            })
-                        }
-                        
-                        // Art Mode Settings Section
-                        SettingsSection(title: "") {
-                            AnyView(VStack(spacing: 12) {
-                                HStack{Badge("Experimental", color: Color.red, minWidth: 200)
-                                    Spacer()
-                                }
-                                SettingsRow(
-                                    icon: "lock.shield",
-                                    title: "Privacy Screen",
-                                    subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
-                                    content: AnyView(
-                                        Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
-                                            if privacyScreenEnabled {
-                                                privacyScreenEnabled = false
-                                                privacyScreenPIN = ""
-                                            } else {
-                                                showingPrivacyPINSetup = true
-                                            }
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .sheet(isPresented: $showingPrivacyPINSetup) {
-                                            PrivacyPINSetupView(
-                                                onCancel: { showingPrivacyPINSetup = false },
-                                                onSave: { pin in
-                                                    privacyScreenPIN = pin
-                                                    privacyScreenEnabled = true
-                                                    showingPrivacyPINSetup = false
-                                                }
-                                            )
-                                        }
-                                    ),
-                                    isOn: privacyScreenEnabled
-                                )
-
-                                SettingsRow(
-                                    icon: "paintbrush",
-                                    title: "Dim Level",
-                                    subtitle: "Set the slideshow image dimming from 0% to 100% in 10% steps",
-                                    content: AnyView(
-                                        HStack(spacing: 18) {
-                                            Button {
-                                                artModeDimPercentage = max(0, artModeDimPercentage - 10)
-                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
-                                            } label: {
-                                                Image(systemName: "minus.circle.fill")
-                                            }
-                                            .buttonStyle(CustomFocusButtonStyle())
-
-                                            Text("\(artModeDimPercentage)%")
-                                                .font(.headline.monospacedDigit())
-                                                .frame(minWidth: 72)
-
-                                            Button {
-                                                artModeDimPercentage = min(100, artModeDimPercentage + 10)
-                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
-                                            } label: {
-                                                Image(systemName: "plus.circle.fill")
-                                            }
-                                            .buttonStyle(CustomFocusButtonStyle())
-                                        }
-                                    ),
-                                    isOn: artModeDimPercentage > 0
-                                )
-                                
-                                if artModeLevel == "automatic" {
-                                    SettingsRow(
-                                        icon: "sun.max",
-                                        title: "Day Mode Start",
-                                        subtitle: "Hour when low dimming begins (0-23)",
-                                        content: AnyView(
-                                            Picker("Day Start", selection: $artModeDayStart) {
-                                                ForEach(0..<24, id: \.self) { hour in
-                                                    Text(String(format: "%02d:00", hour)).tag(hour)
-                                                }
-                                            }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 250, alignment: .trailing)
-                                        )
-                                    )
-                                    
-                                    SettingsRow(
-                                        icon: "moon.stars",
-                                        title: "Night Mode Start",
-                                        subtitle: "Hour when high dimming begins (0-23)",
-                                        content: AnyView(
-                                            Picker("Night Start", selection: $artModeNightStart) {
-                                                ForEach(0..<24, id: \.self) { hour in
-                                                    Text(String(format: "%02d:00", hour)).tag(hour)
-                                                }
-                                            }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 250, alignment: .trailing)
-                                        )
-                                    )
-                                }
-                                
                                 SettingsRow(
                                     icon: "gearshape.fill",
                                     title: "Auto-Start Slideshow Configuration",
@@ -725,6 +664,117 @@ struct SettingsView: View {
                                         }
                                     ),
                                     isOn: autoSlideshowTimeout > 0 || launchIntoSlideshow
+                                )
+
+                                SlideshowSettings(
+                                    slideshowInterval: $slideshowInterval,
+                                    slideshowBackgroundColor: $slideshowBackgroundColor,
+                                    use24HourClock: $use24HourClock,
+                                    hideOverlay: $hideImageOverlay,
+                                    showCurrentTimeWidget: $showCurrentTimeWidget,
+                                    photoDateDisplayMode: $photoDateDisplayMode,
+                                    showLocationOverlay: $showLocationOverlay,
+                                    imageEffect: $slideshowImageEffect,
+                                    enableShuffle: $enableSlideshowShuffle,
+                                    showsEffectPicker: true,
+                                    showsInlineControls: false,
+                                    showsOverlayControls: false,
+                                    isMinusFocused: $isMinusFocused,
+                                    isPlusFocused: $isPlusFocused,
+                                    focusedColor: $focusedColor
+                                )
+                                .onChange(of: slideshowInterval) { _, newValue in
+                                    UserDefaults.standard.set(newValue, forKey: "slideshowInterval")
+                                }
+
+                                SettingsRow(
+                                    icon: "clock",
+                                    title: "Time-Based Dimming",
+                                    subtitle: "Use separate dim levels for day and night.",
+                                    content: AnyView(
+                                        Picker("Time-Based Dimming", selection: Binding(
+                                            get: { artModeLevel == "automatic" },
+                                            set: { enabled in
+                                                artModeLevel = enabled ? "automatic" : (artModeDimPercentage == 0 ? "off" : "custom")
+                                            }
+                                        )) {
+                                            Text("Off").tag(false)
+                                            Text("On").tag(true)
+                                        }
+                                        .pickerStyle(.menu)
+                                        .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: artModeLevel == "automatic"
+                                )
+
+                                if artModeLevel != "automatic" {
+                                    SettingsRow(
+                                        icon: "paintbrush",
+                                        title: "Dim Level",
+                                        subtitle: "Manual dimming from 0% to 100% in 5% steps.",
+                                        content: AnyView(
+                                            dimLevelControls($artModeDimPercentage, label: "Manual") {
+                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                                            }
+                                        ),
+                                        isOn: artModeDimPercentage > 0
+                                    )
+                                }
+
+                                if artModeLevel == "automatic" {
+                                    SettingsRow(
+                                        icon: "sun.max",
+                                        title: "Day Mode",
+                                        subtitle: "Start time and dim level for daytime.",
+                                        content: AnyView(
+                                            HStack(spacing: 24) {
+                                                Picker("Day Start", selection: $artModeDayStart) {
+                                                    ForEach(0..<24, id: \.self) { hour in
+                                                        Text(String(format: "%02d:00", hour)).tag(hour)
+                                                    }
+                                                }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 200, alignment: .trailing)
+                                                dimLevelControls($artModeDayDimPercentage, label: "Day")
+                                            }
+                                        )
+                                    )
+                                    
+                                    SettingsRow(
+                                        icon: "moon.stars",
+                                        title: "Night Mode",
+                                        subtitle: "Start time and dim level for nighttime.",
+                                        content: AnyView(
+                                            HStack(spacing: 24) {
+                                                Picker("Night Start", selection: $artModeNightStart) {
+                                                    ForEach(0..<24, id: \.self) { hour in
+                                                        Text(String(format: "%02d:00", hour)).tag(hour)
+                                                    }
+                                                }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 200, alignment: .trailing)
+                                                dimLevelControls($artModeNightDimPercentage, label: "Night")
+                                            }
+                                        )
+                                    )
+                                }
+
+                                SlideshowSettings(
+                                    slideshowInterval: $slideshowInterval,
+                                    slideshowBackgroundColor: $slideshowBackgroundColor,
+                                    use24HourClock: $use24HourClock,
+                                    hideOverlay: $hideImageOverlay,
+                                    showCurrentTimeWidget: $showCurrentTimeWidget,
+                                    photoDateDisplayMode: $photoDateDisplayMode,
+                                    showLocationOverlay: $showLocationOverlay,
+                                    imageEffect: $slideshowImageEffect,
+                                    enableShuffle: $enableSlideshowShuffle,
+                                    showsEffectPicker: false,
+                                    showsInlineControls: false,
+                                    showsOverlayControls: true,
+                                    isMinusFocused: $isMinusFocused,
+                                    isPlusFocused: $isPlusFocused,
+                                    focusedColor: $focusedColor
                                 )
                             })
                         }

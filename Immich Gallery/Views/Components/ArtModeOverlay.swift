@@ -12,13 +12,23 @@ struct ArtModeOverlay: View {
     let level: ArtModeLevel
     
     var body: some View {
+        if level == .automatic {
+            SwiftUI.TimelineView(.periodic(from: .now, by: 60)) { context in
+                overlay(at: context.date)
+            }
+        } else {
+            overlay(at: Date())
+        }
+    }
+
+    private func overlay(at date: Date) -> some View {
         Rectangle()
-            .fill(Color.black.opacity(overlayOpacity))
-            .allowsHitTesting(false) // Allow touches to pass through
+            .fill(Color.black.opacity(overlayOpacity(at: date)))
+            .allowsHitTesting(false)
             .ignoresSafeArea()
     }
     
-    private var overlayOpacity: Double {
+    private func overlayOpacity(at date: Date) -> Double {
         switch level {
         case .off:
             return 0.0
@@ -27,33 +37,26 @@ struct ArtModeOverlay: View {
         case .high:
             return 0.35 // Legacy setting: 35% darkening
         case .automatic:
-            return automaticOpacity
+            return Self.automaticOpacity(
+                at: date,
+                dayStart: UserDefaults.standard.artModeDayStart,
+                nightStart: UserDefaults.standard.artModeNightStart,
+                dayPercentage: UserDefaults.standard.artModeDayDimPercentage,
+                nightPercentage: UserDefaults.standard.artModeNightDimPercentage
+            )
         case .custom:
             return Double(UserDefaults.standard.artModeDimPercentage) / 100
         }
     }
     
     /// Calculates opacity based on current time and user-defined day/night hours
-    private var automaticOpacity: Double {
-        let calendar = Calendar.current
-        let now = Date()
-        let currentHour = calendar.component(.hour, from: now)
-        
-        let dayStart = UserDefaults.standard.artModeDayStart
-        let nightStart = UserDefaults.standard.artModeNightStart
-        
-        // Determine if it's day or night based on time ranges
-        let isDayTime: Bool
-        
-        if dayStart < nightStart {
-            // Normal case: day 7-20, night 20-7
-            isDayTime = currentHour >= dayStart && currentHour < nightStart
-        } else {
-            // Edge case: crosses midnight (e.g., day 22-6, night 6-22)
-            isDayTime = currentHour >= dayStart || currentHour < nightStart
-        }
-        
-        return isDayTime ? 0.15 : 0.35 // Low opacity for day, high for night
+    static func automaticOpacity(at date: Date, dayStart: Int, nightStart: Int, dayPercentage: Int, nightPercentage: Int, calendar: Calendar = .current) -> Double {
+        let currentHour = calendar.component(.hour, from: date)
+        let isDayTime = dayStart < nightStart
+            ? currentHour >= dayStart && currentHour < nightStart
+            : currentHour >= dayStart || currentHour < nightStart
+        let percentage = isDayTime ? dayPercentage : nightPercentage
+        return Double(min(max(percentage, 0), 100)) / 100
     }
 }
 

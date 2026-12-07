@@ -82,6 +82,8 @@ struct UserDefaultsKeys {
     // Art Mode settings
     static let artModeLevel = "artModeLevel"
     static let artModeDimPercentage = "artModeDimPercentage"
+    static let artModeDayDimPercentage = "artModeDayDimPercentage"
+    static let artModeNightDimPercentage = "artModeNightDimPercentage"
     static let artModeAutomatic = "artModeAutomatic"
     static let artModeDayStart = "artModeDayStart"
     static let artModeNightStart = "artModeNightStart"

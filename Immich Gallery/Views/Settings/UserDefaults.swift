@@ -269,18 +269,28 @@ extension UserDefaults {
         set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeDimPercentage) }
     }
     
+    var artModeDayDimPercentage: Int {
+        get { object(forKey: UserDefaultsKeys.artModeDayDimPercentage) == nil ? 15 : min(max(integer(forKey: UserDefaultsKeys.artModeDayDimPercentage), 0), 100) }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeDayDimPercentage) }
+    }
+
+    var artModeNightDimPercentage: Int {
+        get { object(forKey: UserDefaultsKeys.artModeNightDimPercentage) == nil ? 35 : min(max(integer(forKey: UserDefaultsKeys.artModeNightDimPercentage), 0), 100) }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeNightDimPercentage) }
+    }
+
     var artModeAutomatic: Bool {
         get { bool(forKey: UserDefaultsKeys.artModeAutomatic) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeAutomatic) }
     }
     
     var artModeDayStart: Int {
-        get { integer(forKey: UserDefaultsKeys.artModeDayStart) != 0 ? integer(forKey: UserDefaultsKeys.artModeDayStart) : 7 } // Default 7 AM
+        get { object(forKey: UserDefaultsKeys.artModeDayStart) == nil ? 7 : integer(forKey: UserDefaultsKeys.artModeDayStart) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeDayStart) }
     }
     
     var artModeNightStart: Int {
-        get { integer(forKey: UserDefaultsKeys.artModeNightStart) != 0 ? integer(forKey: UserDefaultsKeys.artModeNightStart) : 20 } // Default 8 PM
+        get { object(forKey: UserDefaultsKeys.artModeNightStart) == nil ? 20 : integer(forKey: UserDefaultsKeys.artModeNightStart) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeNightStart) }
     }
 }
