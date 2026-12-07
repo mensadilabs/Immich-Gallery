@@ -10,7 +10,6 @@ import Foundation
 enum SlideshowImageEffect: String, CaseIterable {
     case none
     case reflections
-    case kenBurns
     case kenBurnsPlus
     case immersive
     case shiftingTiles
@@ -21,12 +20,19 @@ enum SlideshowImageEffect: String, CaseIterable {
         switch self {
         case .none: "None"
         case .reflections: "Reflections"
-        case .kenBurns: "Pan and Zoom"
         case .kenBurnsPlus: "Pan & Zoom+"
         case .immersive: "Immersive"
         case .shiftingTiles: "Shifting Tiles"
         case .coverFlow: "Album Covers"
         case .photoWall: "Photo Wall"
+        }
+    }
+
+    static func fromStoredValue(_ rawValue: String) -> SlideshowImageEffect? {
+        switch rawValue {
+        case "kenBurns": .kenBurnsPlus
+        case "ipodAlbum": .coverFlow
+        default: SlideshowImageEffect(rawValue: rawValue)
         }
     }
 
@@ -142,19 +148,14 @@ extension UserDefaults {
     var slideshowImageEffect: SlideshowImageEffect {
         get {
             if let rawValue = string(forKey: UserDefaultsKeys.slideshowImageEffect),
-               let effect = SlideshowImageEffect(rawValue: rawValue) {
+               let effect = SlideshowImageEffect.fromStoredValue(rawValue) {
                 return effect
-            }
-            // Builds containing the first draft used this temporary value.
-            if string(forKey: UserDefaultsKeys.slideshowImageEffect) == "ipodAlbum" {
-                return .coverFlow
             }
 
             // Preserve the user's existing effect when upgrading from the legacy
             // set of mutually-exclusive Boolean preferences.
             if enableShiftingTiles { return .shiftingTiles }
-            if enableKenBurnsEffect && enableDynamicTransitions { return .kenBurnsPlus }
-            if enableKenBurnsEffect { return .kenBurns }
+            if enableKenBurnsEffect { return .kenBurnsPlus }
             if enableReflectionsInSlideshow { return .reflections }
             return .none
         }

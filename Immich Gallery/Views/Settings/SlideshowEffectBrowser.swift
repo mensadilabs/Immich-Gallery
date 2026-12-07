@@ -47,7 +47,7 @@ struct SlideshowEffectBrowser: View {
         onStart: (() -> Void)? = nil
     ) {
         self._imageEffect = imageEffect
-        self._selectedEffect = State(initialValue: SlideshowImageEffect(rawValue: imageEffect.wrappedValue) ?? .none)
+        self._selectedEffect = State(initialValue: SlideshowImageEffect.fromStoredValue(imageEffect.wrappedValue) ?? .none)
         self.returnToPurchase = returnToPurchase
         self.launchContext = launchContext
         self.albumId = albumId
@@ -164,7 +164,7 @@ struct SlideshowEffectBrowser: View {
             isLaunchingSlideshow = true
         }
         .onChange(of: imageEffect) { _, value in
-            selectedEffect = SlideshowImageEffect(rawValue: value) ?? .none
+            selectedEffect = SlideshowImageEffect.fromStoredValue(value) ?? .none
         }
         .task(id: focusedEffect) {
             guard let effect = focusedEffect else { return }

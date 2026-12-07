@@ -100,6 +100,7 @@ struct SlideshowView: View {
     @State private var shiftingTileImages: [UIImage] = []
     @State private var kenBurnsScale: CGFloat = 1.0
     @State private var kenBurnsOffset: CGSize = .zero
+    @State private var kenBurnsBaseScale: CGFloat = 1
     @State private var enableShuffle: Bool = UserDefaults.standard.enableSlideshowShuffle
     @State private var isSharedAlbum: Bool = false
     @State private var emptyQueueRetryCount = 0
@@ -115,7 +116,7 @@ struct SlideshowView: View {
     }
 
     private var enableReflectionsInSlideshow: Bool { imageEffect == .reflections }
-    private var enableKenBurnsEffect: Bool { imageEffect == .kenBurns || imageEffect == .kenBurnsPlus }
+    private var enableKenBurnsEffect: Bool { imageEffect == .kenBurnsPlus }
     private var enableDynamicTransitions: Bool { imageEffect == .kenBurnsPlus }
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
@@ -338,12 +339,23 @@ struct SlideshowView: View {
                     GeometryReader { geometry in
                         let imageWidth = geometry.size.width * dimensionMultiplier
                         let imageHeight = geometry.size.height * dimensionMultiplier
+                        let photoSize = calculateActualImageSize(
+                            imageSize: imageData.image.size,
+                            containerSize: CGSize(width: imageWidth, height: imageHeight)
+                        )
 
                         VStack(spacing: 0) {
                             // Main image with performance optimizations
                             Image(uiImage: imageData.image)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
+                                .frame(width: photoSize.width, height: photoSize.height)
+                                .scaleEffect(kenBurnsScale * kenBurnsBaseScale)
+                                .offset(x: kenBurnsOffset.width * photoSize.width, y: kenBurnsOffset.height * photoSize.height)
+                                .animation(.linear(duration: slideInterval), value: kenBurnsScale)
+                                .animation(.linear(duration: slideInterval), value: kenBurnsOffset)
+                                .frame(width: photoSize.width, height: photoSize.height)
+                                .clipped()
                                 .frame(width: imageWidth, height: imageHeight)
                                 .drawingGroup() // Enable hardware acceleration for smooth animations
                                 .rotationEffect(isTransitioning ? slideDirection.rotation : .zero)
@@ -352,12 +364,10 @@ struct SlideshowView: View {
                                     axis: slideDirection.rotation3D.axis,
                                     perspective: 0.4
                                 )
-                                .offset(isTransitioning ? slideDirection.offset(for: geometry.size) : kenBurnsOffset)
-                                .scaleEffect(isTransitioning ? slideDirection.scale : kenBurnsScale)
+                                .offset(isTransitioning ? slideDirection.offset(for: geometry.size) : .zero)
+                                .scaleEffect(isTransitioning ? slideDirection.scale : 1)
                                 .opacity(isTransitioning ? slideDirection.opacity : 1.0)
                                 .animation(.easeInOut(duration: slideAnimationDuration), value: isTransitioning)
-                                .animation(.linear(duration: slideInterval), value: kenBurnsScale)
-                                .animation(.linear(duration: slideInterval), value: kenBurnsOffset)
                                 .overlay(
                                     Group {
                                         if (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay {
@@ -1444,10 +1454,13 @@ struct SlideshowView: View {
             // Reset to default values if Ken Burns is disabled
             kenBurnsScale = 1.0
             kenBurnsOffset = .zero
+            kenBurnsBaseScale = 1
             return
         }
 
-        let motion = KenBurnsMotion.random()
+        guard let imageSize = currentImageData?.image.size else { return }
+        let motion = SlideshowMotion.random(for: imageSize)
+        kenBurnsBaseScale = motion.startOffset == motion.endOffset ? 1 : 1.2
         kenBurnsScale = motion.startScale
         kenBurnsOffset = motion.startOffset
 

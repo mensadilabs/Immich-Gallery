@@ -64,11 +64,62 @@ struct SlideshowImageEffectTests {
         #expect(!ImmersiveSlideshowView.canPair(portrait, nil))
     }
 
+    @Test func framedZoomDoesNotPan() {
+        for kind in [SlideshowMotion.Kind.zoomIn, .zoomOut] {
+            let motion = SlideshowMotion.make(for: CGSize(width: 1600, height: 900), kind: kind)
+            #expect(motion.startScale != motion.endScale)
+            #expect(motion.startOffset == .zero)
+            #expect(motion.endOffset == .zero)
+        }
+    }
+
+    @Test func framedPanFollowsPhotoOrientationWithoutZooming() {
+        for kind in [SlideshowMotion.Kind.panForward, .panBackward] {
+            let landscape = SlideshowMotion.make(for: CGSize(width: 1600, height: 900), kind: kind)
+            let portrait = SlideshowMotion.make(for: CGSize(width: 900, height: 1600), kind: kind)
+            for motion in [landscape, portrait] {
+                #expect(motion.startScale == 1)
+                #expect(motion.endScale == 1)
+            }
+            #expect(landscape.startOffset.height == 0 && landscape.endOffset.height == 0)
+            #expect(landscape.startOffset.width == -landscape.endOffset.width)
+            #expect(landscape.startOffset.width != 0)
+            #expect(portrait.startOffset.width == 0 && portrait.endOffset.width == 0)
+            #expect(portrait.startOffset.height == -portrait.endOffset.height)
+            #expect(portrait.startOffset.height != 0)
+        }
+    }
+
+    @Test func framedPanScalesToTheDisplayedPhoto() {
+        let motion = SlideshowMotion.make(for: CGSize(width: 900, height: 1600), kind: .panForward)
+        let size = CGSize(width: 300, height: 600)
+        #expect(motion.offset(at: 0, in: size) == CGSize(width: 0, height: -60))
+        #expect(motion.offset(at: 0.5, in: size) == .zero)
+        #expect(motion.offset(at: 1, in: size) == CGSize(width: 0, height: 60))
+    }
+
     @Test func migratesLegacyShiftingTilesPreference() {
         withDefaults { defaults in
             defaults.enableShiftingTiles = true
 
             #expect(defaults.slideshowImageEffect == .shiftingTiles)
+        }
+    }
+
+    @Test func migratesSavedPlainPanAndZoomToPlus() {
+        withDefaults { defaults in
+            defaults.set("kenBurns", forKey: UserDefaultsKeys.slideshowImageEffect)
+            defaults.enableShiftingTiles = true
+            #expect(defaults.slideshowImageEffect == .kenBurnsPlus)
+            #expect(SlideshowImageEffect.fromStoredValue("kenBurns") == .kenBurnsPlus)
+            #expect(!SlideshowImageEffect.allCases.contains { $0.rawValue == "kenBurns" })
+        }
+    }
+
+    @Test func migratesLegacyPlainPanAndZoomToPlus() {
+        withDefaults { defaults in
+            defaults.enableKenBurnsEffect = true
+            #expect(defaults.slideshowImageEffect == .kenBurnsPlus)
         }
     }
 

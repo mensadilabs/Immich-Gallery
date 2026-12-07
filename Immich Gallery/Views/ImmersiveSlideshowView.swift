@@ -5,11 +5,17 @@ struct ImmersiveSlide: Identifiable {
     let id = UUID()
     let primary: UIImage
     let companion: UIImage?
-    let motion = KenBurnsMotion.random()
+    let motion: SlideshowMotion
     let motionStartedAt = Date()
+
+    init(primary: UIImage, companion: UIImage?) {
+        self.primary = primary
+        self.companion = companion
+        self.motion = SlideshowMotion.random(for: primary.size)
+    }
 }
 
-/// A full-bleed landscape or a pair of uncropped portraits over a photo backdrop.
+/// A full-bleed landscape or framed portraits over a photo backdrop.
 struct ImmersiveSlideshowView: View {
     let slide: ImmersiveSlide
     let outgoingSlide: ImmersiveSlide?
@@ -70,35 +76,34 @@ private struct ImmersiveMovingSlide: View {
         SwiftUI.TimelineView(.animation(paused: reduceMotion)) { context in
             let progress = reduceMotion ? 0 : min(max(context.date.timeIntervalSince(slide.motionStartedAt) / max(duration, 0.1), 0), 1)
             let scale = slide.motion.startScale + (slide.motion.endScale - slide.motion.startScale) * progress
-            let offset = CGSize(
-                width: slide.motion.startOffset.width + (slide.motion.endOffset.width - slide.motion.startOffset.width) * progress,
-                height: slide.motion.startOffset.height + (slide.motion.endOffset.height - slide.motion.startOffset.height) * progress
+            composition(
+                scale: reduceMotion ? 1 : scale,
+                progress: reduceMotion ? 0.5 : progress
             )
-            let displayScale = min(size.width / 1920, size.height / 1080, 1)
-
-            composition
-                // Extra overscan prevents the pan from exposing empty edges.
-                .scaleEffect(reduceMotion ? 1 : scale + 0.03)
-                .offset(reduceMotion ? .zero : CGSize(width: offset.width * displayScale, height: offset.height * displayScale))
-                .frame(width: size.width, height: size.height)
-                .clipped()
+            .frame(width: size.width, height: size.height)
+            .clipped()
         }
     }
 
     @ViewBuilder
-    private var composition: some View {
+    private func composition(scale: CGFloat, progress: CGFloat) -> some View {
         if ImmersiveSlideshowView.isPortrait(slide.primary.size) {
-            portraitComposition
+            portraitComposition(scale: scale, progress: progress)
         } else {
+            // Only pan needs extra overscan to avoid revealing an edge.
+            let isPan = slide.motion.startOffset != slide.motion.endOffset
+            let baseScale: CGFloat = reduceMotion ? 1 : (isPan ? 1.2 : 1.03)
             Image(uiImage: slide.primary)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
                 .frame(width: size.width, height: size.height)
                 .clipped()
+                .scaleEffect(scale * baseScale)
+                .offset(reduceMotion ? .zero : slide.motion.offset(at: progress, in: size))
         }
     }
 
-    private var portraitComposition: some View {
+    private func portraitComposition(scale: CGFloat, progress: CGFloat) -> some View {
         let images = [slide.primary] + (slide.companion.map { [$0] } ?? [])
         let spacing = size.width * 0.012
         let availableWidth = size.width * 0.9 - spacing * CGFloat(images.count - 1)
@@ -122,10 +127,18 @@ private struct ImmersiveMovingSlide: View {
 
             HStack(spacing: spacing) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                    let imageSize = CGSize(width: height * image.size.width / image.size.height, height: height)
+                    let isPan = slide.motion.startOffset != slide.motion.endOffset
+                    // A fixed overscan gives panning room inside the stationary frame.
+                    let baseScale: CGFloat = !reduceMotion && isPan ? 1.2 : 1
+
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)
-                        .frame(width: height * image.size.width / image.size.height, height: height)
+                        .frame(width: imageSize.width, height: imageSize.height)
+                        .scaleEffect(scale * baseScale)
+                        .offset(reduceMotion ? .zero : slide.motion.offset(at: progress, in: imageSize))
+                        .frame(width: imageSize.width, height: imageSize.height)
                         .clipShape(RoundedRectangle(cornerRadius: 10 * size.width / 1920, style: .continuous))
                         .shadow(color: .black.opacity(0.38), radius: 22 * size.width / 1920, y: 8 * size.width / 1920)
                 }
