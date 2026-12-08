@@ -88,12 +88,21 @@ struct SlideshowImageEffectTests {
     }
 
     @Test func origamiAlwaysRequestsPreviewImages() {
+        #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .photoWall, isEffectPreview: false) == .thumbnail)
         #expect(SlideshowView.queuedImageQuality(for: .none, isEffectPreview: false) == .original)
+    }
+
+    @Test func randomAssetRequestsOnlyFillTheNeededBatch() {
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 0, queuedAssets: 0) == 4)
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 1, queuedAssets: 2) == 1)
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 2, queuedAssets: 3) == 0)
+        #expect(SlideshowView.randomAssetRequestSize(target: 16, queuedImages: 0, queuedAssets: 0) == 16)
     }
 
     @Test func origamiPrefersThreeConsecutivePortraits() {

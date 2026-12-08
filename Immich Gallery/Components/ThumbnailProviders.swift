@@ -18,12 +18,12 @@ private func loadSingleThumbnail(
     do {
         let searchResult: SearchResult
         if mode == .random {
-            searchResult = try await assetService.fetchRandomAssets(
+            searchResult = try await assetService.fetchRandomAssets(options: RandomAssetSearchOptions(
                 personIds: personId.map { [$0] },
                 tagIds: tagId.map { [$0] },
                 folderPath: folderPath,
                 limit: 10
-            )
+            ))
         } else {
             searchResult = try await assetService.fetchAssets(
                 cursor: nil,
@@ -108,7 +108,7 @@ class AlbumThumbnailProvider {
 
     private func loadRandomThumbnail(for album: ImmichAlbum) async -> UIImage? {
         do {
-            let searchResult = try await assetService.fetchRandomAssets(albumIds: [album.id], limit: 10)
+            let searchResult = try await assetService.fetchRandomAssets(options: RandomAssetSearchOptions(albumIds: [album.id], limit: 10))
             guard let asset = searchResult.assets.first(where: { $0.type == .image }) else {
                 return nil
             }

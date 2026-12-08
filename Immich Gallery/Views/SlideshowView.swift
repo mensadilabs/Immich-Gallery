@@ -61,9 +61,8 @@ struct SlideshowView: View {
             config: nil
         )
         _assetProvider = State(initialValue: initialProvider)
-        // Keep a stable set of photos across effect previews so cached variants
-        // can be reused even when shuffle is enabled for normal playback.
-        _enableShuffle = State(initialValue: previewEffect == nil && launchContext == nil && UserDefaults.standard.enableSlideshowShuffle)
+        // Keep effect previews stable even when normal playback is shuffled.
+        _enableShuffle = State(initialValue: previewEffect == nil && !isLocked && UserDefaults.standard.enableSlideshowShuffle)
     }
     
 
@@ -138,7 +137,7 @@ struct SlideshowView: View {
         if isEffectPreview { return .preview }
         switch effect {
         case .shiftingTiles, .photoWall: return .thumbnail
-        case .coverFlow, .floating, .origami: return .preview
+        case .coverFlow, .floating, .origami, .immersive: return .preview
         default: return .original
         }
     }
@@ -184,6 +183,11 @@ struct SlideshowView: View {
         case .coverFlow: 3
         default: 2
         }
+    }
+
+    /// Number of random assets needed to fill the next image-loading batch.
+    static func randomAssetRequestSize(target: Int, queuedImages: Int, queuedAssets: Int) -> Int {
+        max(0, target - max(0, queuedImages) - max(0, queuedAssets))
     }
 
     enum SlideDirection: CaseIterable {
@@ -558,7 +562,7 @@ struct SlideshowView: View {
             configureFloatingReduceMotionTimer()
         }
         .onChange(of: UserDefaults.standard.enableSlideshowShuffle) { _, enabled in
-            enableShuffle = enabled && previewEffect == nil && launchContext == nil
+            enableShuffle = enabled && previewEffect == nil && !isLocked
         }
         .onChange(of: purchaseManager.hasSlideshowPack) { _, hasPack in
             guard previewEffect == nil else { return }
@@ -859,7 +863,7 @@ struct SlideshowView: View {
             let imageAssets: [ImmichAsset]
             let hasMore: Bool
             var locatedOffset: Int?
-            if fromStartingIndex, let launchContext {
+            if fromStartingIndex, let launchContext, (!enableShuffle || isSharedAlbum) {
                 guard let located = try await SlideshowStartPosition.find(
                     assetID: launchContext.startingAsset.id,
                     fetchPage: { cursor in
@@ -880,22 +884,31 @@ struct SlideshowView: View {
             } else {
                 let result: SearchResult
                 if enableShuffle && !isSharedAlbum {
-                    // Use random assets for non-shared albums when shuffle is enabled
-                    result = try await assetProvider.fetchRandomAssets(limit: 100)
+                    let target = Self.needsInitialCompositionQueue(imageEffect) ? initialImageTarget : 1
+                    let queuedImages = startingAssetAlreadyDisplayed ? await MainActor.run { self.imageQueue.count } : 0
+                    let count = max(1, target - queuedImages)
+                    result = try await assetProvider.fetchRandomAssets(limit: count, assetType: .image)
                 } else {
                     result = try await assetProvider.fetchAssets(cursor: nil, limit: 100)
                 }
                 imageAssets = result.assets.filter { $0.type == .image }
                 await MainActor.run { self.nextCursor = result.nextPage }
-                hasMore = result.nextPage != nil || (enableShuffle && !isSharedAlbum)
+                hasMore = result.nextPage != nil || (enableShuffle && !isSharedAlbum && !imageAssets.isEmpty)
             }
 
             await MainActor.run {
-                let actualStartingIndex = fromStartingIndex ? (locatedOffset ?? min(startingIndex, max(0, imageAssets.count - 1))) : 0
+                let actualStartingIndex = fromStartingIndex && (!enableShuffle || isSharedAlbum) ? (locatedOffset ?? min(startingIndex, max(0, imageAssets.count - 1))) : 0
                 var assetsToQueue = Array(imageAssets.dropFirst(actualStartingIndex))
-                if startingAssetAlreadyDisplayed,
-                   assetsToQueue.first?.id == launchContext?.startingAsset.id {
-                    assetsToQueue.removeFirst()
+                if startingAssetAlreadyDisplayed, let startingID = launchContext?.startingAsset.id {
+                    if enableShuffle && !isSharedAlbum {
+                        assetsToQueue.removeAll { $0.id == startingID }
+                    } else if assetsToQueue.first?.id == startingID {
+                        assetsToQueue.removeFirst()
+                    }
+                }
+                if enableShuffle && !isSharedAlbum && startingAssetAlreadyDisplayed {
+                    let target = Self.needsInitialCompositionQueue(imageEffect) ? initialImageTarget : 1
+                    assetsToQueue = Array(assetsToQueue.prefix(max(0, target - imageQueue.count)))
                 }
                 self.assetQueue = assetsToQueue
                 self.hasMoreAssets = hasMore
@@ -941,9 +954,10 @@ struct SlideshowView: View {
 
         while loadedCount < target && attempts < maxAttempts && !Task.isCancelled {
             if await MainActor.run(body: { self.assetQueue.isEmpty }) {
-                // A focused asset may be at the end of a page. Fetch a bounded
-                // number of following pages rather than constructing an empty wall.
-                guard continueAcrossPages, fetchedPages < 3,
+                // A focused asset may be at the end of a page, and random
+                // startup batches may need replacement assets after failures.
+                // Bound follow-up fetches to avoid stalling startup indefinitely.
+                guard (continueAcrossPages || (enableShuffle && !isSharedAlbum)), fetchedPages < 3,
                       await MainActor.run(body: { self.hasMoreAssets }) else { break }
                 fetchedPages += 1
                 await loadMoreAssets()
@@ -979,9 +993,9 @@ struct SlideshowView: View {
     private func loadImageIntoQueue(asset: ImmichAsset) async -> Bool {
         guard !Task.isCancelled else { return false }
 
-        // Originals are multi-megabyte, and one stalled download starves the whole
-        // queue. Cap each load at 2x the slide interval, never under 15s so short
-        // intervals don't cut off legitimate loads.
+        // One stalled download starves the whole queue. Cap each load at 2x
+        // the slide interval, never under 15s so short intervals don't cut off
+        // legitimate loads.
         let deadline = max(slideInterval * 2, 15)
         let assetService = self.assetService
         let quality = self.queuedImageQuality
@@ -1181,11 +1195,14 @@ struct SlideshowView: View {
         guard shouldPreload else { return }
 
         let shouldLoadAssets = await MainActor.run {
-            return self.assetQueue.count <= 2 && self.hasMoreAssets && !self.isLoadingAssets && !self.isLocatingStartingPosition
+            let needsAssets = self.enableShuffle && !self.isSharedAlbum
+                ? self.assetQueue.count < self.imageLoadBatchSize
+                : self.assetQueue.count <= 2
+            return needsAssets && self.hasMoreAssets && !self.isLoadingAssets && !self.isLocatingStartingPosition
         }
 
         if shouldLoadAssets {
-            await loadMoreAssets()
+            await loadMoreAssets(randomTarget: imageLoadBatchSize)
         }
 
         // Load images from asset queue
@@ -1652,7 +1669,7 @@ struct SlideshowView: View {
     }
 
 
-    private func loadMoreAssets() async {
+    private func loadMoreAssets(randomTarget: Int? = nil) async {
         // Prevent multiple simultaneous loads
         let shouldLoad = await MainActor.run {
             guard !self.isLoadingAssets && self.hasMoreAssets else {
@@ -1663,13 +1680,24 @@ struct SlideshowView: View {
             return true
         }
 
-        guard shouldLoad, let assetProvider = assetProvider else { return }
+        guard shouldLoad else { return }
+        guard let assetProvider = assetProvider else {
+            await MainActor.run { self.isLoadingAssets = false }
+            return
+        }
 
         do {
             let searchResult: SearchResult
             if enableShuffle && !isSharedAlbum {
-                // Use random assets for non-shared albums when shuffle is enabled
-                searchResult = try await assetProvider.fetchRandomAssets(limit: 100)
+                let count = await MainActor.run {
+                    let target = randomTarget ?? (Self.needsInitialCompositionQueue(self.imageEffect) ? self.initialImageTarget : 1)
+                    return Self.randomAssetRequestSize(target: target, queuedImages: randomTarget == nil ? self.imageQueue.count : 0, queuedAssets: self.assetQueue.count)
+                }
+                guard count > 0 else {
+                    await MainActor.run { self.isLoadingAssets = false }
+                    return
+                }
+                searchResult = try await assetProvider.fetchRandomAssets(limit: count, assetType: .image)
             } else {
                 // Continue from the opaque cursor returned by the previous request.
                 searchResult = try await assetProvider.fetchAssets(cursor: nextCursor, limit: 100)
@@ -1679,7 +1707,7 @@ struct SlideshowView: View {
                 let imageAssets = searchResult.assets.filter { $0.type == .image }
                 self.assetQueue.append(contentsOf: imageAssets)
                 self.nextCursor = searchResult.nextPage
-                self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum)
+                self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum && !imageAssets.isEmpty)
                 self.isLoadingAssets = false
                 print("SlideshowView: Loaded \(imageAssets.count) more assets, total queue: \(self.assetQueue.count)")
             }
