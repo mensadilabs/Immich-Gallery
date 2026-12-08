@@ -103,6 +103,7 @@ struct SlideshowView: View {
     @State private var origamiReplenishmentTask: Task<Void, Never>?
     @State private var origamiReplenishmentID: UUID?
     @State private var floatingPhotos: [CoverFlowPhoto] = []
+    @State private var floatingEntersFromRight = Bool.random()
     @State private var floatingReduceMotionTimer: Timer?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var kenBurnsScale: CGFloat = 1.0
@@ -346,7 +347,7 @@ struct SlideshowView: View {
                         onFeaturedFinished: shufflePhotoWall
                     )
                 } else if imageEffect == .floating, currentImageData != nil {
-                    FloatingSlideshowView(photos: floatingPhotos, nextPhoto: takeNextFloatingPhoto)
+                    FloatingSlideshowView(photos: floatingPhotos, entersFromRight: floatingEntersFromRight, nextPhoto: takeNextFloatingPhoto)
                 } else if imageEffect == .origami, currentImageData != nil {
                     OrigamiSlideshowView(
                         compositionID: origamiCompositionID.uuidString,
@@ -518,7 +519,7 @@ struct SlideshowView: View {
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                     case .floating:
-                        FloatingClockOverlay()
+                        FloatingClockOverlay(entersFromRight: floatingEntersFromRight)
                             .ignoresSafeArea()
                     default:
                         EmptyView()

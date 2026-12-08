@@ -71,6 +71,25 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func floatingClockChangesLaneAndFollowsPhotoDirection() {
+        let size = CGSize(width: 1920, height: 1080)
+        let clockSize = CGSize(width: 560, height: 315)
+        for entersFromRight in [false, true] {
+            var previousLane: Int?
+            for _ in 0..<100 {
+                let path = FloatingClockPath.make(size: size, clockSize: clockSize, entersFromRight: entersFromRight, previousLane: previousLane)
+                #expect(path.lane != previousLane)
+                #expect(path.entersFromRight == entersFromRight)
+                #expect(path.start.y == path.end.y)
+                #expect(path.start.y >= clockSize.height / 2)
+                #expect(path.start.y <= size.height - clockSize.height / 2)
+                #expect(entersFromRight ? path.start.x > size.width : path.start.x < 0)
+                #expect(entersFromRight ? path.end.x < 0 : path.end.x > size.width)
+                previousLane = path.lane
+            }
+        }
+    }
+
     @Test func floatingLanesHaveStableDepthAndIncreasingSpeed() {
         #expect((0..<6).map { FloatingLaneSchedule.lane(for: $0, count: 6) } == [0, 0, 1, 1, 2, 2])
         #expect(FloatingLaneSchedule.duration(for: 0) > FloatingLaneSchedule.duration(for: 1))
@@ -79,6 +98,20 @@ struct SlideshowImageEffectTests {
         #expect(FloatingLaneSchedule.initialProgress(for: 5, count: 6) < 1)
         #expect(FloatingLaneSchedule.delay(sinceLastEntry: 2) == 7)
         #expect(FloatingLaneSchedule.delay(sinceLastEntry: 9) == 0)
+        #expect(FloatingLaneSchedule.photoFadeKeyTimes == [0, 0.04, 0.19, 0.81, 0.96, 1])
+        #expect(FloatingLaneSchedule.photoFadeValues == [0, 0, 1, 1, 0, 0])
+    }
+
+    @Test func floatingPhotoMovementAndFadeLastForTheWholePass() throws {
+        for lane in 0..<FloatingLaneSchedule.laneCount {
+            let group = FloatingLaneSchedule.photoAnimation(from: .zero, to: CGPoint(x: 100, y: 50), lane: lane, initialProgress: 0.4, parentTime: 100)
+            let animations = try #require(group.animations)
+            #expect(animations.count == 2)
+            #expect(group.duration == FloatingLaneSchedule.duration(for: lane))
+            #expect(animations.allSatisfy { $0.duration == group.duration })
+            #expect(group.timeOffset == 0)
+            #expect(abs(group.beginTime - (100 - group.duration * 0.4)) < 0.0001)
+        }
     }
 
     @Test func origamiMotionsUseConsistentDefaultTiming() {

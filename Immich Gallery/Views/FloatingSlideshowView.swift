@@ -6,6 +6,7 @@ import QuartzCore
 /// SwiftUI redraws. The parent keeps the small pool of prepared photos supplied.
 struct FloatingSlideshowView: View {
     let photos: [CoverFlowPhoto]
+    let entersFromRight: Bool
     var paused = false
     var maximumPhotos = 6
     var nextPhoto: ((Set<String>) -> CoverFlowPhoto?)? = nil
@@ -24,7 +25,7 @@ struct FloatingSlideshowView: View {
                         .animation(.easeInOut(duration: 0.4), value: photo.id)
                 }
             } else {
-                FloatingCanvas(photos: photos, paused: paused, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
+                FloatingCanvas(photos: photos, entersFromRight: entersFromRight, paused: paused, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
             }
         }
         .clipped()
@@ -73,6 +74,7 @@ struct FloatingClockCard: View {
 /// Separate transparent clock layer so the shared dimmer stays below it.
 struct FloatingClockOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let entersFromRight: Bool
     var paused = false
 
     var body: some View {
@@ -84,7 +86,7 @@ struct FloatingClockOverlay: View {
                     .padding(70 * scale)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             } else {
-                FloatingClockCanvas(paused: paused)
+                FloatingClockCanvas(entersFromRight: entersFromRight, paused: paused)
             }
         }
         .allowsHitTesting(false)
@@ -92,11 +94,37 @@ struct FloatingClockOverlay: View {
 }
 
 private struct FloatingClockCanvas: UIViewRepresentable {
+    let entersFromRight: Bool
     let paused: Bool
 
-    func makeUIView(context: Context) -> FloatingClockAnimationView { FloatingClockAnimationView() }
+    func makeUIView(context: Context) -> FloatingClockAnimationView { FloatingClockAnimationView(entersFromRight: entersFromRight) }
     func updateUIView(_ view: FloatingClockAnimationView, context: Context) { view.setPaused(paused) }
     static func dismantleUIView(_ view: FloatingClockAnimationView, coordinator: ()) { view.stop() }
+}
+
+/// Choose a different vertical lane for each pass, following the photos' direction.
+struct FloatingClockPath {
+    let start: CGPoint
+    let end: CGPoint
+    let lane: Int
+    let entersFromRight: Bool
+
+    static let laneCount = 5
+
+    static func make(size: CGSize, clockSize: CGSize, entersFromRight: Bool, previousLane: Int? = nil) -> FloatingClockPath {
+        let lanes = (0..<laneCount).filter { $0 != previousLane }
+        let lane = lanes.randomElement() ?? 0
+        let margin = clockSize.width / 2 + 2
+        let verticalMargin = min(size.height / 2, clockSize.height / 2 + min(60, size.height * 0.05))
+        let travelHeight = max(0, size.height - 2 * verticalMargin)
+        let y = verticalMargin + travelHeight * CGFloat(lane) / CGFloat(laneCount - 1)
+        return FloatingClockPath(
+            start: CGPoint(x: entersFromRight ? size.width + margin : -margin, y: y),
+            end: CGPoint(x: entersFromRight ? -margin : size.width + margin, y: y),
+            lane: lane,
+            entersFromRight: entersFromRight
+        )
+    }
 }
 
 private final class FloatingClockAnimationView: UIView {
@@ -104,10 +132,12 @@ private final class FloatingClockAnimationView: UIView {
     private var displaySize = CGSize.zero
     private var isPaused = false
     private var generation = 0
-    private let reverse = Bool.random()
+    private var previousLane: Int?
+    private let entersFromRight: Bool
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(entersFromRight: Bool) {
+        self.entersFromRight = entersFromRight
+        super.init(frame: .zero)
         backgroundColor = .clear
         clipsToBounds = true
         isUserInteractionEnabled = false
@@ -153,16 +183,20 @@ private final class FloatingClockAnimationView: UIView {
     }
 
     private func animate(_ clock: UIView, initialProgress: Double) {
-        let margin = clock.bounds.width / 2 + 2
-        let start = CGPoint(x: reverse ? bounds.width + margin : -margin, y: bounds.height * 0.5)
-        let end = CGPoint(x: reverse ? -margin : bounds.width + margin, y: bounds.height * 0.5)
+        let path = FloatingClockPath.make(
+            size: bounds.size,
+            clockSize: clock.bounds.size,
+            entersFromRight: entersFromRight,
+            previousLane: previousLane
+        )
+        previousLane = path.lane
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        clock.layer.position = end
+        clock.layer.position = path.end
         CATransaction.commit()
         let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(cgPoint: start)
-        animation.toValue = NSValue(cgPoint: end)
+        animation.fromValue = NSValue(cgPoint: path.start)
+        animation.toValue = NSValue(cgPoint: path.end)
         animation.duration = FloatingLaneSchedule.duration(for: 1) * 1.2
         animation.timeOffset = animation.duration * initialProgress
         animation.timingFunction = CAMediaTimingFunction(name: .linear)
@@ -179,12 +213,13 @@ private final class FloatingClockAnimationView: UIView {
 
 private struct FloatingCanvas: UIViewRepresentable {
     let photos: [CoverFlowPhoto]
+    let entersFromRight: Bool
     let paused: Bool
     let maximumPhotos: Int
     let nextPhoto: ((Set<String>) -> CoverFlowPhoto?)?
 
     func makeUIView(context: Context) -> FloatingAnimationView {
-        FloatingAnimationView()
+        FloatingAnimationView(entersFromRight: entersFromRight)
     }
 
     func updateUIView(_ view: FloatingAnimationView, context: Context) {
@@ -219,6 +254,32 @@ struct FloatingLaneSchedule {
     static func delay(sinceLastEntry elapsed: CFTimeInterval) -> CFTimeInterval {
         max(0, minimumGap - max(0, elapsed))
     }
+
+    static let photoFadeKeyTimes: [NSNumber] = [0, 0.04, 0.19, 0.81, 0.96, 1]
+    static let photoFadeValues: [NSNumber] = [0, 0, 1, 1, 0, 0]
+
+    static func photoAnimation(from start: CGPoint, to end: CGPoint, lane: Int, initialProgress: Double, parentTime: CFTimeInterval) -> CAAnimationGroup {
+        let duration = duration(for: lane)
+        let movement = CABasicAnimation(keyPath: "position")
+        movement.fromValue = NSValue(cgPoint: start)
+        movement.toValue = NSValue(cgPoint: end)
+        movement.duration = duration
+        movement.timingFunction = CAMediaTimingFunction(name: .linear)
+
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = photoFadeValues
+        fade.keyTimes = photoFadeKeyTimes
+        fade.duration = duration
+        fade.timingFunction = CAMediaTimingFunction(name: .linear)
+
+        let animation = CAAnimationGroup()
+        animation.animations = [movement, fade]
+        animation.duration = duration
+        // Backdate the group's start instead of using timeOffset: an offset can
+        // wrap to the start of the animation before the transaction completes.
+        animation.beginTime = parentTime - duration * initialProgress
+        return animation
+    }
 }
 
 final class FloatingAnimationView: UIView {
@@ -245,13 +306,14 @@ final class FloatingAnimationView: UIView {
     private var isPaused = false
     private var started = false
     private var stopped = false
-    private let reverse = Bool.random()
+    private let entersFromRight: Bool
     private var lastGlobalEntry: CFTimeInterval?
     private var generation = 0
     private var displaySize = CGSize.zero
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(entersFromRight: Bool) {
+        self.entersFromRight = entersFromRight
+        super.init(frame: .zero)
         backgroundColor = .black
         clipsToBounds = true
         isUserInteractionEnabled = false
@@ -421,8 +483,8 @@ final class FloatingAnimationView: UIView {
         let margin = bounds.width * widths[lane] / 2 + 2
         let left = -margin
         let right = bounds.width + margin
-        let start = CGPoint(x: reverse ? right : left, y: y)
-        let end = CGPoint(x: reverse ? left : right, y: y)
+        let start = CGPoint(x: entersFromRight ? right : left, y: y)
+        let end = CGPoint(x: entersFromRight ? left : right, y: y)
         let photoLayer = CALayer()
         photoLayer.bounds = CGRect(x: 0, y: 0, width: actualWidth, height: height)
         photoLayer.position = end
@@ -436,12 +498,10 @@ final class FloatingAnimationView: UIView {
 
         let key = UUID().uuidString
         active[key] = ActivePhoto(photo: photo, layer: photoLayer, lane: lane)
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(cgPoint: start)
-        animation.toValue = NSValue(cgPoint: end)
-        animation.duration = FloatingLaneSchedule.duration(for: lane)
-        animation.timingFunction = CAMediaTimingFunction(name: .linear)
-        animation.timeOffset = animation.duration * initialProgress
+        let animation = FloatingLaneSchedule.photoAnimation(
+            from: start, to: end, lane: lane, initialProgress: initialProgress,
+            parentTime: photoLayer.convertTime(CACurrentMediaTime(), from: nil)
+        )
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             guard let self, self.generation == token, let entry = self.active.removeValue(forKey: key) else { return }
