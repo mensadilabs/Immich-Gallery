@@ -344,12 +344,12 @@ struct SlideshowEffectBrowser: View {
                     }
             }
 
-            settingCard(title: "OVERLAYS", symbol: "eye") {
+            settingCard(title: "CLOCK", symbol: "clock") {
                 if !(highlightedEffect ?? previewEffect ?? selectedEffect).usesSlideshowOverlays {
                     Text("Not used")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Overlays unavailable for this effect")
+                        .accessibilityLabel("Clock unavailable for this effect")
                 } else {
                     twoStateSwitch(
                         isOn: Binding(
@@ -358,7 +358,7 @@ struct SlideshowEffectBrowser: View {
                         ),
                         offTitle: "Hidden",
                         onTitle: "Shown",
-                        symbol: "eye"
+                        symbol: "clock"
                     )
                     .onChange(of: hideImageOverlay) { _, value in
                         UserDefaults.standard.hideImageOverlay = value

@@ -17,6 +17,7 @@ struct CoverFlowSlideshowView: View {
     let upcoming: [CoverFlowPhoto]
     let slideInterval: TimeInterval
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var currentCoverScale: CGFloat = 1
     @State private var currentCoverOffset: CGSize = .zero
 
@@ -81,8 +82,8 @@ struct CoverFlowSlideshowView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .animation(.spring(response: 0.9, dampingFraction: 0.82), value: current.id)
-        .task(id: current.id) {
+        .animation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.82), value: current.id)
+        .task(id: "\(current.id)-\(reduceMotion)") {
             await animateCurrentCover()
         }
         .accessibilityElement(children: .contain)
@@ -147,8 +148,8 @@ struct CoverFlowSlideshowView: View {
             Image(uiImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .scaleEffect(isCurrent ? currentCoverScale : 1)
-                .offset(isCurrent ? currentCoverOffset : .zero)
+                .scaleEffect(isCurrent && !reduceMotion ? currentCoverScale : 1)
+                .offset(isCurrent && !reduceMotion ? currentCoverOffset : .zero)
 
             LinearGradient(
                 colors: [.white.opacity(0.22), .clear, .black.opacity(0.1)],
@@ -205,6 +206,11 @@ struct CoverFlowSlideshowView: View {
 
     @MainActor
     private func animateCurrentCover() async {
+        guard !reduceMotion else {
+            currentCoverScale = 1
+            currentCoverOffset = .zero
+            return
+        }
         let zoomsIn = Bool.random()
         let startScale: CGFloat = zoomsIn ? 1.01 : 1.1
         let endScale: CGFloat = zoomsIn ? 1.1 : 1.01
@@ -219,9 +225,6 @@ struct CoverFlowSlideshowView: View {
 
         currentCoverScale = startScale
         currentCoverOffset = startOffset
-
-        // Let SwiftUI commit the reset before beginning the slow movement. The
-        // view task is cancelled automatically when the current asset changes.
         await Task.yield()
         guard !Task.isCancelled else { return }
 
