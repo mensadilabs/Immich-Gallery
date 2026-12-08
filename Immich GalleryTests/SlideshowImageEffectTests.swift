@@ -5,7 +5,7 @@ import Testing
 struct SlideshowImageEffectTests {
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
-            #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall].contains(effect))
+            #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
         }
     }
 
@@ -36,8 +36,52 @@ struct SlideshowImageEffectTests {
     @Test func multiImageEffectsPrepareTheirInitialComposition() {
         for effect in SlideshowImageEffect.allCases {
             #expect(SlideshowView.needsInitialCompositionQueue(effect) ==
-                [.shiftingTiles, .coverFlow, .photoWall, .immersive].contains(effect))
+                [.shiftingTiles, .coverFlow, .photoWall, .immersive, .origami, .floating].contains(effect))
         }
+    }
+
+    @Test func floatingLanesHaveStableDepthAndIncreasingSpeed() {
+        #expect((0..<6).map { FloatingLaneSchedule.lane(for: $0, count: 6) } == [0, 0, 1, 1, 2, 2])
+        #expect(FloatingLaneSchedule.duration(for: 0) > FloatingLaneSchedule.duration(for: 1))
+        #expect(FloatingLaneSchedule.duration(for: 1) > FloatingLaneSchedule.duration(for: 2))
+        #expect(FloatingLaneSchedule.initialProgress(for: 0, count: 6) > 0)
+        #expect(FloatingLaneSchedule.initialProgress(for: 5, count: 6) < 1)
+        #expect(FloatingLaneSchedule.delay(sinceLastEntry: 2) == 7)
+        #expect(FloatingLaneSchedule.delay(sinceLastEntry: 9) == 0)
+    }
+
+    @Test func origamiAlwaysRequestsPreviewImages() {
+        #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .photoWall, isEffectPreview: false) == .thumbnail)
+        #expect(SlideshowView.queuedImageQuality(for: .none, isEffectPreview: false) == .original)
+    }
+
+    @Test func origamiConsumesOnlyAvailableCompanions() {
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 1, availableCount: 8) == 0)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 8) == 3)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 2) == 2)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 0) == 0)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 10, availableCount: 8) == 3)
+    }
+
+    @Test func origamiMosaicsMatchTileOrientationAndProtectExtremePhotos() {
+        let portrait = CGSize(width: 900, height: 1600)
+        let landscape = CGSize(width: 1600, height: 900)
+        let aspect: CGFloat = 16.0 / 9.0
+        let portraits = OrigamiSlideshowView.mosaicLayout(imageSizes: [portrait, portrait], screenAspect: aspect)
+        #expect(portraits.tiles.allSatisfy { aspect * $0.width / $0.height < 1 })
+        let landscapes = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, landscape], screenAspect: aspect)
+        #expect(landscapes.tiles.allSatisfy { aspect * $0.width / $0.height > 1 })
+        let mixed = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, portrait, portrait], screenAspect: aspect)
+        let mixedSizes = [landscape, portrait, portrait]
+        for index in mixedSizes.indices {
+            if OrigamiSlideshowView.orientationMismatch(imageSize: mixedSizes[index], tile: mixed.tiles[index], screenAspect: aspect) {
+                #expect(mixed.fits[index])
+            }
+        }
+        let extreme = OrigamiSlideshowView.mosaicLayout(imageSizes: [CGSize(width: 400, height: 3000), landscape], screenAspect: aspect)
+        #expect(extreme.fits[0])
     }
 
     @Test func storesImmersiveEffect() {

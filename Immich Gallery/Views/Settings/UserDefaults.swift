@@ -15,6 +15,8 @@ enum SlideshowImageEffect: String, CaseIterable {
     case shiftingTiles
     case coverFlow
     case photoWall
+    case origami
+    case floating
 
     var displayName: String {
         switch self {
@@ -25,6 +27,8 @@ enum SlideshowImageEffect: String, CaseIterable {
         case .shiftingTiles: "Shifting Tiles"
         case .coverFlow: "Album Covers"
         case .photoWall: "Photo Wall"
+        case .origami: "Origami"
+        case .floating: "Floating"
         }
     }
 
@@ -37,7 +41,7 @@ enum SlideshowImageEffect: String, CaseIterable {
     }
 
     var requiresSlideshowPack: Bool {
-        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall
+        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
     }
 
     func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
