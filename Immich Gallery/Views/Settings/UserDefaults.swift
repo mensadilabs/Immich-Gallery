@@ -44,6 +44,9 @@ enum SlideshowImageEffect: String, CaseIterable {
         self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
     }
 
+    var usesSlideshowDuration: Bool { self != .floating }
+    var usesSlideshowOverlays: Bool { self != .photoWall && self != .shiftingTiles }
+
     func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
         requiresSlideshowPack && !hasSlideshowPack ? .none : self
     }

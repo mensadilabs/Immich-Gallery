@@ -10,7 +10,12 @@ import SwiftUI
 /// Simple overlay view that creates a dimming effect similar to Samsung Frame TV Art Mode
 struct ArtModeOverlay: View {
     let level: ArtModeLevel
-    
+    @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var dimPercentage = 35
+    @AppStorage(UserDefaultsKeys.artModeDayDimPercentage) private var dayDimPercentage = 15
+    @AppStorage(UserDefaultsKeys.artModeNightDimPercentage) private var nightDimPercentage = 35
+    @AppStorage(UserDefaultsKeys.artModeDayStart) private var dayStart = 7
+    @AppStorage(UserDefaultsKeys.artModeNightStart) private var nightStart = 20
+
     var body: some View {
         if level == .automatic {
             SwiftUI.TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -39,13 +44,13 @@ struct ArtModeOverlay: View {
         case .automatic:
             return Self.automaticOpacity(
                 at: date,
-                dayStart: UserDefaults.standard.artModeDayStart,
-                nightStart: UserDefaults.standard.artModeNightStart,
-                dayPercentage: UserDefaults.standard.artModeDayDimPercentage,
-                nightPercentage: UserDefaults.standard.artModeNightDimPercentage
+                dayStart: dayStart,
+                nightStart: nightStart,
+                dayPercentage: dayDimPercentage,
+                nightPercentage: nightDimPercentage
             )
         case .custom:
-            return Double(UserDefaults.standard.artModeDimPercentage) / 100
+            return Double(min(max(dimPercentage, 0), 100)) / 100
         }
     }
     

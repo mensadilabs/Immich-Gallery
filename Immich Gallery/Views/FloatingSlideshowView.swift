@@ -8,7 +8,6 @@ struct FloatingSlideshowView: View {
     let photos: [CoverFlowPhoto]
     var paused = false
     var maximumPhotos = 6
-    var showsClock = false
     var nextPhoto: ((Set<String>) -> CoverFlowPhoto?)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -24,17 +23,8 @@ struct FloatingSlideshowView: View {
                         .transition(.opacity)
                         .animation(.easeInOut(duration: 0.4), value: photo.id)
                 }
-                if showsClock {
-                    GeometryReader { geometry in
-                        FloatingClockCard(scale: min(geometry.size.width / 1920, geometry.size.height / 1080, 1))
-                            .frame(width: 560 * min(geometry.size.width / 1920, geometry.size.height / 1080, 1),
-                                   height: 315 * min(geometry.size.width / 1920, geometry.size.height / 1080, 1))
-                            .padding(70)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    }
-                }
             } else {
-                FloatingCanvas(photos: photos, paused: paused, maximumPhotos: maximumPhotos, showsClock: showsClock, nextPhoto: nextPhoto)
+                FloatingCanvas(photos: photos, paused: paused, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
             }
         }
         .clipped()
@@ -43,7 +33,7 @@ struct FloatingSlideshowView: View {
     }
 }
 
-private struct FloatingClockCard: View {
+struct FloatingClockCard: View {
     let scale: CGFloat
     @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = false
 
@@ -80,11 +70,117 @@ private struct FloatingClockCard: View {
     }
 }
 
+/// Separate transparent clock layer so the shared dimmer stays below it.
+struct FloatingClockOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var paused = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
+            if reduceMotion {
+                FloatingClockCard(scale: scale)
+                    .frame(width: 560 * scale, height: 315 * scale)
+                    .padding(70 * scale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            } else {
+                FloatingClockCanvas(paused: paused)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+private struct FloatingClockCanvas: UIViewRepresentable {
+    let paused: Bool
+
+    func makeUIView(context: Context) -> FloatingClockAnimationView { FloatingClockAnimationView() }
+    func updateUIView(_ view: FloatingClockAnimationView, context: Context) { view.setPaused(paused) }
+    static func dismantleUIView(_ view: FloatingClockAnimationView, coordinator: ()) { view.stop() }
+}
+
+private final class FloatingClockAnimationView: UIView {
+    private var clockHost: UIHostingController<FloatingClockCard>?
+    private var displaySize = CGSize.zero
+    private var isPaused = false
+    private var generation = 0
+    private let reverse = Bool.random()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width > 0, bounds.height > 0, displaySize != bounds.size else { return }
+        stop()
+        displaySize = bounds.size
+        let scale = min(bounds.width / 1920, bounds.height / 1080, 1)
+        let host = UIHostingController(rootView: FloatingClockCard(scale: scale))
+        host.view.backgroundColor = .clear
+        host.view.isUserInteractionEnabled = false
+        host.view.bounds = CGRect(x: 0, y: 0, width: 560 * scale, height: 315 * scale)
+        addSubview(host.view)
+        clockHost = host
+        animate(host.view, initialProgress: 0.42)
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard paused != isPaused else { return }
+        isPaused = paused
+        if paused {
+            layer.timeOffset = layer.convertTime(CACurrentMediaTime(), from: nil)
+            layer.speed = 0
+        } else {
+            let time = layer.timeOffset
+            layer.speed = 1
+            layer.timeOffset = 0
+            layer.beginTime = 0
+            layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - time
+        }
+    }
+
+    func stop() {
+        generation += 1
+        clockHost?.view.layer.removeAllAnimations()
+        clockHost?.view.removeFromSuperview()
+        clockHost = nil
+    }
+
+    private func animate(_ clock: UIView, initialProgress: Double) {
+        let margin = clock.bounds.width / 2 + 2
+        let start = CGPoint(x: reverse ? bounds.width + margin : -margin, y: bounds.height * 0.5)
+        let end = CGPoint(x: reverse ? -margin : bounds.width + margin, y: bounds.height * 0.5)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        clock.layer.position = end
+        CATransaction.commit()
+        let animation = CABasicAnimation(keyPath: "position")
+        animation.fromValue = NSValue(cgPoint: start)
+        animation.toValue = NSValue(cgPoint: end)
+        animation.duration = FloatingLaneSchedule.duration(for: 1) * 1.2
+        animation.timeOffset = animation.duration * initialProgress
+        animation.timingFunction = CAMediaTimingFunction(name: .linear)
+        let token = generation
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self, weak clock] in
+            guard let self, let clock, self.generation == token, self.clockHost?.view === clock else { return }
+            self.animate(clock, initialProgress: 0)
+        }
+        clock.layer.add(animation, forKey: "floating.clock")
+        CATransaction.commit()
+    }
+}
+
 private struct FloatingCanvas: UIViewRepresentable {
     let photos: [CoverFlowPhoto]
     let paused: Bool
     let maximumPhotos: Int
-    let showsClock: Bool
     let nextPhoto: ((Set<String>) -> CoverFlowPhoto?)?
 
     func makeUIView(context: Context) -> FloatingAnimationView {
@@ -92,7 +188,7 @@ private struct FloatingCanvas: UIViewRepresentable {
     }
 
     func updateUIView(_ view: FloatingAnimationView, context: Context) {
-        view.configure(photos: photos, maximumPhotos: maximumPhotos, showsClock: showsClock, nextPhoto: nextPhoto)
+        view.configure(photos: photos, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
         view.setPaused(paused)
     }
 
@@ -147,8 +243,6 @@ final class FloatingAnimationView: UIView {
     private var timer: Timer?
     private var lastEntry: [CFTimeInterval?] = Array(repeating: nil, count: FloatingLaneSchedule.laneCount)
     private var isPaused = false
-    private var showsClock = false
-    private var clockHost: UIHostingController<FloatingClockCard>?
     private var started = false
     private var stopped = false
     private let reverse = Bool.random()
@@ -165,17 +259,13 @@ final class FloatingAnimationView: UIView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func configure(photos: [CoverFlowPhoto], maximumPhotos: Int, showsClock: Bool, nextPhoto: ((Set<String>) -> CoverFlowPhoto?)?) {
+    func configure(photos: [CoverFlowPhoto], maximumPhotos: Int, nextPhoto: ((Set<String>) -> CoverFlowPhoto?)?) {
         let previousID = pool.isEmpty ? nil : pool[cursor % pool.count].id
         var seen = Set<String>()
         pool = photos.filter { seen.insert($0.id).inserted }
         cursor = previousID.flatMap { id in pool.firstIndex { $0.id == id } } ?? 0
         limit = min(8, max(1, maximumPhotos))
         self.nextPhoto = nextPhoto
-        if self.showsClock != showsClock {
-            self.showsClock = showsClock
-            if showsClock { startClockIfReady() } else { removeClock() }
-        }
         let retained = Set(pool.map(\.id)).union(active.values.map { $0.photo.id })
         prepared = prepared.filter { retained.contains($0.key) }
         for photo in pool { prepare(photo) }
@@ -193,7 +283,6 @@ final class FloatingAnimationView: UIView {
         }
         displaySize = bounds.size
         startIfReady()
-        startClockIfReady()
     }
 
     func setPaused(_ paused: Bool) {
@@ -220,7 +309,6 @@ final class FloatingAnimationView: UIView {
         timer?.invalidate()
         timer = nil
         nextPhoto = nil
-        removeClock()
         clearAnimations()
         pool.removeAll()
         prepared.removeAll()
@@ -229,7 +317,6 @@ final class FloatingAnimationView: UIView {
 
     private func clearAnimations() {
         generation += 1
-        removeClock()
         for entry in active.values {
             entry.layer.removeAllAnimations()
             entry.layer.removeFromSuperlayer()
@@ -388,55 +475,6 @@ final class FloatingAnimationView: UIView {
                 if self.started { self.scheduleNextEntry() } else { self.startIfReady() }
             }
         }
-    }
-
-    private func startClockIfReady() {
-        guard showsClock, !stopped, clockHost == nil, bounds.width > 0, bounds.height > 0 else { return }
-        let scale = min(bounds.width / 1920, bounds.height / 1080, 1)
-        let host = UIHostingController(rootView: FloatingClockCard(scale: scale))
-        host.view.backgroundColor = .clear
-        host.view.isUserInteractionEnabled = false
-        let width = 560 * scale
-        let height = 315 * scale
-        host.view.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        host.view.layer.zPosition = 3
-        addSubview(host.view)
-        clockHost = host
-        animateClock(host.view, initialProgress: 0.42)
-    }
-
-    private func animateClock(_ clock: UIView, initialProgress: Double) {
-        guard showsClock, !stopped, clockHost?.view === clock else { return }
-        let margin = clock.bounds.width / 2 + 2
-        let start = CGPoint(x: reverse ? bounds.width + margin : -margin, y: bounds.height * 0.5)
-        let end = CGPoint(x: reverse ? -margin : bounds.width + margin, y: bounds.height * 0.5)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        clock.layer.position = end
-        CATransaction.commit()
-        let animation = CABasicAnimation(keyPath: "position")
-        animation.fromValue = NSValue(cgPoint: start)
-        animation.toValue = NSValue(cgPoint: end)
-        // Cross between the regular lanes rather than obscuring a photo in
-        // the same lane throughout its whole journey.
-        animation.duration = FloatingLaneSchedule.duration(for: 1) * 1.2
-        animation.timeOffset = animation.duration * initialProgress
-        animation.timingFunction = CAMediaTimingFunction(name: .linear)
-        let token = generation
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self, weak clock] in
-            guard let self, let clock, self.generation == token,
-                  self.showsClock, self.clockHost?.view === clock else { return }
-            self.animateClock(clock, initialProgress: 0)
-        }
-        clock.layer.add(animation, forKey: "floating.clock")
-        CATransaction.commit()
-    }
-
-    private func removeClock() {
-        clockHost?.view.layer.removeAllAnimations()
-        clockHost?.view.removeFromSuperview()
-        clockHost = nil
     }
 
     private func requestPhoto() {

@@ -77,6 +77,7 @@ struct CoverFlowSlideshowView: View {
                     }
                     .offset(y: coverSide * 0.05)
                     .zIndex(50)
+
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
@@ -84,7 +85,7 @@ struct CoverFlowSlideshowView: View {
         .task(id: current.id) {
             await animateCurrentCover()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityDescription)
     }
 
@@ -251,5 +252,32 @@ struct CoverFlowSlideshowView: View {
         [displayDate(for: current.asset), displayLocation(for: current.asset)]
             .compactMap { $0 }
             .joined(separator: ", ")
+    }
+}
+
+struct AlbumCoversClock: View {
+    let scale: CGFloat
+    @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = false
+
+    var body: some View {
+        SwiftUI.TimelineView(.periodic(from: .now, by: 30)) { context in
+            HStack(alignment: .firstTextBaseline, spacing: 18 * scale) {
+                Text(time(context.date))
+                    .font(.system(size: 40 * scale, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                    .font(.system(size: 27 * scale, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.85), radius: 8 * scale, y: 3 * scale)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func time(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = use24HourClock ? "HH:mm" : "h:mm a"
+        return formatter.string(from: date)
     }
 }

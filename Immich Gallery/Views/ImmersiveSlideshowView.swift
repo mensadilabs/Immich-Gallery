@@ -21,8 +21,6 @@ struct ImmersiveSlideshowView: View {
     let outgoingSlide: ImmersiveSlide?
     let incomingOpacity: Double
     let motionDuration: TimeInterval
-    let showsClock: Bool
-    let artModeLevel: ArtModeLevel
 
     static func isPortrait(_ size: CGSize) -> Bool {
         size.width > 0 && size.height > 0 && size.width < size.height
@@ -36,7 +34,6 @@ struct ImmersiveSlideshowView: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let scale = min(size.width / 1920, size.height / 1080, 1)
 
             ZStack {
                 if let outgoingSlide {
@@ -44,15 +41,6 @@ struct ImmersiveSlideshowView: View {
                 }
                 animatedComposition(slide, size: size)
                     .opacity(outgoingSlide == nil ? 1 : incomingOpacity)
-
-                ArtModeOverlay(level: artModeLevel)
-
-                if showsClock {
-                    ImmersiveClock(scale: scale)
-                        .padding(.top, 66 * scale)
-                        .padding(.trailing, 80 * scale)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                }
             }
             .frame(width: size.width, height: size.height)
             .clipped()

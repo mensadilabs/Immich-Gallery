@@ -252,31 +252,43 @@ struct SlideshowEffectBrowser: View {
     private var slideshowSettingsCards: some View {
         HStack(alignment: .center, spacing: 14) {
             settingCard(title: "DURATION", symbol: "timer") {
-                HStack(spacing: 10) {
-                    Button {
-                        slideshowInterval = max(1, slideshowInterval - 1)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
+                if !(highlightedEffect ?? previewEffect ?? selectedEffect).usesSlideshowDuration {
+                    VStack(spacing: 4) {
+                        Text("Not used")
+                            .font(.system(size: 22, weight: .semibold))
+                        Text("Continuous motion")
+                            .font(.system(size: 16, weight: .medium))
                     }
-                    .buttonStyle(CustomFocusButtonStyle())
-                    Text("\(Int(slideshowInterval))s")
-                        .monospacedDigit()
-                        .frame(minWidth: 52)
-                    Button {
-                        slideshowInterval = min(60, slideshowInterval + 1)
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Duration unavailable. Floating uses continuous motion.")
+                } else {
+                    HStack(spacing: 10) {
+                        Button {
+                            slideshowInterval = max(1, slideshowInterval - 1)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                        }
+                        .buttonStyle(CustomFocusButtonStyle())
+                        Text("\(Int(slideshowInterval))s")
+                            .monospacedDigit()
+                            .frame(minWidth: 52)
+                        Button {
+                            slideshowInterval = min(60, slideshowInterval + 1)
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                        }
+                        .buttonStyle(CustomFocusButtonStyle())
                     }
-                    .buttonStyle(CustomFocusButtonStyle())
-                }
-                .font(.system(size: 27, weight: .semibold))
-                .onChange(of: slideshowInterval) { _, value in
-                    UserDefaults.standard.set(value, forKey: UserDefaultsKeys.slideshowInterval)
+                    .font(.system(size: 27, weight: .semibold))
+                    .onChange(of: slideshowInterval) { _, value in
+                        UserDefaults.standard.set(value, forKey: UserDefaultsKeys.slideshowInterval)
+                    }
                 }
             }
 
             settingCard(title: "BACKGROUND", symbol: "paintpalette.fill") {
-                if highlightedEffect == .immersive {
+                if highlightedEffect == .immersive || highlightedEffect == .origami {
                     Text("Photo blur")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -333,17 +345,24 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "OVERLAYS", symbol: "eye") {
-                twoStateSwitch(
-                    isOn: Binding(
-                        get: { !hideImageOverlay },
-                        set: { hideImageOverlay = !$0 }
-                    ),
-                    offTitle: "Hidden",
-                    onTitle: "Shown",
-                    symbol: "eye"
-                )
-                .onChange(of: hideImageOverlay) { _, value in
-                    UserDefaults.standard.hideImageOverlay = value
+                if !(highlightedEffect ?? previewEffect ?? selectedEffect).usesSlideshowOverlays {
+                    Text("Not used")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Overlays unavailable for this effect")
+                } else {
+                    twoStateSwitch(
+                        isOn: Binding(
+                            get: { !hideImageOverlay },
+                            set: { hideImageOverlay = !$0 }
+                        ),
+                        offTitle: "Hidden",
+                        onTitle: "Shown",
+                        symbol: "eye"
+                    )
+                    .onChange(of: hideImageOverlay) { _, value in
+                        UserDefaults.standard.hideImageOverlay = value
+                    }
                 }
             }
 

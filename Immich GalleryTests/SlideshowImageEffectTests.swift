@@ -9,6 +9,25 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func floatingIsTheOnlyEffectWithoutDurationControl() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.usesSlideshowDuration == (effect != .floating))
+        }
+    }
+
+    @Test func sharedDimmingOnlyAppliesDuringSlideshowPlayback() {
+        #expect(SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: false))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: true))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: false, isLoading: false))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: false, isLoading: true))
+    }
+
+    @Test func onlyEffectsWithOverlaySupportEnableItsControl() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.usesSlideshowOverlays == ![.photoWall, .shiftingTiles].contains(effect))
+        }
+    }
+
     @Test func paidEffectsRequireEntitlementForPlayback() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.availableForPlayback(hasSlideshowPack: true) == effect)

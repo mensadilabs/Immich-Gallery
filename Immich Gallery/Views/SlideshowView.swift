@@ -131,6 +131,10 @@ struct SlideshowView: View {
         (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay && UserDefaults.standard.showCurrentTimeWidget
     }
 
+    static func shouldApplySlideshowDimming(hasImage: Bool, isLoading: Bool) -> Bool {
+        hasImage && !isLoading
+    }
+
     private var queuedImageQuality: AssetImageQuality {
         Self.queuedImageQuality(for: imageEffect, isEffectPreview: previewEffect != nil)
     }
@@ -343,8 +347,7 @@ struct SlideshowView: View {
                         onFeaturedFinished: shufflePhotoWall
                     )
                 } else if imageEffect == .floating, currentImageData != nil {
-                    FloatingSlideshowView(photos: floatingPhotos, showsClock: showsSlideshowClock, nextPhoto: takeNextFloatingPhoto)
-                        .overlay { ArtModeOverlay(level: artModeLevel) }
+                    FloatingSlideshowView(photos: floatingPhotos, nextPhoto: takeNextFloatingPhoto)
                 } else if imageEffect == .origami, currentImageData != nil {
                     OrigamiSlideshowView(
                         compositionID: origamiCompositionID.uuidString,
@@ -352,27 +355,12 @@ struct SlideshowView: View {
                         onTransitionFinished: { startAutoAdvance() }
                     )
                     .ignoresSafeArea()
-                    .overlay { ArtModeOverlay(level: artModeLevel) }
-                    .overlay {
-                        if showsSlideshowClock {
-                            GeometryReader { geometry in
-                                let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
-                                ImmersiveClock(scale: scale)
-                                    .padding(.top, 66 * scale)
-                                    .padding(.trailing, 80 * scale)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            }
-                            .allowsHitTesting(false)
-                        }
-                    }
                 } else if imageEffect == .immersive, let immersiveSlide {
                     ImmersiveSlideshowView(
                         slide: immersiveSlide,
                         outgoingSlide: immersiveOutgoingSlide,
                         incomingOpacity: immersiveIncomingOpacity,
-                        motionDuration: slideInterval + 1.5,
-                        showsClock: showsSlideshowClock,
-                        artModeLevel: artModeLevel
+                        motionDuration: slideInterval + 1.5
                     )
                 } else if let imageData = currentImageData {
                     GeometryReader { geometry in
@@ -460,12 +448,6 @@ struct SlideshowView: View {
                                         }
                                     }
                                 )
-                                .overlay {
-                                    // Reflections dim the entire composition separately below.
-                                    if !enableReflectionsInSlideshow {
-                                        ArtModeOverlay(level: artModeLevel)
-                                    }
-                                }
 
                             // Reflection with performance optimizations
                             if enableReflectionsInSlideshow {
@@ -533,8 +515,37 @@ struct SlideshowView: View {
                 }
             }
 
-            if enableReflectionsInSlideshow, currentImageData != nil, !isLoading {
+            if Self.shouldApplySlideshowDimming(hasImage: currentImageData != nil, isLoading: isLoading) {
                 ArtModeOverlay(level: artModeLevel)
+
+                if showsSlideshowClock {
+                    switch imageEffect {
+                    case .immersive, .origami:
+                        GeometryReader { geometry in
+                            let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
+                            ImmersiveClock(scale: scale)
+                                .padding(.top, 66 * scale)
+                                .padding(.trailing, 80 * scale)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        }
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    case .coverFlow:
+                        GeometryReader { geometry in
+                            let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
+                            AlbumCoversClock(scale: scale)
+                                .padding(.bottom, 64 * scale)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        }
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                    case .floating:
+                        FloatingClockOverlay()
+                            .ignoresSafeArea()
+                    default:
+                        EmptyView()
+                    }
+                }
             }
         }
         .task(id: currentAsset?.id) {
