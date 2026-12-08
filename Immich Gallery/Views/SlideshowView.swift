@@ -127,6 +127,9 @@ struct SlideshowView: View {
     private var enableDynamicTransitions: Bool { imageEffect == .kenBurnsPlus }
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
+    private var showsSlideshowClock: Bool {
+        (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay && UserDefaults.standard.showCurrentTimeWidget
+    }
 
     private var queuedImageQuality: AssetImageQuality {
         Self.queuedImageQuality(for: imageEffect, isEffectPreview: previewEffect != nil)
@@ -350,13 +353,25 @@ struct SlideshowView: View {
                     )
                     .ignoresSafeArea()
                     .overlay { ArtModeOverlay(level: artModeLevel) }
+                    .overlay {
+                        if showsSlideshowClock {
+                            GeometryReader { geometry in
+                                let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
+                                ImmersiveClock(scale: scale)
+                                    .padding(.top, 66 * scale)
+                                    .padding(.trailing, 80 * scale)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
                 } else if imageEffect == .immersive, let immersiveSlide {
                     ImmersiveSlideshowView(
                         slide: immersiveSlide,
                         outgoingSlide: immersiveOutgoingSlide,
                         incomingOpacity: immersiveIncomingOpacity,
                         motionDuration: slideInterval + 1.5,
-                        showsClock: (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay && UserDefaults.standard.showCurrentTimeWidget,
+                        showsClock: showsSlideshowClock,
                         artModeLevel: artModeLevel
                     )
                 } else if let imageData = currentImageData {

@@ -147,7 +147,7 @@ private struct ImmersiveMovingSlide: View {
     }
 }
 
-private struct ImmersiveClock: View {
+struct ImmersiveClock: View {
     let scale: CGFloat
     @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = false
 

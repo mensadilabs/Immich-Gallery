@@ -90,7 +90,25 @@ struct SlideshowImageEffectTests {
             }
         }
         let extreme = OrigamiSlideshowView.mosaicLayout(imageSizes: [CGSize(width: 400, height: 3000), landscape], screenAspect: aspect)
-        #expect(extreme.fits[0])
+        #expect(extreme.fits[0] || OrigamiSlideshowView.visibleFraction(imageSize: CGSize(width: 400, height: 3000), tile: extreme.tiles[0], screenAspect: aspect) >= 0.85)
+    }
+
+    @Test func origamiAdaptiveMosaicsReduceWastedSpace() {
+        let sizes = [CGSize(width: 900, height: 1600), CGSize(width: 1200, height: 1600)]
+        let aspect: CGFloat = 16.0 / 9.0
+        let adaptive = OrigamiSlideshowView.mosaicLayout(imageSizes: sizes, screenAspect: aspect)
+        let fixed = OrigamiSlideshowView.mosaicLayout(imageSizes: sizes, screenAspect: aspect,
+                                                       options: OrigamiSlideshowView.layoutOptions(sizes.count))
+        #expect(adaptive.cropScore < fixed.cropScore)
+        #expect(abs(adaptive.tiles.reduce(0) { $0 + $1.width * $1.height } - 1) < 0.000001)
+        #expect(adaptive.tiles.allSatisfy { $0.minX >= 0 && $0.minY >= 0 && $0.maxX <= 1.000001 && $0.maxY <= 1.000001 })
+
+        let mixed = OrigamiSlideshowView.mosaicLayout(imageSizes: [CGSize(width: 1600, height: 900), sizes[0], sizes[0]], screenAspect: aspect)
+        for (index, size) in [CGSize(width: 1600, height: 900), sizes[0], sizes[0]].enumerated() {
+            if OrigamiSlideshowView.orientationMismatch(imageSize: size, tile: mixed.tiles[index], screenAspect: aspect) {
+                #expect(mixed.fits[index])
+            }
+        }
     }
 
     @Test func storesImmersiveEffect() {

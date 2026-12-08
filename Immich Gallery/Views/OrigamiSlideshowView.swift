@@ -98,15 +98,75 @@ extension OrigamiSlideshowView {
         }
     }
 
+    /// Candidate layouts sized to the images, in addition to the fixed mosaic
+    /// templates. Matching widths/heights reduces blurred margins without
+    /// forcing a tighter crop. Rectangles use normalized screen coordinates.
+    static func adaptiveLayoutOptions(imageSizes: [CGSize], screenAspect: CGFloat) -> [[CGRect]] {
+        guard (2...4).contains(imageSizes.count), screenAspect.isFinite, screenAspect > 0,
+              imageSizes.allSatisfy({ $0.width.isFinite && $0.height.isFinite && $0.width > 0 && $0.height > 0 }) else { return [] }
+        let ratios = imageSizes.map { $0.width / $0.height }
+        func partitions(_ count: Int) -> [[Int]] {
+            guard count > 0 else { return [[]] }
+            return (1...count).flatMap { first in partitions(count - first).map { [first] + $0 } }
+        }
+        var result: [[CGRect]] = []
+        for groups in partitions(ratios.count) {
+            var index = 0
+            let rows: [[CGFloat]] = groups.map { count in
+                defer { index += count }
+                return Array(ratios[index..<(index + count)])
+            }
+            // Side-by-side photos share a height; their widths follow aspect.
+            let rowWeights = rows.map { 1 / $0.reduce(0, +) }
+            let rowTotal = rowWeights.reduce(0, +)
+            var y: CGFloat = 0
+            var rowTiles: [CGRect] = []
+            for (row, weight) in zip(rows, rowWeights) {
+                let height = weight / rowTotal
+                let total = row.reduce(0, +)
+                var x: CGFloat = 0
+                for ratio in row {
+                    let width = ratio / total
+                    rowTiles.append(CGRect(x: x, y: y, width: width, height: height))
+                    x += width
+                }
+                y += height
+            }
+            result.append(rowTiles)
+
+            // Stacked photos share a width; their heights follow inverse aspect.
+            let columnWeights = rows.map { 1 / $0.reduce(CGFloat.zero) { $0 + 1 / $1 } }
+            let columnTotal = columnWeights.reduce(0, +)
+            var x: CGFloat = 0
+            var columnTiles: [CGRect] = []
+            for (column, weight) in zip(rows, columnWeights) {
+                let width = weight / columnTotal
+                let total = column.reduce(CGFloat.zero) { $0 + 1 / $1 }
+                var y: CGFloat = 0
+                for ratio in column {
+                    let height = (1 / ratio) / total
+                    columnTiles.append(CGRect(x: x, y: y, width: width, height: height))
+                    y += height
+                }
+                x += width
+            }
+            result.append(columnTiles)
+        }
+        // Avoid creating sliver-like tiles for extreme panoramas or portraits;
+        // those photos can instead use the existing fit-and-blur fallback.
+        return result.filter { layout in
+            layout.allSatisfy { $0.width >= 0.12 && $0.height >= 0.12 }
+        }
+    }
+
     /// Prefer orientation-compatible tiles, then maximize the visible fraction
     /// of every photo. Try all assignments (at most 4!) and break ties randomly.
     static func mosaicLayout(imageSizes: [CGSize], screenAspect: CGFloat, options: [[CGRect]]? = nil) -> MosaicLayout {
         guard !imageSizes.isEmpty else { return MosaicLayout(tiles: [], fits: [], cropScore: 0) }
         let aspect = screenAspect.isFinite && screenAspect > 0 ? screenAspect : 16.0 / 9.0
-        let layouts = options ?? layoutOptions(imageSizes.count)
-        // A full-screen 16:9 mosaic cannot give one landscape and two
-        // portraits all matching orientations without severe distortion.
-        // Preserve the original layouts and fit incompatible photos instead.
+        let layouts = options ?? (layoutOptions(imageSizes.count) + adaptiveLayoutOptions(imageSizes: imageSizes, screenAspect: aspect))
+        // If no arrangement matches every photo, fit incompatible photos over
+        // their blurred backdrops rather than cropping them aggressively.
         let hasCompatibleAssignment = layouts.contains { layout in
             guard layout.count == imageSizes.count else { return false }
             func match(_ photo: Int, _ remaining: [CGRect]) -> Bool {
