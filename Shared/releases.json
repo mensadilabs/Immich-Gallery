@@ -1,5 +1,29 @@
 [
   {
+    "version": "2.0",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "More ways to enjoy your photos",
+        "items": [
+          "Discover Immersive, Origami, and Floating slideshow effects with Immich Gallery+.",
+          "Preview slideshow effects full-screen and adjust settings before starting."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "A better slideshow and browsing experience",
+        "items": [
+          "Album Covers now moves smoothly between photos, with a clock and gentle pan and zoom.",
+          "Art Mode dimming now works across slideshow effects, with custom or automatic day and night levels.",
+          "Start a slideshow directly from the timeline.",
+          "Browse your photos in the timeline, with improved navigation and fullscreen photo viewing.",
+          "Album filters and sorting now scroll with your albums."
+        ]
+      }
+    ]
+  },
+  {
     "version": "1.4",
     "changes": [
       {

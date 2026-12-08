@@ -115,6 +115,9 @@ struct WhatsNewView: View {
                 HStack(alignment: .top, spacing: 0) {
                     brandPanel
                         .frame(width: geo.size.width * 0.37)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .overlay { HolidaySnowfallView() }
+                        .clipped()
 
                     changesPanel
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,12 +137,13 @@ private extension WhatsNewView {
         let latest = versions.first
 
         return VStack(alignment: .leading, spacing: 24) {
-            Image("icon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-//                .frame(width: 168, height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .padding(.top, 60)
+            HolidayDecorationView {
+                Image("icon")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 28))
+            }
+            .padding(.top, 60)
 
             VStack(alignment: .leading, spacing: 20) {
                 Text("Immich Gallery")
@@ -161,24 +165,9 @@ private extension WhatsNewView {
             }
             .padding(.leading, 10)
 
-            VStack(alignment: .leading, spacing: 12) {
-                Image("GitHubRepositoryQRCode")
-                    .resizable()
-                    .interpolation(.none)
-                    .scaledToFit()
-                    .frame(width: 280, height: 280)
-                    .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .accessibilityLabel("QR code for the Immich Gallery GitHub repository")
-
-                Text("Be a star - leave a star, or five.")
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundColor(.gray)
-                    .frame(width: 360, alignment: .leading)
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(.leading, 10)
-            .padding(.top, 60)
+            HolidayGreetingView()
+                .padding(.leading, 10)
+                .padding(.top, 36)
         }
         .padding(.leading, 70)
         .padding(.trailing, 40)
