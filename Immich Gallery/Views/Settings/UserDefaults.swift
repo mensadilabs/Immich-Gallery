@@ -47,6 +47,20 @@ enum SlideshowImageEffect: String, CaseIterable {
     var usesSlideshowDuration: Bool { self != .floating }
     var usesSlideshowOverlays: Bool { self != .photoWall && self != .shiftingTiles }
 
+    enum BackgroundStyle: Equatable {
+        case selectable, photoBlur, photoBlurAndBlack, darkWall, black
+    }
+
+    var backgroundStyle: BackgroundStyle {
+        switch self {
+        case .none, .reflections, .kenBurnsPlus: .selectable
+        case .immersive: .photoBlur
+        case .origami: .photoBlurAndBlack
+        case .photoWall: .darkWall
+        case .shiftingTiles, .coverFlow, .floating: .black
+        }
+    }
+
     func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
         requiresSlideshowPack && !hasSlideshowPack ? .none : self
     }

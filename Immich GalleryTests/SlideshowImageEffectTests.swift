@@ -15,6 +15,18 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func backgroundControlMatchesEachEffect() {
+        #expect(SlideshowImageEffect.none.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.reflections.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.kenBurnsPlus.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.immersive.backgroundStyle == .photoBlur)
+        #expect(SlideshowImageEffect.coverFlow.backgroundStyle == .black)
+        #expect(SlideshowImageEffect.origami.backgroundStyle == .photoBlurAndBlack)
+        #expect(SlideshowImageEffect.photoWall.backgroundStyle == .darkWall)
+        #expect(SlideshowImageEffect.shiftingTiles.backgroundStyle == .black)
+        #expect(SlideshowImageEffect.floating.backgroundStyle == .black)
+    }
+
     @Test func sharedDimmingOnlyAppliesDuringSlideshowPlayback() {
         #expect(SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: false))
         #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: true))

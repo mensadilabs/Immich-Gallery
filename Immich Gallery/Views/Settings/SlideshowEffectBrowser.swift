@@ -288,11 +288,16 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "BACKGROUND", symbol: "paintpalette.fill") {
-                if highlightedEffect == .immersive || highlightedEffect == .origami {
-                    Text("Photo blur")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                } else {
+                switch (highlightedEffect ?? previewEffect ?? selectedEffect).backgroundStyle {
+                case .photoBlur:
+                    fixedBackgroundLabel("Blur")
+                case .photoBlurAndBlack:
+                    fixedBackgroundLabel("Photo blur & black")
+                case .darkWall:
+                    fixedBackgroundLabel("Dark wall")
+                case .black:
+                    fixedBackgroundLabel("Black")
+                case .selectable:
                     HStack(spacing: 10) {
                         Picker("Background", selection: $slideshowBackgroundColor) {
                             ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
@@ -397,6 +402,14 @@ struct SlideshowEffectBrowser: View {
                 }
             }
         }
+    }
+
+    private func fixedBackgroundLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .accessibilityLabel("Background: \(title), not adjustable")
     }
 
     private func twoStateSwitch(

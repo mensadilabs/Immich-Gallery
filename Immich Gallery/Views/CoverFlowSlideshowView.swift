@@ -51,7 +51,7 @@ struct CoverFlowSlideshowView: View {
             let coverSide = min(geometry.size.width * 0.39, geometry.size.height * 0.66)
 
             ZStack {
-                ambientBackground
+                Color.black.ignoresSafeArea()
 
                 ZStack {
                     ForEach(positionedPhotos) { item in
@@ -97,31 +97,6 @@ struct CoverFlowSlideshowView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityDescription)
-    }
-
-    private var ambientBackground: some View {
-        ZStack {
-            Image(uiImage: current.image)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: 82)
-                .scaleEffect(1.18)
-                .opacity(0.42)
-                .id(current.id)
-                .transition(.opacity)
-
-            LinearGradient(
-                colors: [
-                    .black.opacity(0.42),
-                    .black.opacity(0.78),
-                    .black.opacity(0.98)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .clipped()
-        .ignoresSafeArea()
     }
 
     private func cover(_ photo: CoverFlowPhoto, side: CGFloat, isCurrent: Bool) -> some View {
