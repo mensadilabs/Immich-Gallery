@@ -1467,7 +1467,14 @@ struct SlideshowView: View {
            queuedSizes.prefix(2).allSatisfy(ImmersiveSlideshowView.isPortrait) {
             return 3
         }
-        return min(4, max(1, fallback))
+        let count = min(4, max(1, fallback))
+        func isLandscape(_ size: CGSize) -> Bool {
+            size.width.isFinite && size.height.isFinite && size.height > 0 && size.width > size.height
+        }
+        if count == 2, let next = queuedSizes.first, isLandscape(primarySize), isLandscape(next) {
+            return 1
+        }
+        return count
     }
 
     static func origamiAdditionalImageCount(requestedCount: Int, availableCount: Int) -> Int {

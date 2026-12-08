@@ -159,12 +159,28 @@ extension OrigamiSlideshowView {
         }
     }
 
+    static func isStackedPair(_ layout: [CGRect]) -> Bool {
+        guard layout.count == 2 else { return false }
+        let first = layout[0], second = layout[1]
+        let sameWidth = abs(first.minX - second.minX) < 0.000001 && abs(first.width - second.width) < 0.000001
+        let stacked = abs(first.maxY - second.minY) < 0.000001 || abs(second.maxY - first.minY) < 0.000001
+        return sameWidth && stacked
+    }
+
     /// Prefer orientation-compatible tiles, then maximize the visible fraction
     /// of every photo. Try all assignments (at most 4!) and break ties randomly.
     static func mosaicLayout(imageSizes: [CGSize], screenAspect: CGFloat, options: [[CGRect]]? = nil) -> MosaicLayout {
         guard !imageSizes.isEmpty else { return MosaicLayout(tiles: [], fits: [], cropScore: 0) }
         let aspect = screenAspect.isFinite && screenAspect > 0 ? screenAspect : 16.0 / 9.0
-        let layouts = options ?? (layoutOptions(imageSizes.count) + adaptiveLayoutOptions(imageSizes: imageSizes, screenAspect: aspect))
+        let candidates = options ?? (layoutOptions(imageSizes.count) + adaptiveLayoutOptions(imageSizes: imageSizes, screenAspect: aspect))
+        // Do not offer a top-and-bottom pair of landscape photos. The parent
+        // normally presents such pairs separately; this also protects direct
+        // callers and adaptive layouts without affecting portrait pairs.
+        let isLandscapePair = imageSizes.count == 2 && imageSizes.allSatisfy {
+            $0.width.isFinite && $0.height.isFinite && $0.height > 0 && $0.width > $0.height
+        }
+        let compatible = isLandscapePair ? candidates.filter { !isStackedPair($0) } : candidates
+        let layouts = compatible.isEmpty && isLandscapePair ? [layoutOptions(2)[0]] : compatible
         // If no arrangement matches every photo, fit incompatible photos over
         // their blurred backdrops rather than cropping them aggressively.
         let hasCompatibleAssignment = layouts.contains { layout in
@@ -449,6 +465,9 @@ extension OrigamiSlideshowView {
             let chosen = OrigamiSlideshowView.mosaicLayout(imageSizes: sizes, screenAspect: aspect)
             let alternatingLayout = current.flatMap { existing -> MosaicLayout? in
                 guard existing.tiles.count == photos.count, photos.count > 1 else { return nil }
+                if photos.count == 2 && sizes.allSatisfy({ $0.width > $0.height && $0.height > 0 }) && OrigamiSlideshowView.isStackedPair(existing.tiles) {
+                    return nil
+                }
                 let fractions = zip(sizes, existing.tiles).map { OrigamiSlideshowView.visibleFraction(imageSize: $0, tile: $1, screenAspect: aspect) }
                 let fits = zip(zip(sizes, existing.tiles), fractions).map { pair, fraction in
                     fraction < 0.85 || OrigamiSlideshowView.orientationMismatch(imageSize: pair.0, tile: pair.1, screenAspect: aspect)

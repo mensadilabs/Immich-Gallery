@@ -66,6 +66,17 @@ struct SlideshowImageEffectTests {
         #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait], fallback: 1) == 1)
     }
 
+    @Test func origamiDoesNotPairTwoLandscapes() {
+        let landscape = CGSize(width: 1600, height: 900)
+        let portrait = CGSize(width: 900, height: 1600)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [landscape], fallback: 2) == 1)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [portrait], fallback: 2) == 2)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait], fallback: 2) == 2)
+        let stacked = OrigamiSlideshowView.layoutOptions(2)[1]
+        let layout = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, landscape], screenAspect: 16.0 / 9.0, options: [stacked])
+        #expect(!OrigamiSlideshowView.isStackedPair(layout.tiles))
+    }
+
     @Test func origamiConsumesOnlyAvailableCompanions() {
         #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 1, availableCount: 8) == 0)
         #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 8) == 3)
@@ -81,7 +92,8 @@ struct SlideshowImageEffectTests {
         let portraits = OrigamiSlideshowView.mosaicLayout(imageSizes: [portrait, portrait], screenAspect: aspect)
         #expect(portraits.tiles.allSatisfy { aspect * $0.width / $0.height < 1 })
         let landscapes = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, landscape], screenAspect: aspect)
-        #expect(landscapes.tiles.allSatisfy { aspect * $0.width / $0.height > 1 })
+        #expect(!OrigamiSlideshowView.isStackedPair(landscapes.tiles))
+        #expect(landscapes.fits.allSatisfy { $0 })
         let mixed = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, portrait, portrait], screenAspect: aspect)
         let mixedSizes = [landscape, portrait, portrait]
         for index in mixedSizes.indices {
