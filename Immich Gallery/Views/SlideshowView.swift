@@ -117,12 +117,6 @@ struct SlideshowView: View {
     @State private var isRestarting = false
     @FocusState private var isFocused: Bool
     
-    /// Computed property to get current Art Mode level from UserDefaults
-    private var currentArtModeLevel: ArtModeLevel {
-        let levelString = UserDefaults.standard.artModeLevel
-        return ArtModeLevel(rawValue: levelString) ?? .off
-    }
-
     private var enableReflectionsInSlideshow: Bool { imageEffect == .reflections }
     private var enableKenBurnsEffect: Bool { imageEffect == .kenBurnsPlus }
     private var enableDynamicTransitions: Bool { imageEffect == .kenBurnsPlus }
@@ -457,34 +451,13 @@ struct SlideshowView: View {
                                     .aspectRatio(contentMode: .fit)
                                     .scaleEffect(y: -1)
                                     .frame(width: imageWidth, height: imageHeight)
-                                    .offset(y: -imageHeight * 0.0)
                                     .clipped()
                                     .mask(
-                                        ZStack {
-                                            // Base gradient mask for reflection fade
-                                            LinearGradient(
-                                                colors: [.black.opacity(0.9), .clear],
-                                                startPoint: .top,
-                                                endPoint: .center
-                                            )
-
-                                            // When Ken Burns is active, add mask to prevent overlap with main image
-                                            if enableKenBurnsEffect {
-                                                Rectangle()
-                                                    .fill(.clear)
-                                                    .background(
-                                                        Rectangle()
-                                                            .fill(.black)
-                                                            .scaleEffect(isTransitioning ? slideDirection.scale : kenBurnsScale)
-                                                            .offset(
-                                                                x: -(isTransitioning ? slideDirection.offset(for: geometry.size).width : kenBurnsOffset.width),
-                                                                y: -(isTransitioning ? slideDirection.offset(for: geometry.size).height : kenBurnsOffset.height) - imageHeight
-                                                            )
-                                                            .blendMode(.destinationOut)
-                                                    )
-                                            }
-                                        }
-                                        .compositingGroup()
+                                        LinearGradient(
+                                            colors: [.black.opacity(0.9), .clear],
+                                            startPoint: .top,
+                                            endPoint: .center
+                                        )
                                     )
                                     .opacity(0.4)
                                     .drawingGroup() // Enable hardware acceleration for reflection
@@ -1441,9 +1414,8 @@ struct SlideshowView: View {
                     (asset: currentImageData.asset, image: currentImageData.image),
                     at: 0
                 )
-                let historyLimit = imageEffect == .photoWall ? 7 : 3
-                if previousImageData.count > historyLimit {
-                    previousImageData.removeLast(previousImageData.count - historyLimit)
+                if previousImageData.count > 3 {
+                    previousImageData.removeLast(previousImageData.count - 3)
                 }
             }
             currentImageData = next
