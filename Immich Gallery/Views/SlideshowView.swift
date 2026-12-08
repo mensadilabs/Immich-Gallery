@@ -81,6 +81,7 @@ struct SlideshowView: View {
     @State private var photoWallDominantColors: [Color?] = []
     @State private var photoWallSelectedSlot = 7
     @State private var featuredPreview: UIImage?
+    @State private var coverFlowAdvanceCount = 0
     @State private var isLoading = true
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
@@ -142,8 +143,8 @@ struct SlideshowView: View {
     static func queuedImageQuality(for effect: SlideshowImageEffect, isEffectPreview: Bool) -> AssetImageQuality {
         if isEffectPreview { return .preview }
         switch effect {
-        case .shiftingTiles, .photoWall, .coverFlow: return .thumbnail
-        case .floating, .origami: return .preview
+        case .shiftingTiles, .photoWall: return .thumbnail
+        case .coverFlow, .floating, .origami: return .preview
         default: return .original
         }
     }
@@ -332,9 +333,9 @@ struct SlideshowView: View {
                     CoverFlowSlideshowView(
                         previous: previousImageData.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
                         current: CoverFlowPhoto(asset: imageData.asset, image: imageData.image),
-                        featuredImage: featuredPreview ?? imageData.image,
                         upcoming: imageQueue.prefix(3).map { CoverFlowPhoto(asset: $0.asset, image: $0.image) },
-                        slideInterval: slideInterval
+                        slideInterval: slideInterval,
+                        isFirstSlide: coverFlowAdvanceCount == 0
                     )
                 } else if imageEffect == .photoWall, let imageData = currentImageData {
                     PhotoWallSlideshowView(
@@ -549,11 +550,8 @@ struct SlideshowView: View {
             }
         }
         .task(id: currentAsset?.id) {
-            guard (imageEffect == .photoWall || imageEffect == .coverFlow),
-                  let asset = currentAsset else { return }
+            guard imageEffect == .photoWall, let asset = currentAsset else { return }
             let assetID = asset.id
-            // Multi-image effects retain thumbnails for the wall/covers. Only
-            // the featured asset needs a preview; cache it for later reuse.
             let preview = try? await assetService.image(for: asset, quality: .preview)
             guard !Task.isCancelled, currentAsset?.id == assetID else { return }
             featuredPreview = preview
@@ -860,6 +858,7 @@ struct SlideshowView: View {
         immersiveOutgoingSlide = nil
         immersiveIncomingOpacity = 1
         featuredPreview = nil
+        coverFlowAdvanceCount = 0
         photoWallPhotos.removeAll()
         photoWallDominantColors.removeAll()
         origamiImages.removeAll()
@@ -1433,8 +1432,10 @@ struct SlideshowView: View {
             return
         }
 
-        let next = imageQueue.removeFirst()
-        withAnimation(.spring(response: 0.9, dampingFraction: 0.82)) {
+        // Consume the queue in the same transaction as advancing the current
+        // cover, so the incoming card keeps its identity and previous slot.
+        withAnimation(.easeInOut(duration: 1.6)) {
+            let next = imageQueue.removeFirst()
             if let currentImageData {
                 previousImageData.insert(
                     (asset: currentImageData.asset, image: currentImageData.image),
@@ -1447,6 +1448,7 @@ struct SlideshowView: View {
             }
             currentImageData = next
             featuredPreview = nil
+            if imageEffect == .coverFlow { coverFlowAdvanceCount += 1 }
             emptyQueueRetryCount = 0
 
             if let nextColor = next.dominantColor, slideshowBackgroundColor == "auto" {

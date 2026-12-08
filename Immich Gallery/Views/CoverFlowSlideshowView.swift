@@ -13,13 +13,19 @@ struct CoverFlowPhoto: Identifiable {
 struct CoverFlowSlideshowView: View {
     let previous: [CoverFlowPhoto]
     let current: CoverFlowPhoto
-    let featuredImage: UIImage
     let upcoming: [CoverFlowPhoto]
     let slideInterval: TimeInterval
+    let isFirstSlide: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var currentCoverScale: CGFloat = 1
-    @State private var currentCoverOffset: CGSize = .zero
+    @State private var coverMotion: CoverMotion?
+
+    private struct CoverMotion {
+        let photoID: String
+        let motion: SlideshowMotion
+        let startedAt: Date
+        let duration: TimeInterval
+    }
 
     private struct PositionedPhoto: Identifiable {
         let photo: CoverFlowPhoto
@@ -82,8 +88,11 @@ struct CoverFlowSlideshowView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.82), value: current.id)
-        .task(id: "\(current.id)-\(reduceMotion)") {
+        .transaction { transaction in
+            if reduceMotion { transaction.animation = nil }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 1.6), value: current.id)
+        .task(id: "\(current.id)-\(isFirstSlide)-\(reduceMotion)") {
             await animateCurrentCover()
         }
         .accessibilityElement(children: .contain)
@@ -92,7 +101,7 @@ struct CoverFlowSlideshowView: View {
 
     private var ambientBackground: some View {
         ZStack {
-            Image(uiImage: featuredImage)
+            Image(uiImage: current.image)
                 .resizable()
                 .scaledToFill()
                 .blur(radius: 82)
@@ -117,9 +126,9 @@ struct CoverFlowSlideshowView: View {
 
     private func cover(_ photo: CoverFlowPhoto, side: CGFloat, isCurrent: Bool) -> some View {
         VStack(spacing: 0) {
-            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
+            artwork(photo.image, side: side, isCurrent: isCurrent)
 
-            artwork(isCurrent ? featuredImage : photo.image, side: side, isCurrent: isCurrent)
+            artwork(photo.image, side: side, isCurrent: isCurrent)
                 .scaleEffect(y: -1)
                 .frame(height: side * 0.2, alignment: .top)
                 .clipped()
@@ -137,19 +146,35 @@ struct CoverFlowSlideshowView: View {
 
     private func artwork(_ image: UIImage, side: CGFloat, isCurrent: Bool) -> some View {
         ZStack {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: 22)
-                .opacity(0.7)
+            // A flat backing avoids re-rendering several live blurs while the
+            // cards rotate and slide across the carousel.
+            Color(white: 0.12)
 
             Color.black.opacity(0.18)
 
-            Image(uiImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .scaleEffect(isCurrent && !reduceMotion ? currentCoverScale : 1)
-                .offset(isCurrent && !reduceMotion ? currentCoverOffset : .zero)
+            if isCurrent, !reduceMotion, let coverMotion, coverMotion.photoID == current.id {
+                SwiftUI.TimelineView(.animation(paused: reduceMotion)) { context in
+                    let progress = min(max(context.date.timeIntervalSince(coverMotion.startedAt) / max(coverMotion.duration, 0.1), 0), 1)
+                    let motion = coverMotion.motion
+                    let scale = motion.startScale + (motion.endScale - motion.startScale) * progress
+                    let baseScale: CGFloat = motion.startOffset == motion.endOffset ? 1.03 : 1.2
+                    Image(uiImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: side, height: side)
+                        .clipped()
+                        .scaleEffect(scale * baseScale)
+                        .offset(motion.offset(at: progress, in: CGSize(width: side, height: side)))
+                        .frame(width: side, height: side)
+                        .clipped()
+                }
+            } else {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: side, height: side)
+                    .clipped()
+            }
 
             LinearGradient(
                 colors: [.white.opacity(0.22), .clear, .black.opacity(0.1)],
@@ -160,6 +185,7 @@ struct CoverFlowSlideshowView: View {
         }
         .frame(width: side, height: side)
         .clipped()
+        .compositingGroup()
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(.white.opacity(isCurrent ? 0.55 : 0.2), lineWidth: isCurrent ? 4 : 2)
@@ -206,32 +232,19 @@ struct CoverFlowSlideshowView: View {
 
     @MainActor
     private func animateCurrentCover() async {
-        guard !reduceMotion else {
-            currentCoverScale = 1
-            currentCoverOffset = .zero
-            return
-        }
-        let zoomsIn = Bool.random()
-        let startScale: CGFloat = zoomsIn ? 1.01 : 1.1
-        let endScale: CGFloat = zoomsIn ? 1.1 : 1.01
-        let startOffset = CGSize(
-            width: CGFloat.random(in: -10...10),
-            height: CGFloat.random(in: -8...8)
-        )
-        let endOffset = CGSize(
-            width: CGFloat.random(in: -16...16),
-            height: CGFloat.random(in: -12...12)
-        )
+        coverMotion = nil
+        guard !reduceMotion else { return }
 
-        currentCoverScale = startScale
-        currentCoverOffset = startOffset
-        await Task.yield()
+        // Keep the cards still inside their frames during the transition.
+        let delay: TimeInterval = isFirstSlide ? 0 : 1.6
+        try? await Task.sleep(for: .seconds(delay))
         guard !Task.isCancelled else { return }
-
-        withAnimation(.linear(duration: max(1, slideInterval - 0.25))) {
-            currentCoverScale = endScale
-            currentCoverOffset = endOffset
-        }
+        coverMotion = CoverMotion(
+            photoID: current.id,
+            motion: SlideshowMotion.random(for: current.image.size),
+            startedAt: .now,
+            duration: max(1, slideInterval - delay)
+        )
     }
 
     private func displayDate(for asset: ImmichAsset) -> String {

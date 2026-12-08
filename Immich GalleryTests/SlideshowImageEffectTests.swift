@@ -76,6 +76,8 @@ struct SlideshowImageEffectTests {
     }
 
     @Test func origamiAlwaysRequestsPreviewImages() {
+        #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .photoWall, isEffectPreview: false) == .thumbnail)
