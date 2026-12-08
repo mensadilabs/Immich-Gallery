@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import QuartzCore
+import CoreImage
 import simd
 
 // Parent supplies a stable ID and all loaded images for each composition.
@@ -65,6 +66,7 @@ extension OrigamiSlideshowView {
         let images: [UIImage]
         let tiles: [CGRect]
         let fits: [Bool]
+        let backdrops: [UIImage?]
     }
 
     struct MosaicLayout {
@@ -283,11 +285,13 @@ extension OrigamiSlideshowView {
 
 
 extension OrigamiSlideshowView {
-    // Each rigid panel clips a native UIImageView for every intersecting tile.
-    // No composite bitmap, shader, colour conversion or simulated lighting.
+    // Each rigid panel clips native image views for every intersecting tile.
+    // Fitted photos use a pre-blurred copy behind the unmodified foreground.
     final class Surface: CATransformLayer {
         let clip = CALayer()
+        var backdrops: [UIImageView] = []
         var pictures: [UIImageView] = []
+
         override init() {
             super.init()
             anchorPoint = .zero
@@ -302,6 +306,11 @@ extension OrigamiSlideshowView {
             bounds = CGRect(x: 0, y: 0, width: w, height: h)
             clip.frame = bounds
             while pictures.count < composition.images.count {
+                let backdrop = UIImageView()
+                backdrop.contentMode = .scaleAspectFill
+                backdrop.clipsToBounds = true
+                backdrops.append(backdrop)
+                clip.addSublayer(backdrop.layer)
                 let image = UIImageView()
                 image.contentMode = .scaleAspectFill
                 image.clipsToBounds = true
@@ -309,14 +318,20 @@ extension OrigamiSlideshowView {
                 clip.addSublayer(image.layer)
             }
             for (i, image) in pictures.enumerated() {
-                guard i < composition.tiles.count else { image.isHidden = true; continue }
+                let backdrop = backdrops[i]
+                guard i < composition.tiles.count else { image.isHidden = true; backdrop.isHidden = true; continue }
                 let tile = composition.tiles[i]
-                image.isHidden = !tile.intersects(rect)
+                let visible = tile.intersects(rect)
+                image.isHidden = !visible
+                backdrop.isHidden = !visible || composition.backdrops[i] == nil
                 image.contentMode = composition.fits[i] ? .scaleAspectFit : .scaleAspectFill
                 if image.image !== composition.images[i] { image.image = composition.images[i] }
-                image.frame = CGRect(x: (tile.minX-rect.minX)*size.width,
-                                     y: (tile.minY-rect.minY)*size.height,
-                                     width: tile.width*size.width, height: tile.height*size.height)
+                if backdrop.image !== composition.backdrops[i] { backdrop.image = composition.backdrops[i] }
+                let frame = CGRect(x: (tile.minX-rect.minX)*size.width,
+                                   y: (tile.minY-rect.minY)*size.height,
+                                   width: tile.width*size.width, height: tile.height*size.height)
+                backdrop.frame = frame
+                image.frame = frame
             }
         }
     }
@@ -332,6 +347,10 @@ extension OrigamiSlideshowView {
         private var submittedID: String?
         private var pending: (String,[UIImage],Double?,Bool)?
         private var clock: CADisplayLink?
+        private let backdropQueue = DispatchQueue(label: "origami.backdrop.preparation", qos: .userInitiated)
+        private var backdropCache: [ObjectIdentifier: UIImage] = [:]
+        private var preparingBackdrops = Set<ObjectIdentifier>()
+        private var generation = 0
         private var elapsed: Double = 0
         private var lastTime: CFTimeInterval?
         private var paused = false
@@ -347,9 +366,11 @@ extension OrigamiSlideshowView {
             clock = link
         }
         func stop() {
+            generation += 1
             clock?.invalidate(); clock = nil
             scene.removeFromSuperlayer()
             surfaces.removeAll(); current = nil; next = nil; pending = nil; finished = nil
+            backdropCache.removeAll(); preparingBackdrops.removeAll()
         }
         func setPaused(_ value: Bool) {
             if paused != value { paused = value; lastTime = nil }
@@ -395,7 +416,11 @@ extension OrigamiSlideshowView {
                 selected = chosen
             }
             let tiles = selected.tiles
-            let composition = Composition(images: photos, tiles: tiles, fits: selected.fits)
+            let composition = Composition(images: photos, tiles: tiles, fits: selected.fits,
+                                          backdrops: zip(photos, selected.fits).map { photo, fit in
+                                              fit ? backdropCache[ObjectIdentifier(photo)] : nil
+                                          })
+            prepareBackdrops(for: composition)
             guard current != nil else { current = composition; render(0); return }
             next = composition
             lastMotion = motion
@@ -406,6 +431,58 @@ extension OrigamiSlideshowView {
             elapsed = 0; lastTime = nil
             render(0)
         }
+        private func prepareBackdrops(for composition: Composition) {
+            let retained = Set(([current, next].compactMap { $0 }.flatMap(\.images) + composition.images).map { ObjectIdentifier($0) })
+            backdropCache = backdropCache.filter { retained.contains($0.key) }
+            for (photo, fit) in zip(composition.images, composition.fits) where fit {
+                let id = ObjectIdentifier(photo)
+                guard backdropCache[id] == nil, preparingBackdrops.insert(id).inserted else { continue }
+                let token = generation
+                backdropQueue.async { [weak self] in
+                    let blurred = autoreleasepool { Self.makeBackdrop(photo) }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, self.generation == token else { return }
+                        self.preparingBackdrops.remove(id)
+                        guard let blurred else { return }
+                        let used = [self.current, self.next].compactMap { $0 }
+                            .contains { $0.images.contains { $0 === photo } }
+                        guard used else { return }
+                        self.backdropCache[id] = blurred
+                        func updated(_ composition: Composition?) -> Composition? {
+                            guard let composition else { return nil }
+                            let backdrops = zip(composition.images, composition.fits).map { image, fit in
+                                fit ? self.backdropCache[ObjectIdentifier(image)] : nil
+                            }
+                            return Composition(images: composition.images, tiles: composition.tiles, fits: composition.fits, backdrops: backdrops)
+                        }
+                        self.current = updated(self.current)
+                        self.next = updated(self.next)
+                        self.render(self.plan.map { Float(min(1, self.elapsed / $0.duration)) } ?? 0)
+                    }
+                }
+            }
+        }
+
+        private static func makeBackdrop(_ photo: UIImage) -> UIImage? {
+            guard photo.size.width > 0, photo.size.height > 0 else { return nil }
+            // Blur a small, orientation-correct copy once, not on every frame.
+            let scale = min(1, 320 / max(photo.size.width, photo.size.height))
+            let size = CGSize(width: max(1, photo.size.width * scale), height: max(1, photo.size.height * scale))
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let normalized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                photo.draw(in: CGRect(origin: .zero, size: size))
+            }
+            guard let input = CIImage(image: normalized),
+                  let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+            filter.setValue(input.clampedToExtent(), forKey: kCIInputImageKey)
+            filter.setValue(max(2, size.width * 0.025), forKey: kCIInputRadiusKey)
+            guard let output = filter.outputImage?.cropped(to: input.extent),
+                  let cgImage = CIContext(options: [.useSoftwareRenderer: false]).createCGImage(output, from: input.extent) else { return nil }
+            return UIImage(cgImage: cgImage)
+        }
+
         @objc private func tick(_ link: CADisplayLink) {
             guard let view, view.bounds.width > 0, view.bounds.height > 0 else { return }
             if !paused, let plan {

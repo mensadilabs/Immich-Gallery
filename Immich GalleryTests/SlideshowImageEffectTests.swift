@@ -57,6 +57,15 @@ struct SlideshowImageEffectTests {
         #expect(SlideshowView.queuedImageQuality(for: .none, isEffectPreview: false) == .original)
     }
 
+    @Test func origamiPrefersThreeConsecutivePortraits() {
+        let portrait = CGSize(width: 900, height: 1600)
+        let landscape = CGSize(width: 1600, height: 900)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait, portrait], fallback: 1) == 3)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait, landscape], fallback: 1) == 1)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [portrait, portrait], fallback: 2) == 2)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait], fallback: 1) == 1)
+    }
+
     @Test func origamiConsumesOnlyAvailableCompanions() {
         #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 1, availableCount: 8) == 0)
         #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 8) == 3)

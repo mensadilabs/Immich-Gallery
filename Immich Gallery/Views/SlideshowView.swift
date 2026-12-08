@@ -1437,11 +1437,22 @@ struct SlideshowView: View {
     /// mosaic rather than delaying a transition or reusing photos immediately.
     private func prepareOrigamiComposition() {
         guard let currentImageData else { return }
-        let requestedCount = Bool.random() ? 1 : Int.random(in: 2...4)
+        let randomCount = Bool.random() ? 1 : Int.random(in: 2...4)
+        let requestedCount = Self.origamiCompositionCount(primarySize: currentImageData.image.size,
+                                                          queuedSizes: Array(imageQueue.prefix(2)).map { $0.image.size },
+                                                          fallback: randomCount)
         let additionalCount = Self.origamiAdditionalImageCount(requestedCount: requestedCount, availableCount: imageQueue.count)
         origamiImages = [currentImageData.image] + imageQueue.prefix(additionalCount).map(\.image)
         imageQueue.removeFirst(additionalCount)
         origamiCompositionID = UUID()
+    }
+
+    static func origamiCompositionCount(primarySize: CGSize, queuedSizes: [CGSize], fallback: Int) -> Int {
+        if ImmersiveSlideshowView.isPortrait(primarySize), queuedSizes.count >= 2,
+           queuedSizes.prefix(2).allSatisfy(ImmersiveSlideshowView.isPortrait) {
+            return 3
+        }
+        return min(4, max(1, fallback))
     }
 
     static func origamiAdditionalImageCount(requestedCount: Int, availableCount: Int) -> Int {
