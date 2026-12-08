@@ -50,6 +50,12 @@ struct SlideshowImageEffectTests {
         #expect(FloatingLaneSchedule.delay(sinceLastEntry: 9) == 0)
     }
 
+    @Test func origamiMotionsUseConsistentDefaultTiming() {
+        for motion in OrigamiSlideshowView.Motion.allCases {
+            #expect(motion.duration == 2.3)
+        }
+    }
+
     @Test func origamiAlwaysRequestsPreviewImages() {
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)

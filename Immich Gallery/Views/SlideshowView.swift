@@ -343,7 +343,7 @@ struct SlideshowView: View {
                         onFeaturedFinished: shufflePhotoWall
                     )
                 } else if imageEffect == .floating, currentImageData != nil {
-                    FloatingSlideshowView(photos: floatingPhotos, nextPhoto: takeNextFloatingPhoto)
+                    FloatingSlideshowView(photos: floatingPhotos, showsClock: showsSlideshowClock, nextPhoto: takeNextFloatingPhoto)
                         .overlay { ArtModeOverlay(level: artModeLevel) }
                 } else if imageEffect == .origami, currentImageData != nil {
                     OrigamiSlideshowView(
