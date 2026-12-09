@@ -5,7 +5,7 @@ import Testing
 struct SlideshowImageEffectTests {
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
-            #expect(effect.requiresSlideshowPack == [.shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
+            #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
         }
     }
 
@@ -45,7 +45,8 @@ struct SlideshowImageEffectTests {
             #expect(effect.availableForPlayback(hasSlideshowPack: true) == effect)
             #expect(effect.availableForPlayback(hasSlideshowPack: false) == (effect.requiresSlideshowPack ? .none : effect))
         }
-        #expect(SlideshowImageEffect.immersive.availableForPlayback(hasSlideshowPack: false) == .immersive)
+        #expect(SlideshowImageEffect.immersive.availableForPlayback(hasSlideshowPack: false) == .none)
+        #expect(SlideshowImageEffect.immersive.availableForPlayback(hasSlideshowPack: true) == .immersive)
     }
 
     @Test func floatingIsHiddenFromTheEffectBrowser() {

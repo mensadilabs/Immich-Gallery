@@ -168,6 +168,23 @@ private extension WhatsNewView {
             HolidayGreetingView()
                 .padding(.leading, 10)
                 .padding(.top, 36)
+
+            HStack(spacing: 16) {
+                Image("GitHubRepositoryQRCode")
+                    .resizable()
+                    .interpolation(.none)
+                    .scaledToFit()
+                    .frame(width: 150, height: 150)
+                    .background(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .accessibilityLabel("QR code for the Immich Gallery GitHub repository")
+
+                Text("Enjoying the app? Leave us a star on GitHub.")
+                    .font(.system(size: 20, weight: .medium))
+                    .foregroundColor(.gray)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, 10)
         }
         .padding(.leading, 70)
         .padding(.trailing, 40)

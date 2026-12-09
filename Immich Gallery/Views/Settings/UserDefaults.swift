@@ -46,7 +46,7 @@ enum SlideshowImageEffect: String, CaseIterable {
     }
 
     var requiresSlideshowPack: Bool {
-        self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
+        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
     }
 
     var usesSlideshowDuration: Bool { self != .floating }
