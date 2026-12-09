@@ -24,6 +24,7 @@ struct SlideshowView: View {
     // Services created internally
     private let assetService: AssetService
     private let albumService: AlbumService?
+    private let configStore: SlideshowConfigStore?
     
     // Asset provider created using factory - will be recreated with config if needed
     @State private var assetProvider: AssetProvider?
@@ -47,6 +48,7 @@ struct SlideshowView: View {
         let networkService = NetworkService(userManager: userManager)
         self.assetService = AssetService(networkService: networkService)
         self.albumService = AlbumService(networkService: networkService)
+        self.configStore = userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
 
         // Initial asset provider - will be replaced if config is fetched
         let initialProvider = AssetProviderFactory.createProvider(
@@ -773,7 +775,7 @@ struct SlideshowView: View {
             return selection.isExplicit
         }
 
-        let configService = SlideshowConfigService(albumService: albumService)
+        let configService = SlideshowConfigService(albumService: albumService, store: configStore)
         let configResult = await configService.fetchSlideshowConfig()
         let config = configResult.config
 
@@ -789,7 +791,7 @@ struct SlideshowView: View {
             let source = SlideshowView.resolveSlideshowSource(selection: selection, config: config)
             switch source {
             case .config(let cfg):
-                debugLog("AutoSlideshow: playing config album (albums=\(cfg.albumIds.count), people=\(cfg.personIds.count))")
+                debugLog("AutoSlideshow: playing configured sources (albums=\(cfg.albumIds.count), people=\(cfg.personIds.count))")
             case .selection(let sel):
                 debugLog("AutoSlideshow: playing \(sel.isExplicit ? "explicit selection" : "all photos")")
             }

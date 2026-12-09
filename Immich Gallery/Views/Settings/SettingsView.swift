@@ -12,6 +12,21 @@ import TVServices
 
 // MARK: - Reusable Components
 
+struct InformationalBanner: View {
+    let message: String
+    var tint: Color = .yellow
+
+    var body: some View {
+        Label(message, systemImage: "info.circle.fill")
+            .font(.caption)
+            .foregroundStyle(tint)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.1))
+            .cornerRadius(10)
+    }
+}
+
 struct SettingsRow: View {
     let icon: String
     let title: String
@@ -70,10 +85,13 @@ struct SettingsView: View {
     @State private var showingWhatsNew = false
     @State private var showingVisibleTabs = false
     @State private var showingPrivacyPINSetup = false
-    @State private var isValidatingSlideshowConfig = false
-    @State private var slideshowConfigValidationMessage = ""
-    @State private var showingSlideshowConfigValidation = false
-    @State private var slideshowConfigSummary = "Loading configuration…"
+    @State private var slideshowConfigResult: SlideshowConfigLoadResult?
+    @State private var hasLocalSlideshowConfig = false
+    @State private var showingSlideshowSources = false
+
+    private var slideshowConfigStore: SlideshowConfigStore? {
+        userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
+    }
     @AppStorage("hideImageOverlay") private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
@@ -513,11 +531,10 @@ struct SettingsView: View {
                                     )
                                 )
                                 if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
-                                    Label("Expect playback issues; please report them. No transcoded fallback. Requires download permission.", systemImage: "exclamationmark.triangle.fill")
-                                        .font(.callout)
-                                        .foregroundStyle(.yellow)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 12)
+                                    InformationalBanner(
+                                        message: "Expect playback issues; please report them. No transcoded fallback. Requires download permission."
+                                    )
+                                    .padding(.horizontal, 20)
                                 }
                                 SettingsRow(
                                     icon: "repeat",
@@ -625,7 +642,7 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "play.rectangle.on.rectangle",
                                     title: "Launch Into Slideshow",
-                                    subtitle: "Start the slideshow automatically when the app opens (uses your slideshow config album, if set, otherwise all photos)",
+                                    subtitle: "Start the slideshow automatically when the app opens using your configured sources, or all photos.",
                                     content: AnyView(
                                         Picker("Launch Into Slideshow", selection: $launchIntoSlideshow) {
                                             Text("On").tag(true)
@@ -640,31 +657,29 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "clock.arrow.circlepath",
                                     title: "Auto-Start Slideshow",
-                                    subtitle: "Play all photos after inactivity (or your slideshow config album, if set)",
+                                    subtitle: "Start the slideshow after inactivity using your configured sources, or all photos.",
                                     content: AnyView(AutoSlideshowTimeoutPicker(timeout: $autoSlideshowTimeout)),
                                     isOn: autoSlideshowTimeout > 0
                                 )
 
-                                SettingsRow(
-                                    icon: "gearshape.fill",
-                                    title: "Auto-Start Slideshow Configuration",
-                                    subtitle: "Create an empty album with 0 photos, then set:\nName: \(AppConstants.configAlbumName)\nDescription: albumIds:[\"album UUID\"] | personIds:[\"person UUID\"]",
-                                    content: AnyView(
-                                        VStack(alignment: .trailing, spacing: 10) {
-                                            Text(slideshowConfigSummary)
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                                .multilineTextAlignment(.trailing)
-                                                .frame(maxWidth: 360, alignment: .trailing)
-                                            Button(isValidatingSlideshowConfig ? "Validating…" : "Validate Config") {
-                                                validateSlideshowConfig()
-                                            }
-                                            .buttonStyle(.bordered)
-                                            .disabled(isValidatingSlideshowConfig)
-                                        }
-                                    ),
-                                    isOn: autoSlideshowTimeout > 0 || launchIntoSlideshow
-                                )
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SettingsRow(
+                                        icon: "gearshape.fill",
+                                        title: "Auto-Start Slideshow Configuration",
+                                        subtitle: "Choose albums and people for automatic slideshows, or use all photos.",
+                                        content: AnyView(
+                                            Button("Configure") { showingSlideshowSources = true }
+                                                .buttonStyle(SettingsActionButtonStyle())
+                                                .disabled(slideshowConfigStore == nil)
+                                        ),
+                                        isOn: slideshowConfigResult.map { if case .configured = $0 { return true }; return false } ?? false
+                                    )
+                                    if hasLocalSlideshowConfig {
+                                        InformationalBanner(
+                                            message: "Your slideshow sources are saved in this app. If you previously used the \(AppConstants.configAlbumName) album, you can delete it from your server."
+                                        )
+                                    }
+                                }
 
                                 SlideshowSettings(
                                     slideshowInterval: $slideshowInterval,
@@ -944,18 +959,29 @@ struct SettingsView: View {
                     applyVisibleTabs(selection, defaultTab: defaultTab)
                 }
             }
-            .task {
-                await refreshSlideshowConfigSummary()
+            .sheet(isPresented: $showingSlideshowSources, onDismiss: {
+                Task { await refreshSlideshowConfig() }
+            }) {
+                if let store = slideshowConfigStore {
+                    SlideshowSourceSettingsView(
+                        networkService: authService.authenticatedNetworkService,
+                        initialConfig: store.load()?.config ?? .empty
+                    ) { config in
+                        store.save(config, migratedFromServer: store.load()?.migratedFromServer ?? false)
+                        slideshowConfigResult = config == .empty ? .configAlbumNotFound : .configured(config)
+                        hasLocalSlideshowConfig = true
+                    }
+                }
+            }
+            .task(id: userManager.currentUser?.id) {
+                slideshowConfigResult = nil
+                hasLocalSlideshowConfig = false
+                await refreshSlideshowConfig()
             }
             .task {
                 if topShelfImageSelection == "album" {
                     await loadTopShelfAlbums()
                 }
-            }
-            .alert("Slideshow Configuration", isPresented: $showingSlideshowConfigValidation) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(slideshowConfigValidationMessage)
             }
             .alert("Clear Cache", isPresented: $showingClearCacheAlert) {
                 Button("Cancel", role: .cancel) { }
@@ -1072,21 +1098,6 @@ struct SettingsView: View {
     
     
     
-    private func validateSlideshowConfig() {
-        isValidatingSlideshowConfig = true
-        Task {
-            let summary = await SlideshowConfigSummaryService(
-                networkService: authService.authenticatedNetworkService
-            ).load()
-            await MainActor.run {
-                slideshowConfigSummary = summary.displayText
-                slideshowConfigValidationMessage = summary.result.validationMessage
-                isValidatingSlideshowConfig = false
-                showingSlideshowConfigValidation = true
-            }
-        }
-    }
-
     private func loadTopShelfAlbums() async {
         guard topShelfAlbums.isEmpty, !isLoadingTopShelfAlbums else { return }
         isLoadingTopShelfAlbums = true
@@ -1109,12 +1120,26 @@ struct SettingsView: View {
         }
     }
 
-    private func refreshSlideshowConfigSummary() async {
-        let summary = await SlideshowConfigSummaryService(
-            networkService: authService.authenticatedNetworkService
-        ).load()
-        await MainActor.run {
-            slideshowConfigSummary = summary.displayText
+    @MainActor private func refreshSlideshowConfig() async {
+        guard let userID = userManager.currentUser?.id, let store = slideshowConfigStore else { return }
+        if let record = store.load() {
+            slideshowConfigResult = record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+            hasLocalSlideshowConfig = true
+            return
+        }
+
+        // Only check the legacy album when no in-app choice has been saved yet.
+        let result = await SlideshowConfigService(
+            albumService: AlbumService(networkService: authService.authenticatedNetworkService),
+            store: store
+        ).fetchSlideshowConfig()
+        guard !Task.isCancelled, userManager.currentUser?.id == userID else { return }
+        if let record = store.load() {
+            slideshowConfigResult = record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+            hasLocalSlideshowConfig = true
+        } else {
+            slideshowConfigResult = result
+            hasLocalSlideshowConfig = false
         }
     }
 
