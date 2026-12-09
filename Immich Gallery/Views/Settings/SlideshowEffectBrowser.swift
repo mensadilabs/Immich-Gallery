@@ -95,7 +95,7 @@ struct SlideshowEffectBrowser: View {
                             .padding(.vertical, 8)
                         }
                         .font(.system(size: 29, weight: .bold))
-                        .buttonStyle(SettingsActionButtonStyle())
+                        .buttonStyle(SettingsActionButtonStyle(isPremium: effect.requiresSlideshowPack))
                         .focused($focusedEffect, equals: effect)
                     }
                 }

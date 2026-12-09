@@ -18,6 +18,11 @@ enum SlideshowImageEffect: String, CaseIterable {
     case origami
     case floating
 
+    static let allCases: [SlideshowImageEffect] = [
+        .none, .reflections, .kenBurnsPlus, .immersive, .shiftingTiles, .coverFlow, .photoWall, .origami
+        // .floating — not included in 2.0
+    ]
+
     var displayName: String {
         switch self {
         case .none: "None"
@@ -41,7 +46,7 @@ enum SlideshowImageEffect: String, CaseIterable {
     }
 
     var requiresSlideshowPack: Bool {
-        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
+        self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
     }
 
     var usesSlideshowDuration: Bool { self != .floating }

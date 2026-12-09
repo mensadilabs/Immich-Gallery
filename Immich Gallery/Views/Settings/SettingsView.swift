@@ -207,33 +207,29 @@ struct SettingsView: View {
                     if purchaseManager.hasSlideshowPack {
                         Text("Immich Gallery+")
                             .font(.caption.weight(.semibold))
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.secondary)
                             .accessibilityLabel("Immich Gallery Plus unlocked")
                     }
                 }
                 
                 Spacer()
                 
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundColor(.blue)
-                        .font(.title3)
-                    Text("Refresh")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.blue.opacity(0.1))
-                .cornerRadius(8)
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
                 
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundColor(.green)
                     .font(.title3)
             }
             .padding()
-            .background(Color.green.opacity(0.05))
-            .cornerRadius(12)
+            .background {
+                if purchaseManager.hasSlideshowPack {
+                    PlusCardBackground(cornerRadius: 0, showsBorder: false)
+                } else {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.green.opacity(0.05))
+                }
+            }
         }
         .buttonStyle(CardButtonStyle())
     }
