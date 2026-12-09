@@ -119,10 +119,25 @@ struct SlideshowImageEffectTests {
         }
     }
 
-    @Test func origamiMotionsUseConsistentDefaultTiming() {
+    @Test func origamiHingesUseSlowerDefaultTiming() {
         for motion in OrigamiSlideshowView.Motion.allCases {
-            #expect(motion.duration == 2.3)
+            #expect(motion.duration == ([.flip, .alternating, .mosaic].contains(motion) ? 3.2 : 2.3))
         }
+    }
+
+    @Test func mosaicHingesGoPastEdgeOnBeforeReturning() {
+        let plan = OrigamiSlideshowView.Plan(motion: .mosaic, direction: .init(vertical: false, reverse: false),
+                                             count: 2, duration: 3.2, order: [0, 1], stagger: 0, reduced: false)
+        let tiles = [CGRect(x: 0, y: 0, width: 0.5, height: 1), CGRect(x: 0.5, y: 0, width: 0.5, height: 1)]
+        func panels(_ progress: Float) -> [OrigamiSlideshowView.Panel] {
+            OrigamiSlideshowView.panels(plan, progress: progress, aspect: 1, old: tiles, new: tiles)
+        }
+        #expect(panels(0.25).allSatisfy { !$0.incoming })
+        #expect(panels(0.49).isEmpty)
+        #expect(panels(0.51).isEmpty)
+        #expect(panels(0.75).allSatisfy { $0.incoming })
+        #expect(panels(0).count == 1)
+        #expect(panels(1).count == 1)
     }
 
     @Test func origamiAlwaysRequestsPreviewImages() {

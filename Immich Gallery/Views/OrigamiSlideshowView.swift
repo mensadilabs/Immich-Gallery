@@ -34,7 +34,12 @@ struct OrigamiSlideshowView: UIViewRepresentable {
 extension OrigamiSlideshowView {
     enum Motion: CaseIterable {
         case accordion, foldAway, threeFold, centre, flip, mosaic, alternating, corner, concertina
-        var duration: Double { 2.3 }
+        var duration: Double {
+            switch self {
+            case .flip, .alternating, .mosaic: 3.2
+            default: 2.3
+            }
+        }
     }
     struct Direction {
         let vertical: Bool
@@ -343,11 +348,18 @@ extension OrigamiSlideshowView {
                 func distance(_ r:CGRect)->CGFloat { (d.reverse ? 1-r.midX:r.midX)+(d.vertical ? 1-r.midY:r.midY) }
                 return distance(rects[i]) < distance(rects[j])
             }
-            return rects.enumerated().map { i,r in
+            return rects.enumerated().compactMap { i,r in
                 let rank = sorted.firstIndex(of:i) ?? i
                 let delay = Float(opening ? rank : rects.count-1-rank)*0.12
                 let f = ease((q-delay)/max(0.1,1-Float(rects.count-1)*0.12))
-                return tile(r,aspect:aspect,angle:half*(opening ? 1-f:f),vertical:i.isMultiple(of:2),reverse:d.reverse,incoming:opening)
+                // Keep half of the extra travel beyond 90° to shorten the
+                // edge-on gap between the outgoing and incoming panels.
+                let maxAngle = plan.motion == .mosaic ? Float.pi * 0.56 : half
+                let angle = maxAngle*(opening ? 1-f:f)
+                // Hide the back face after the panel passes edge-on, until it
+                // returns through edge-on with the incoming composition.
+                if plan.motion == .mosaic && angle >= half { return nil }
+                return tile(r,aspect:aspect,angle:angle,vertical:i.isMultiple(of:2),reverse:d.reverse,incoming:opening)
             }
         }
     }
@@ -391,7 +403,11 @@ extension OrigamiSlideshowView {
                 let backdrop = backdrops[i]
                 guard i < composition.tiles.count else { image.isHidden = true; backdrop.isHidden = true; continue }
                 let tile = composition.tiles[i]
-                let visible = tile.intersects(rect)
+                // Generated tile rectangles can differ from the panel UV by a
+                // fraction of a point. Ignore boundary-only intersections so
+                // neighbouring images cannot cover a panel as it rotates.
+                let overlap = tile.intersection(rect)
+                let visible = !overlap.isNull && overlap.width > 0.000001 && overlap.height > 0.000001
                 image.isHidden = !visible
                 backdrop.isHidden = !visible || composition.backdrops[i] == nil
                 image.contentMode = composition.fits[i] ? .scaleAspectFit : .scaleAspectFill
