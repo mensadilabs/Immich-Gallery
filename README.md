@@ -41,7 +41,7 @@ Immich Gallery is a native Apple TV app for browsing, searching, and enjoying yo
   </tr>
 
  <tr>
-    <td><img src="screenshots/SlideshowSetup.png" alt="Slideshow"></td>
+    <img src="screenshots/SlideshowSetup.png" alt="Slideshow">
   </tr>
   
 </table>
