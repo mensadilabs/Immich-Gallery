@@ -13,7 +13,6 @@ struct AssetProviderFactory {
         personId: String? = nil,
         tagId: String? = nil,
         city: String? = nil,
-        isAllPhotos: Bool = false,
         isFavorite: Bool = false,
         isLocked: Bool = false,
         folderPath: String? = nil,
@@ -34,7 +33,6 @@ struct AssetProviderFactory {
                 personId: personId,
                 tagId: tagId,
                 city: city,
-                isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
                 folderPath: folderPath,
                 config: config,
@@ -46,14 +44,22 @@ struct AssetProviderFactory {
 
 protocol AssetProvider {
     func fetchAssets(cursor: String?, limit: Int, assetType: AssetType?) async throws -> SearchResult
-    func fetchRandomAssets(limit: Int) async throws -> SearchResult
+    func fetchRandomAssets(limit: Int, assetType: AssetType?) async throws -> SearchResult
     func fetchAllCities() async throws -> [String]
     func fetchAllYears() async throws -> [Int]
+}
+
+enum AssetProviderError: Error {
+    case randomSearchUnsupported
 }
 
 extension AssetProvider {
     func fetchAssets(cursor: String? = nil, limit: Int) async throws -> SearchResult {
         try await fetchAssets(cursor: cursor, limit: limit, assetType: nil)
+    }
+
+    func fetchRandomAssets(limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        throw AssetProviderError.randomSearchUnsupported
     }
 }
 
@@ -98,12 +104,6 @@ final class TimelineMonthAssetProvider: AssetProvider {
         let nextPage = endIndex < assets.count ? String(page + 1) : nil
 
         return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
-    }
-
-    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
-        let assets = try await loadAssets()
-        let result = Array(assets.shuffled().prefix(max(limit, 0)))
-        return SearchResult(assets: result, total: assets.count, nextPage: nil)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -158,20 +158,8 @@ class AlbumAssetProvider: AssetProvider {
         )
     }
     
-    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
-        let assets = try await loadAlbumAssets()
-        guard !assets.isEmpty else {
-            return SearchResult(assets: [], total: 0, nextPage: nil)
-        }
-
-        let sampleCount = min(limit, assets.count)
-        let shuffledAssets = Array(assets.shuffled().prefix(sampleCount))
-
-        return SearchResult(
-            assets: shuffledAssets,
-            total: assets.count,
-            nextPage: nil
-        )
+    func fetchRandomAssets(limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        try await assetService.fetchRandomAssets(options: RandomAssetSearchOptions(albumIds: [albumId], assetType: assetType, limit: limit))
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -201,18 +189,16 @@ class GeneralAssetProvider: AssetProvider {
     private let personId: String?
     private let tagId: String?
     private let city: String?
-    private let isAllPhotos: Bool
     private let isFavorite: Bool
     private let config: SlideshowConfig?
     private let folderPath: String?
     private let slideshowContext: SlideshowLaunchContext?
     
-    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isAllPhotos: Bool = false, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil, slideshowContext: SlideshowLaunchContext? = nil) {
+    init(assetService: AssetService, personId: String? = nil, tagId: String? = nil, city: String? = nil, isFavorite: Bool = false, folderPath: String? = nil, config: SlideshowConfig? = nil, slideshowContext: SlideshowLaunchContext? = nil) {
         self.assetService = assetService
         self.personId = personId
         self.tagId = tagId
         self.city = city
-        self.isAllPhotos = isAllPhotos
         self.isFavorite = isFavorite
         self.config = config
         self.folderPath = folderPath
@@ -226,7 +212,6 @@ class GeneralAssetProvider: AssetProvider {
                 config: config,
                 cursor: cursor,
                 limit: limit,
-                isAllPhotos: isAllPhotos,
                 assetType: assetType
             )
             return result
@@ -248,7 +233,6 @@ class GeneralAssetProvider: AssetProvider {
                 personId: personId,
                 tagId: tagId,
                 city: city,
-                isAllPhotos: isAllPhotos,
                 isFavorite: isFavorite,
                 folderPath: folderPath,
                 assetType: assetType
@@ -256,19 +240,35 @@ class GeneralAssetProvider: AssetProvider {
         }
     }
     
-    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
-        // If config is provided, use it; otherwise fall back to individual parameters
+    func fetchRandomAssets(limit: Int, assetType: AssetType?) async throws -> SearchResult {
+        let options: RandomAssetSearchOptions
         if let config = config {
-            return try await assetService.fetchRandomAssets(config: config, limit: limit)
+            options = RandomAssetSearchOptions(
+                albumIds: config.albumIds.isEmpty ? nil : config.albumIds,
+                personIds: config.personIds.isEmpty ? nil : config.personIds,
+                assetType: assetType,
+                limit: limit
+            )
+        } else if let slideshowContext {
+            options = RandomAssetSearchOptions(
+                isFavorite: slideshowContext.favoritesOnly,
+                assetType: assetType ?? slideshowContext.assetType,
+                filters: slideshowContext.filters,
+                isAllPhotos: true,
+                limit: limit
+            )
         } else {
-            return try await assetService.fetchRandomAssets(
-                albumIds: nil,
-                personIds: personId != nil ? [personId!] : nil,
-                tagIds: tagId != nil ? [tagId!] : nil,
+            options = RandomAssetSearchOptions(
+                personIds: personId.map { [$0] },
+                tagIds: tagId.map { [$0] },
                 folderPath: folderPath,
+                city: city,
+                isFavorite: isFavorite,
+                assetType: assetType,
                 limit: limit
             )
         }
+        return try await assetService.fetchRandomAssets(options: options)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -315,20 +315,6 @@ class LockedAssetProvider: AssetProvider {
         let nextPage = endIndex < assets.count ? String(page + 1) : nil
 
         return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
-    }
-
-    func fetchRandomAssets(limit: Int) async throws -> SearchResult {
-        let assets = try await loadLockedAssets()
-        guard !assets.isEmpty else {
-            return SearchResult(assets: [], total: 0, nextPage: nil)
-        }
-
-        let sampleCount = min(limit, assets.count)
-        return SearchResult(
-            assets: Array(assets.shuffled().prefix(sampleCount)),
-            total: assets.count,
-            nextPage: nil
-        )
     }
 
     func fetchAllCities() async throws -> [String] {

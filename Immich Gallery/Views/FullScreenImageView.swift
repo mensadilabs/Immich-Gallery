@@ -62,14 +62,15 @@ struct FullScreenImageView: View {
             } else {
                 // Use image view for photos
                 if isLoading {
-                    ProgressView("Loading...")
-                        .foregroundColor(.white)
+                    FullScreenLoadingIndicator()
                         .scaleEffect(1.5)
                 } else if let image = image {
                     GeometryReader { geometry in
                         ZStack {
                             SharedOpaqueBackground()
-                            
+
+                            FullScreenPhotoBackdrop(image: image, size: geometry.size)
+
                             Image(uiImage: image)
                                 .resizable()
                                 .aspectRatio(contentMode: .fit)
@@ -92,16 +93,7 @@ struct FullScreenImageView: View {
                                 VStack {
                                     HStack {
                                         Spacer()
-                                        Text("Loading...")
-                                            .font(.caption)
-                                            .fontWeight(.semibold)
-                                            .foregroundColor(.white)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 8)
-                                            .background(
-                                                Capsule()
-                                                    .fill(Color.black.opacity(0.65))
-                                            )
+                                        FullScreenLoadingIndicator()
                                             .padding(.top, 40)
                                             .padding(.trailing, 60)
                                     }
@@ -543,6 +535,65 @@ struct ContentAwareModifier: ViewModifier {
                 })
                 .contentShape(Rectangle())
         }
+    }
+}
+
+private struct FullScreenLoadingIndicator: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(.black.opacity(0.55))
+            Circle()
+                .stroke(.white.opacity(0.3), lineWidth: 2)
+                .padding(8)
+            PieLoadingWedge()
+                .fill(.white)
+                .padding(10)
+        }
+        .frame(width: 48, height: 48)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading image")
+    }
+}
+
+private struct PieLoadingWedge: Shape {
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        path.move(to: center)
+        path.addArc(center: center, radius: min(rect.width, rect.height) / 2,
+                    startAngle: .degrees(-90), endAngle: .degrees(135), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Matches the Immersive slideshow's blurred photo backdrop without changing
+/// the photo's fit, video playback, or the other slideshow styles.
+private struct FullScreenPhotoBackdrop: View {
+    let image: UIImage
+    let size: CGSize
+
+    var body: some View {
+        ZStack {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size.width, height: size.height)
+                .scaleEffect(1.12)
+                .blur(radius: max(1, size.width * 0.025))
+                .clipped()
+
+            LinearGradient(
+                colors: [.black.opacity(0.35), .clear, .black.opacity(0.42)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

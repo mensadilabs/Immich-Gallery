@@ -12,6 +12,21 @@ import TVServices
 
 // MARK: - Reusable Components
 
+struct InformationalBanner: View {
+    let message: String
+    var tint: Color = .yellow
+
+    var body: some View {
+        Label(message, systemImage: "info.circle.fill")
+            .font(.caption)
+            .foregroundStyle(tint)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.1))
+            .cornerRadius(10)
+    }
+}
+
 struct SettingsRow: View {
     let icon: String
     let title: String
@@ -70,10 +85,13 @@ struct SettingsView: View {
     @State private var showingWhatsNew = false
     @State private var showingVisibleTabs = false
     @State private var showingPrivacyPINSetup = false
-    @State private var isValidatingSlideshowConfig = false
-    @State private var slideshowConfigValidationMessage = ""
-    @State private var showingSlideshowConfigValidation = false
-    @State private var slideshowConfigSummary = "Loading configuration…"
+    @State private var slideshowConfigResult: SlideshowConfigLoadResult?
+    @State private var hasLocalSlideshowConfig = false
+    @State private var showingSlideshowSources = false
+
+    private var slideshowConfigStore: SlideshowConfigStore? {
+        userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
+    }
     @AppStorage("hideImageOverlay") private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
@@ -95,7 +113,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
     @AppStorage(UserDefaultsKeys.loopVideos) private var loopVideos = false
-    @AppStorage(UserDefaultsKeys.photosViewMode) private var photosViewMode = "timeline"
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
     @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
@@ -112,11 +129,42 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
     @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
     @AppStorage("artModeLevel") private var artModeLevel = "off"
+    @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
+    @AppStorage(UserDefaultsKeys.artModeDayDimPercentage) private var artModeDayDimPercentage = 15
+    @AppStorage(UserDefaultsKeys.artModeNightDimPercentage) private var artModeNightDimPercentage = 35
     @AppStorage("artModeDayStart") private var artModeDayStart = 7
     @AppStorage("artModeNightStart") private var artModeNightStart = 20
     @FocusState private var isMinusFocused: Bool
     @FocusState private var isPlusFocused: Bool
     @FocusState private var focusedColor: String?
+
+    private func dimLevelControls(_ percentage: Binding<Int>, label: String, onChange: (() -> Void)? = nil) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                percentage.wrappedValue = max(0, percentage.wrappedValue - 5)
+                onChange?()
+            } label: {
+                Image(systemName: "minus.circle.fill")
+            }
+            .buttonStyle(SettingsActionButtonStyle())
+            .accessibilityLabel("Decrease \(label) dim level")
+
+            Text("\(percentage.wrappedValue)%")
+                .font(.headline.monospacedDigit())
+                .frame(minWidth: 70)
+                .accessibilityLabel("\(label) dim level")
+                .accessibilityValue("\(percentage.wrappedValue) percent")
+
+            Button {
+                percentage.wrappedValue = min(100, percentage.wrappedValue + 5)
+                onChange?()
+            } label: {
+                Image(systemName: "plus.circle.fill")
+            }
+            .buttonStyle(SettingsActionButtonStyle())
+            .accessibilityLabel("Increase \(label) dim level")
+        }
+    }
 
     private var visibleTabs: Set<TabName> {
         var tabs = Set<TabName>()
@@ -159,33 +207,29 @@ struct SettingsView: View {
                     if purchaseManager.hasSlideshowPack {
                         Text("Immich Gallery+")
                             .font(.caption.weight(.semibold))
-                            .foregroundColor(.blue)
+                            .foregroundStyle(.secondary)
                             .accessibilityLabel("Immich Gallery Plus unlocked")
                     }
                 }
                 
                 Spacer()
                 
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.clockwise")
-                        .foregroundColor(.blue)
-                        .font(.title3)
-                    Text("Refresh")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.blue.opacity(0.1))
-                .cornerRadius(8)
+                Label("Refresh", systemImage: "arrow.clockwise")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
                 
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundColor(.green)
                     .font(.title3)
             }
             .padding()
-            .background(Color.green.opacity(0.05))
-            .cornerRadius(12)
+            .background {
+                if purchaseManager.hasSlideshowPack {
+                    PlusCardBackground(cornerRadius: 0, showsBorder: false)
+                } else {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.green.opacity(0.05))
+                }
+            }
         }
         .buttonStyle(CardButtonStyle())
     }
@@ -206,7 +250,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Get Immich Gallery+")
                         .font(.headline)
-                    Text("Unlock three slideshow effects")
+                    Text("Unlock five slideshow effects")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -312,10 +356,8 @@ struct SettingsView: View {
             }) {
                 Image(systemName: "trash")
                     .foregroundColor(.red)
-                    .font(.title3)
+                    .font(.title2)
                     .padding(8)
-                    .background(Color.red.opacity(0.1))
-                    .cornerRadius(8)
             }
             .buttonStyle(CardButtonStyle())
         }
@@ -373,20 +415,6 @@ struct SettingsView: View {
                                         )
                                     )
                                     SettingsRow(
-                                        icon: "calendar",
-                                        title: "Photos View",
-                                        subtitle: "How the Photos tab displays your library. Timeline groups photos by month and loads each month on demand for better performance on large libraries.",
-                                        content: AnyView(
-                                            Picker("Photos View", selection: $photosViewMode) {
-                                                Text("Grid").tag("grid")
-                                                Text("Timeline").tag("timeline")
-                                            }
-                                                .pickerStyle(.menu)
-                                                .frame(width: 300, alignment: .trailing)
-                                        )
-                                    )
-
-                                    SettingsRow(
                                         icon: "photo.on.rectangle",
                                         title: "Lockup Thumbnails",
                                         subtitle: "Choose whether album, people, tag, and folder cards use the current cover or a random matching asset.",
@@ -434,6 +462,34 @@ struct SettingsView: View {
                                     )
 
                                     SettingsRow(
+                                        icon: "lock.shield",
+                                        title: "Privacy Screen",
+                                        subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
+                                        content: AnyView(
+                                            Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
+                                                if privacyScreenEnabled {
+                                                    privacyScreenEnabled = false
+                                                    privacyScreenPIN = ""
+                                                } else {
+                                                    showingPrivacyPINSetup = true
+                                                }
+                                            }
+                                            .buttonStyle(.bordered)
+                                            .sheet(isPresented: $showingPrivacyPINSetup) {
+                                                PrivacyPINSetupView(
+                                                    onCancel: { showingPrivacyPINSetup = false },
+                                                    onSave: { pin in
+                                                        privacyScreenPIN = pin
+                                                        privacyScreenEnabled = true
+                                                        showingPrivacyPINSetup = false
+                                                    }
+                                                )
+                                            }
+                                        ),
+                                        isOn: privacyScreenEnabled
+                                    )
+
+                                    SettingsRow(
                                         icon: "arrow.left.arrow.right",
                                         title: "Reverse Fullscreen Left/Right",
                                         subtitle: "Flip horizontal navigation in the fullscreen image viewer.",
@@ -471,11 +527,10 @@ struct SettingsView: View {
                                     )
                                 )
                                 if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
-                                    Label("Expect playback issues; please report them. No transcoded fallback. Requires download permission.", systemImage: "exclamationmark.triangle.fill")
-                                        .font(.callout)
-                                        .foregroundStyle(.yellow)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 12)
+                                    InformationalBanner(
+                                        message: "Expect playback issues; please report them. No transcoded fallback. Requires download permission."
+                                    )
+                                    .padding(.horizontal, 20)
                                 }
                                 SettingsRow(
                                     icon: "repeat",
@@ -583,7 +638,7 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "play.rectangle.on.rectangle",
                                     title: "Launch Into Slideshow",
-                                    subtitle: "Start the slideshow automatically when the app opens (uses your slideshow config album, if set, otherwise all photos)",
+                                    subtitle: "Start the slideshow automatically when the app opens using your configured sources, or all photos.",
                                     content: AnyView(
                                         Picker("Launch Into Slideshow", selection: $launchIntoSlideshow) {
                                             Text("On").tag(true)
@@ -598,10 +653,29 @@ struct SettingsView: View {
                                 SettingsRow(
                                     icon: "clock.arrow.circlepath",
                                     title: "Auto-Start Slideshow",
-                                    subtitle: "Play all photos after inactivity (or your slideshow config album, if set)",
+                                    subtitle: "Start the slideshow after inactivity using your configured sources, or all photos.",
                                     content: AnyView(AutoSlideshowTimeoutPicker(timeout: $autoSlideshowTimeout)),
                                     isOn: autoSlideshowTimeout > 0
                                 )
+
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SettingsRow(
+                                        icon: "gearshape.fill",
+                                        title: "Auto-Start Slideshow Configuration",
+                                        subtitle: "Choose albums and people for automatic slideshows, or use all photos.",
+                                        content: AnyView(
+                                            Button("Configure") { showingSlideshowSources = true }
+                                                .buttonStyle(SettingsActionButtonStyle())
+                                                .disabled(slideshowConfigStore == nil)
+                                        ),
+                                        isOn: slideshowConfigResult.map { if case .configured = $0 { return true }; return false } ?? false
+                                    )
+                                    if hasLocalSlideshowConfig {
+                                        InformationalBanner(
+                                            message: "Your slideshow sources are saved in this app. If you previously used the \(AppConstants.configAlbumName) album, you can delete it from your server."
+                                        )
+                                    }
+                                }
 
                                 SlideshowSettings(
                                     slideshowInterval: $slideshowInterval,
@@ -613,6 +687,9 @@ struct SettingsView: View {
                                     showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
+                                    showsEffectPicker: true,
+                                    showsInlineControls: false,
+                                    showsOverlayControls: false,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor
@@ -620,110 +697,95 @@ struct SettingsView: View {
                                 .onChange(of: slideshowInterval) { _, newValue in
                                     UserDefaults.standard.set(newValue, forKey: "slideshowInterval")
                                 }
-                            })
-                        }
-                        
-                        // Art Mode Settings Section
-                        SettingsSection(title: "") {
-                            AnyView(VStack(spacing: 12) {
-                                HStack{Badge("Experimental", color: Color.red, minWidth: 200)
-                                    Spacer()
-                                }
-                                SettingsRow(
-                                    icon: "lock.shield",
-                                    title: "Privacy Screen",
-                                    subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
-                                    content: AnyView(
-                                        Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
-                                            if privacyScreenEnabled {
-                                                privacyScreenEnabled = false
-                                                privacyScreenPIN = ""
-                                            } else {
-                                                showingPrivacyPINSetup = true
-                                            }
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .sheet(isPresented: $showingPrivacyPINSetup) {
-                                            PrivacyPINSetupView(
-                                                onCancel: { showingPrivacyPINSetup = false },
-                                                onSave: { pin in
-                                                    privacyScreenPIN = pin
-                                                    privacyScreenEnabled = true
-                                                    showingPrivacyPINSetup = false
-                                                }
-                                            )
-                                        }
-                                    ),
-                                    isOn: privacyScreenEnabled
-                                )
 
                                 SettingsRow(
-                                    icon: "paintbrush",
-                                    title: "Dim Level",
-                                    subtitle: "Apply a transparent overlay to dim slideshow images. Best used with black slideshow background color",
+                                    icon: "clock",
+                                    title: "Time-Based Dimming",
+                                    subtitle: "Use separate dim levels for day and night.",
                                     content: AnyView(
-                                        Picker("Dim Level", selection: $artModeLevel) {
-                                            ForEach(ArtModeLevel.allCases, id: \.self) { level in
-                                                Text(level.displayName).tag(level.rawValue)
+                                        Picker("Time-Based Dimming", selection: Binding(
+                                            get: { artModeLevel == "automatic" },
+                                            set: { enabled in
+                                                artModeLevel = enabled ? "automatic" : (artModeDimPercentage == 0 ? "off" : "custom")
                                             }
+                                        )) {
+                                            Text("Off").tag(false)
+                                            Text("On").tag(true)
                                         }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 400, alignment: .trailing)
+                                        .pickerStyle(.menu)
+                                        .frame(width: 300, alignment: .trailing)
                                     ),
-                                    isOn: artModeLevel != "off"
+                                    isOn: artModeLevel == "automatic"
                                 )
-                                
+
+                                if artModeLevel != "automatic" {
+                                    SettingsRow(
+                                        icon: "paintbrush",
+                                        title: "Dim Level",
+                                        subtitle: "Manual dimming from 0% to 100% in 5% steps.",
+                                        content: AnyView(
+                                            dimLevelControls($artModeDimPercentage, label: "Manual") {
+                                                artModeLevel = artModeDimPercentage == 0 ? "off" : "custom"
+                                            }
+                                        ),
+                                        isOn: artModeDimPercentage > 0
+                                    )
+                                }
+
                                 if artModeLevel == "automatic" {
                                     SettingsRow(
                                         icon: "sun.max",
-                                        title: "Day Mode Start",
-                                        subtitle: "Hour when low dimming begins (0-23)",
+                                        title: "Day Mode",
+                                        subtitle: "Start time and dim level for daytime.",
                                         content: AnyView(
-                                            Picker("Day Start", selection: $artModeDayStart) {
-                                                ForEach(0..<24, id: \.self) { hour in
-                                                    Text(String(format: "%02d:00", hour)).tag(hour)
+                                            HStack(spacing: 24) {
+                                                Picker("Day Start", selection: $artModeDayStart) {
+                                                    ForEach(0..<24, id: \.self) { hour in
+                                                        Text(String(format: "%02d:00", hour)).tag(hour)
+                                                    }
                                                 }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 200, alignment: .trailing)
+                                                dimLevelControls($artModeDayDimPercentage, label: "Day")
                                             }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 250, alignment: .trailing)
                                         )
                                     )
                                     
                                     SettingsRow(
                                         icon: "moon.stars",
-                                        title: "Night Mode Start",
-                                        subtitle: "Hour when high dimming begins (0-23)",
+                                        title: "Night Mode",
+                                        subtitle: "Start time and dim level for nighttime.",
                                         content: AnyView(
-                                            Picker("Night Start", selection: $artModeNightStart) {
-                                                ForEach(0..<24, id: \.self) { hour in
-                                                    Text(String(format: "%02d:00", hour)).tag(hour)
+                                            HStack(spacing: 24) {
+                                                Picker("Night Start", selection: $artModeNightStart) {
+                                                    ForEach(0..<24, id: \.self) { hour in
+                                                        Text(String(format: "%02d:00", hour)).tag(hour)
+                                                    }
                                                 }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 200, alignment: .trailing)
+                                                dimLevelControls($artModeNightDimPercentage, label: "Night")
                                             }
-                                            .pickerStyle(.menu)
-                                            .frame(width: 250, alignment: .trailing)
                                         )
                                     )
                                 }
-                                
-                                SettingsRow(
-                                    icon: "gearshape.fill",
-                                    title: "Auto-Start Slideshow Configuration",
-                                    subtitle: "Create an empty album with 0 photos, then set:\nName: \(AppConstants.configAlbumName)\nDescription: albumIds:[\"album UUID\"] | personIds:[\"person UUID\"]",
-                                    content: AnyView(
-                                        VStack(alignment: .trailing, spacing: 10) {
-                                            Text(slideshowConfigSummary)
-                                                .font(.caption)
-                                                .foregroundColor(.secondary)
-                                                .multilineTextAlignment(.trailing)
-                                                .frame(maxWidth: 360, alignment: .trailing)
-                                            Button(isValidatingSlideshowConfig ? "Validating…" : "Validate Config") {
-                                                validateSlideshowConfig()
-                                            }
-                                            .buttonStyle(.bordered)
-                                            .disabled(isValidatingSlideshowConfig)
-                                        }
-                                    ),
-                                    isOn: autoSlideshowTimeout > 0 || launchIntoSlideshow
+
+                                SlideshowSettings(
+                                    slideshowInterval: $slideshowInterval,
+                                    slideshowBackgroundColor: $slideshowBackgroundColor,
+                                    use24HourClock: $use24HourClock,
+                                    hideOverlay: $hideImageOverlay,
+                                    showCurrentTimeWidget: $showCurrentTimeWidget,
+                                    photoDateDisplayMode: $photoDateDisplayMode,
+                                    showLocationOverlay: $showLocationOverlay,
+                                    imageEffect: $slideshowImageEffect,
+                                    enableShuffle: $enableSlideshowShuffle,
+                                    showsEffectPicker: false,
+                                    showsInlineControls: false,
+                                    showsOverlayControls: true,
+                                    isMinusFocused: $isMinusFocused,
+                                    isPlusFocused: $isPlusFocused,
+                                    focusedColor: $focusedColor
                                 )
                             })
                         }
@@ -893,18 +955,29 @@ struct SettingsView: View {
                     applyVisibleTabs(selection, defaultTab: defaultTab)
                 }
             }
-            .task {
-                await refreshSlideshowConfigSummary()
+            .sheet(isPresented: $showingSlideshowSources, onDismiss: {
+                Task { await refreshSlideshowConfig() }
+            }) {
+                if let store = slideshowConfigStore {
+                    SlideshowSourceSettingsView(
+                        networkService: authService.authenticatedNetworkService,
+                        initialConfig: store.load()?.config ?? .empty
+                    ) { config in
+                        store.save(config, migratedFromServer: store.load()?.migratedFromServer ?? false)
+                        slideshowConfigResult = config == .empty ? .configAlbumNotFound : .configured(config)
+                        hasLocalSlideshowConfig = true
+                    }
+                }
+            }
+            .task(id: userManager.currentUser?.id) {
+                slideshowConfigResult = nil
+                hasLocalSlideshowConfig = false
+                await refreshSlideshowConfig()
             }
             .task {
                 if topShelfImageSelection == "album" {
                     await loadTopShelfAlbums()
                 }
-            }
-            .alert("Slideshow Configuration", isPresented: $showingSlideshowConfigValidation) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(slideshowConfigValidationMessage)
             }
             .alert("Clear Cache", isPresented: $showingClearCacheAlert) {
                 Button("Cancel", role: .cancel) { }
@@ -1021,21 +1094,6 @@ struct SettingsView: View {
     
     
     
-    private func validateSlideshowConfig() {
-        isValidatingSlideshowConfig = true
-        Task {
-            let summary = await SlideshowConfigSummaryService(
-                networkService: authService.authenticatedNetworkService
-            ).load()
-            await MainActor.run {
-                slideshowConfigSummary = summary.displayText
-                slideshowConfigValidationMessage = summary.result.validationMessage
-                isValidatingSlideshowConfig = false
-                showingSlideshowConfigValidation = true
-            }
-        }
-    }
-
     private func loadTopShelfAlbums() async {
         guard topShelfAlbums.isEmpty, !isLoadingTopShelfAlbums else { return }
         isLoadingTopShelfAlbums = true
@@ -1058,12 +1116,26 @@ struct SettingsView: View {
         }
     }
 
-    private func refreshSlideshowConfigSummary() async {
-        let summary = await SlideshowConfigSummaryService(
-            networkService: authService.authenticatedNetworkService
-        ).load()
-        await MainActor.run {
-            slideshowConfigSummary = summary.displayText
+    @MainActor private func refreshSlideshowConfig() async {
+        guard let userID = userManager.currentUser?.id, let store = slideshowConfigStore else { return }
+        if let record = store.load() {
+            slideshowConfigResult = record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+            hasLocalSlideshowConfig = true
+            return
+        }
+
+        // Only check the legacy album when no in-app choice has been saved yet.
+        let result = await SlideshowConfigService(
+            albumService: AlbumService(networkService: authService.authenticatedNetworkService),
+            store: store
+        ).fetchSlideshowConfig()
+        guard !Task.isCancelled, userManager.currentUser?.id == userID else { return }
+        if let record = store.load() {
+            slideshowConfigResult = record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+            hasLocalSlideshowConfig = true
+        } else {
+            slideshowConfigResult = result
+            hasLocalSlideshowConfig = false
         }
     }
 

@@ -18,14 +18,16 @@ struct SlideshowConfigSummary: Equatable {
 
 final class SlideshowConfigSummaryService {
     private let networkService: NetworkService
+    private let store: SlideshowConfigStore?
 
-    init(networkService: NetworkService) {
+    init(networkService: NetworkService, store: SlideshowConfigStore? = nil) {
         self.networkService = networkService
+        self.store = store
     }
 
     func load() async -> SlideshowConfigSummary {
         let albumService = AlbumService(networkService: networkService)
-        let result = await SlideshowConfigService(albumService: albumService).fetchSlideshowConfig()
+        let result = await SlideshowConfigService(albumService: albumService, store: store).fetchSlideshowConfig()
 
         guard case let .configured(config) = result else {
             return SlideshowConfigSummary(result: result, sourceNames: [])

@@ -115,6 +115,9 @@ struct WhatsNewView: View {
                 HStack(alignment: .top, spacing: 0) {
                     brandPanel
                         .frame(width: geo.size.width * 0.37)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .overlay { HolidaySnowfallView() }
+                        .clipped()
 
                     changesPanel
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,12 +137,13 @@ private extension WhatsNewView {
         let latest = versions.first
 
         return VStack(alignment: .leading, spacing: 24) {
-            Image("icon")
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-//                .frame(width: 168, height: 168)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .padding(.top, 60)
+            HolidayDecorationView {
+                Image("icon")
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 28))
+            }
+            .padding(.top, 60)
 
             VStack(alignment: .leading, spacing: 20) {
                 Text("Immich Gallery")
@@ -161,24 +165,26 @@ private extension WhatsNewView {
             }
             .padding(.leading, 10)
 
-            VStack(alignment: .leading, spacing: 12) {
+            HolidayGreetingView()
+                .padding(.leading, 10)
+                .padding(.top, 36)
+
+            HStack(spacing: 16) {
                 Image("GitHubRepositoryQRCode")
                     .resizable()
                     .interpolation(.none)
                     .scaledToFit()
-                    .frame(width: 280, height: 280)
+                    .frame(width: 150, height: 150)
                     .background(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
                     .accessibilityLabel("QR code for the Immich Gallery GitHub repository")
 
-                Text("Be a star - leave a star, or five.")
-                    .font(.system(size: 22, weight: .medium))
+                Text("Enjoying the app? Leave us a star on GitHub.")
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundColor(.gray)
-                    .frame(width: 360, alignment: .leading)
-                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, 10)
-            .padding(.top, 60)
         }
         .padding(.leading, 70)
         .padding(.trailing, 40)

@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct SlideshowConfig: Equatable {
+struct SlideshowConfig: Codable, Equatable {
     let albumIds: [String]
     let personIds: [String]
 
@@ -44,7 +44,7 @@ enum SlideshowConfigLoadResult: Equatable {
         case .configured(let config):
             return "Configuration valid: \(config.albumIds.count) album(s), \(config.personIds.count) person/people."
         case .configAlbumNotFound:
-            return "No \(AppConstants.configAlbumName) album was found. Auto slideshow will use the full library."
+            return "No sources configured. Auto slideshow will use the full library."
         case .missingDescription, .invalidDescription, .invalidIdentifier, .emptyConfiguration, .requestFailed:
             return userFacingMessage ?? "Could not validate the slideshow configuration."
         }
@@ -53,7 +53,7 @@ enum SlideshowConfigLoadResult: Equatable {
     var userFacingMessage: String? {
         switch self {
         case .missingDescription:
-            return "The immich-gallery-config album needs a description."
+            return "The immich-gallery-config album needs a description. You can also choose sources in Settings."
         case .invalidDescription:
             return "The slideshow configuration description is invalid."
         case .invalidIdentifier:
@@ -61,23 +61,57 @@ enum SlideshowConfigLoadResult: Equatable {
         case .emptyConfiguration:
             return "The slideshow configuration has no album or person IDs."
         case .requestFailed:
-            return "Could not load the slideshow configuration."
+            return "Could not load the slideshow configuration. Check your connection or choose sources in Settings."
         case .configured, .configAlbumNotFound:
             return nil
         }
     }
 }
 
+/// Stores an explicit choice per account, including an empty choice (all photos).
+/// An empty choice prevents a deleted/cleared legacy configuration from returning.
+final class SlideshowConfigStore {
+    struct Record: Codable, Equatable {
+        var config: SlideshowConfig
+        var migratedFromServer: Bool
+    }
+
+    private let defaults: UserDefaults
+    private let key: String
+
+    init(userID: String, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.key = "slideshowConfig.v1.\(userID)"
+    }
+
+    func load() -> Record? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(Record.self, from: data)
+    }
+
+    func save(_ config: SlideshowConfig, migratedFromServer: Bool = false) {
+        let record = Record(config: config, migratedFromServer: migratedFromServer)
+        if let data = try? JSONEncoder().encode(record) {
+            defaults.set(data, forKey: key)
+        }
+    }
+}
+
 class SlideshowConfigService {
     private let albumService: AlbumService
+    private let store: SlideshowConfigStore?
 
-    init(albumService: AlbumService) {
+    init(albumService: AlbumService, store: SlideshowConfigStore? = nil) {
         self.albumService = albumService
+        self.store = store
     }
 
     /// Fetches the slideshow configuration from the special config album.
     /// Failures are returned explicitly so auto slideshow can show an actionable error.
     func fetchSlideshowConfig() async -> SlideshowConfigLoadResult {
+        if let record = store?.load() {
+            return record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+        }
         do {
             let albums = try await albumService.fetchAlbums()
             guard let configAlbum = albums.first(where: { $0.albumName == AppConstants.configAlbumName }) else {
@@ -98,6 +132,11 @@ class SlideshowConfigService {
             guard Self.hasValidImmichIdentifiers(config) else {
                 return .invalidIdentifier
             }
+            // Do not overwrite an in-app choice made while the request was running.
+            if let record = store?.load() {
+                return record.config == .empty ? .configAlbumNotFound : .configured(record.config)
+            }
+            store?.save(config, migratedFromServer: true)
             return .configured(config)
         } catch {
             return .requestFailed

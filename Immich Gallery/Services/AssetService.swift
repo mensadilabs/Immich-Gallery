@@ -21,6 +21,19 @@ enum AssetImageQuality {
     case thumbnail, preview, original
 }
 
+struct RandomAssetSearchOptions {
+    var albumIds: [String]? = nil
+    var personIds: [String]? = nil
+    var tagIds: [String]? = nil
+    var folderPath: String? = nil
+    var city: String? = nil
+    var isFavorite = false
+    var assetType: AssetType? = nil
+    var filters: PhotoFilterSelection? = nil
+    var isAllPhotos = false
+    var limit = 50
+}
+
 /// Service responsible for asset fetching, searching, and image loading
 class AssetService: ObservableObject {
     private let networkService: NetworkService
@@ -378,13 +391,9 @@ class AssetService: ObservableObject {
         config: SlideshowConfig,
         cursor: String? = nil,
         limit: Int = 50,
-        isAllPhotos: Bool = false,
         assetType: AssetType? = nil
     ) async throws -> SearchResult {
-        // Use separate sort order for All Photos tab vs everything else
-        let sortOrder = isAllPhotos
-            ? UserDefaults.standard.allPhotosSortOrder
-            : UserDefaults.standard.assetSortOrder
+        let sortOrder = UserDefaults.standard.assetSortOrder
         var filter: [String: Any] = ["visibility": ["eq": "timeline"]]
         if !config.albumIds.isEmpty { filter["albumIds"] = ["any": config.albumIds] }
         if !config.personIds.isEmpty { filter["personIds"] = ["any": config.personIds] }
@@ -528,14 +537,8 @@ class AssetService: ObservableObject {
         return assets.first
     }
 
-    func fetchRandomAssets(albumIds: [String]? = nil, personIds: [String]? = nil, tagIds: [String]? = nil, folderPath: String? = nil, limit: Int = 50) async throws -> SearchResult {
-        let searchRequest = Self.randomSearchRequest(
-            albumIds: albumIds,
-            personIds: personIds,
-            tagIds: tagIds,
-            folderPath: folderPath,
-            limit: limit
-        )
+    func fetchRandomAssets(options: RandomAssetSearchOptions) async throws -> SearchResult {
+        let searchRequest = Self.randomSearchRequest(options: options)
         
         let assets: [ImmichAsset] = try await networkService.makeRequest(
             endpoint: "/api/search/random",
@@ -551,23 +554,29 @@ class AssetService: ObservableObject {
         )
     }
     
-    static func randomSearchRequest(
-        albumIds: [String]? = nil,
-        personIds: [String]? = nil,
-        tagIds: [String]? = nil,
-        folderPath: String? = nil,
-        limit: Int
-    ) -> [String: Any] {
+    static func randomSearchRequest(options: RandomAssetSearchOptions) -> [String: Any] {
         var request: [String: Any] = [
-            "size": limit,
+            "size": options.limit,
             "withPeople": true,
             "withExif": true,
         ]
         var filter: [String: Any] = [:]
-        if let albumIds { filter["albumIds"] = ["any": albumIds] }
-        if let personIds { filter["personIds"] = ["any": personIds] }
-        if let tagIds { filter["tagIds"] = ["any": tagIds] }
-        if let folderPath, !folderPath.isEmpty {
+        if let albumIds = options.albumIds { filter["albumIds"] = ["any": albumIds] }
+        if let personIds = options.personIds { filter["personIds"] = ["any": personIds] }
+        if let tagIds = options.tagIds { filter["tagIds"] = ["any": tagIds] }
+        if options.isAllPhotos { filter["visibility"] = ["eq": "timeline"] }
+        if let value = metadataFilterValue(options.filters?.city ?? options.city) { filter["city"] = ["eq": value] }
+        if let value = metadataFilterValue(options.filters?.state) { filter["state"] = ["eq": value] }
+        if let value = metadataFilterValue(options.filters?.country) { filter["country"] = ["eq": value] }
+        if let value = metadataFilterValue(options.filters?.cameraMake) { filter["make"] = ["eq": value] }
+        if let value = metadataFilterValue(options.filters?.cameraModel) { filter["model"] = ["eq": value] }
+        if let value = metadataFilterValue(options.filters?.lensModel) { filter["lensModel"] = ["eq": value] }
+        if let year = options.filters?.year, let range = makeYearRange(year: year) {
+            filter["takenAt"] = ["gte": range.start, "lt": range.end]
+        }
+        if options.isFavorite { filter["isFavorite"] = ["eq": true] }
+        if let assetType = options.assetType { filter["type"] = ["eq": assetType.rawValue] }
+        if let folderPath = options.folderPath, !folderPath.isEmpty {
             filter["originalPath"] = ["startsWith": folderPath]
         }
         if !filter.isEmpty {
@@ -576,10 +585,4 @@ class AssetService: ObservableObject {
         return request
     }
 
-    /// Fetches random assets using slideshow configuration
-    func fetchRandomAssets(config: SlideshowConfig, limit: Int = 50) async throws -> SearchResult {
-        let albumIds = config.albumIds.isEmpty ? nil : config.albumIds
-        let personIds = config.personIds.isEmpty ? nil : config.personIds
-        return try await fetchRandomAssets(albumIds: albumIds, personIds: personIds, limit: limit)
-    }
 } 

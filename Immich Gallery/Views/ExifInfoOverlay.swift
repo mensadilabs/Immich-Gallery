@@ -20,7 +20,7 @@ struct ExifInfoOverlay: View {
                     .font(.title3)
                 Text("Photo Information")
                     .font(.title2)
-                    .fontWeight(.semibold)
+                    .fontWeight(.bold)
                     .foregroundColor(.white)
                 Spacer()
             }
@@ -116,9 +116,16 @@ private extension View {
         let shape = RoundedRectangle(cornerRadius: 12)
 
         if #available(tvOS 26.0, *) {
-            self.glassEffect(.clear.tint(.black.opacity(0.8)), in: shape)
+            self.background {
+                shape.fill(.regularMaterial)
+                    .overlay(shape.fill(Color.black.opacity(0.2)))
+            }
+            .glassEffect(.clear.tint(.black.opacity(0.2)), in: shape)
         } else {
-            self.background(shape.fill(Color.black.opacity(0.42)))
+            self.background {
+                shape.fill(.regularMaterial)
+                    .overlay(shape.fill(Color.black.opacity(0.2)))
+            }
         }
     }
 }
