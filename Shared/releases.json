@@ -8,7 +8,7 @@
         "items": [
           "Discover Immersive and Origami slideshow effects with Immich Gallery+.",
           "Preview effects full-screen and customize slideshow settings right when you start a slideshow.",
-          "Choose albums and people for automatic slideshows directly in Settings—no config album required."
+          "Choose albums and people for automatic slideshows directly in Settings—no config album required. Existing valid config albums are imported automatically."
         ]
       },
       {
@@ -16,6 +16,7 @@
         "title": "A better slideshow and browsing experience",
         "items": [
           "Album Covers moves smoothly between photos, with a clock and gentle pan and zoom.",
+          "Pan and Zoom is now combined with Pan & Zoom+, with existing selections updated automatically.",
           "Set your own Art Mode dimming levels, including separate automatic day and night levels, across slideshow effects.",
           "Shuffled slideshows start faster, and slideshows can be started directly from the timeline.",
           "Browse your photos in the timeline, with improved navigation and fullscreen photo viewing.",

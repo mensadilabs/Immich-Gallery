@@ -39,10 +39,10 @@ jobs:
           expected_tag="v${version}"
 
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            if [[ "$PR_TITLE" =~ ^Release\ v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            if [[ "$PR_TITLE" =~ ^Release\ v([0-9]+\.[0-9]+(\.[0-9]+)?)$ ]]; then
               tag_name="v${BASH_REMATCH[1]}"
             else
-              echo "::error::Release PR title must exactly match 'Release vX.Y.Z'."
+              echo "::error::Release PR title must exactly match 'Release vX.Y' or 'Release vX.Y.Z'."
               exit 1
             fi
           else
