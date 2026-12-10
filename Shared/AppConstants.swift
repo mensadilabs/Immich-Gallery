@@ -58,7 +58,6 @@ struct UserDefaultsKeys {
     static let reverseFullscreenHorizontalNavigation = "reverseFullscreenHorizontalNavigation"
     static let videoPlaybackMode = "videoPlaybackMode"
     static let loopVideos = "loopVideos"
-    static let photosViewMode = "photosViewMode" // "grid" | "timeline"
     static let lockupThumbnailMode = "lockupThumbnailMode" // "current" | "random"
     static let allPhotosSortOrder = "allPhotosSortOrder"
     static let allPhotosFilterCity = "allPhotosFilterCity"
@@ -82,6 +81,9 @@ struct UserDefaultsKeys {
 
     // Art Mode settings
     static let artModeLevel = "artModeLevel"
+    static let artModeDimPercentage = "artModeDimPercentage"
+    static let artModeDayDimPercentage = "artModeDayDimPercentage"
+    static let artModeNightDimPercentage = "artModeNightDimPercentage"
     static let artModeAutomatic = "artModeAutomatic"
     static let artModeDayStart = "artModeDayStart"
     static let artModeNightStart = "artModeNightStart"

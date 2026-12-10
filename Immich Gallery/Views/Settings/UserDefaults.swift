@@ -10,26 +10,64 @@ import Foundation
 enum SlideshowImageEffect: String, CaseIterable {
     case none
     case reflections
-    case kenBurns
     case kenBurnsPlus
+    case immersive
     case shiftingTiles
     case coverFlow
     case photoWall
+    case origami
+    case floating
+
+    static let allCases: [SlideshowImageEffect] = [
+        .none, .reflections, .kenBurnsPlus, .immersive, .shiftingTiles, .coverFlow, .photoWall, .origami
+        // .floating — not included in 2.0
+    ]
 
     var displayName: String {
         switch self {
         case .none: "None"
         case .reflections: "Reflections"
-        case .kenBurns: "Pan and Zoom"
         case .kenBurnsPlus: "Pan & Zoom+"
+        case .immersive: "Immersive"
         case .shiftingTiles: "Shifting Tiles"
         case .coverFlow: "Album Covers"
         case .photoWall: "Photo Wall"
+        case .origami: "Origami"
+        case .floating: "Floating"
+        }
+    }
+
+    static func fromStoredValue(_ rawValue: String) -> SlideshowImageEffect? {
+        switch rawValue {
+        case "kenBurns": .kenBurnsPlus
+        case "ipodAlbum": .coverFlow
+        default: SlideshowImageEffect(rawValue: rawValue)
         }
     }
 
     var requiresSlideshowPack: Bool {
-        self == .shiftingTiles || self == .coverFlow || self == .photoWall
+        self == .immersive || self == .shiftingTiles || self == .coverFlow || self == .photoWall || self == .origami || self == .floating
+    }
+
+    var usesSlideshowDuration: Bool { self != .floating }
+    var usesSlideshowOverlays: Bool { self != .photoWall && self != .shiftingTiles }
+
+    enum BackgroundStyle: Equatable {
+        case selectable, photoBlur, photoBlurAndBlack, darkWall, black
+    }
+
+    var backgroundStyle: BackgroundStyle {
+        switch self {
+        case .none, .reflections, .kenBurnsPlus: .selectable
+        case .immersive: .photoBlur
+        case .origami: .photoBlurAndBlack
+        case .photoWall: .darkWall
+        case .shiftingTiles, .coverFlow, .floating: .black
+        }
+    }
+
+    func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
+        requiresSlideshowPack && !hasSlideshowPack ? .none : self
     }
 }
 
@@ -136,19 +174,14 @@ extension UserDefaults {
     var slideshowImageEffect: SlideshowImageEffect {
         get {
             if let rawValue = string(forKey: UserDefaultsKeys.slideshowImageEffect),
-               let effect = SlideshowImageEffect(rawValue: rawValue) {
+               let effect = SlideshowImageEffect.fromStoredValue(rawValue) {
                 return effect
-            }
-            // Builds containing the first draft used this temporary value.
-            if string(forKey: UserDefaultsKeys.slideshowImageEffect) == "ipodAlbum" {
-                return .coverFlow
             }
 
             // Preserve the user's existing effect when upgrading from the legacy
             // set of mutually-exclusive Boolean preferences.
             if enableShiftingTiles { return .shiftingTiles }
-            if enableKenBurnsEffect && enableDynamicTransitions { return .kenBurnsPlus }
-            if enableKenBurnsEffect { return .kenBurns }
+            if enableKenBurnsEffect { return .kenBurnsPlus }
             if enableReflectionsInSlideshow { return .reflections }
             return .none
         }
@@ -175,11 +208,6 @@ extension UserDefaults {
         set { set(newValue, forKey: UserDefaultsKeys.navigationStyle) }
     }
     
-    var photosViewMode: String {
-        get { string(forKey: UserDefaultsKeys.photosViewMode) ?? "timeline" }
-        set { set(newValue, forKey: UserDefaultsKeys.photosViewMode) }
-    }
-
     var lockupThumbnailMode: String {
         get { string(forKey: UserDefaultsKeys.lockupThumbnailMode) ?? LockupThumbnailMode.current.rawValue }
         set { set(newValue, forKey: UserDefaultsKeys.lockupThumbnailMode) }
@@ -263,19 +291,37 @@ extension UserDefaults {
         get { string(forKey: UserDefaultsKeys.artModeLevel) ?? "off" }
         set { set(newValue, forKey: UserDefaultsKeys.artModeLevel) }
     }
+
+    var artModeDimPercentage: Int {
+        get {
+            guard object(forKey: UserDefaultsKeys.artModeDimPercentage) != nil else { return 35 }
+            return min(max(integer(forKey: UserDefaultsKeys.artModeDimPercentage), 0), 100)
+        }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeDimPercentage) }
+    }
     
+    var artModeDayDimPercentage: Int {
+        get { object(forKey: UserDefaultsKeys.artModeDayDimPercentage) == nil ? 15 : min(max(integer(forKey: UserDefaultsKeys.artModeDayDimPercentage), 0), 100) }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeDayDimPercentage) }
+    }
+
+    var artModeNightDimPercentage: Int {
+        get { object(forKey: UserDefaultsKeys.artModeNightDimPercentage) == nil ? 35 : min(max(integer(forKey: UserDefaultsKeys.artModeNightDimPercentage), 0), 100) }
+        set { set(min(max(newValue, 0), 100), forKey: UserDefaultsKeys.artModeNightDimPercentage) }
+    }
+
     var artModeAutomatic: Bool {
         get { bool(forKey: UserDefaultsKeys.artModeAutomatic) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeAutomatic) }
     }
     
     var artModeDayStart: Int {
-        get { integer(forKey: UserDefaultsKeys.artModeDayStart) != 0 ? integer(forKey: UserDefaultsKeys.artModeDayStart) : 7 } // Default 7 AM
+        get { object(forKey: UserDefaultsKeys.artModeDayStart) == nil ? 7 : integer(forKey: UserDefaultsKeys.artModeDayStart) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeDayStart) }
     }
     
     var artModeNightStart: Int {
-        get { integer(forKey: UserDefaultsKeys.artModeNightStart) != 0 ? integer(forKey: UserDefaultsKeys.artModeNightStart) : 20 } // Default 8 PM
+        get { object(forKey: UserDefaultsKeys.artModeNightStart) == nil ? 20 : integer(forKey: UserDefaultsKeys.artModeNightStart) }
         set { set(newValue, forKey: UserDefaultsKeys.artModeNightStart) }
     }
 }

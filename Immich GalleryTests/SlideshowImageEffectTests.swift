@@ -5,8 +5,52 @@ import Testing
 struct SlideshowImageEffectTests {
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
-            #expect(effect.requiresSlideshowPack == [.shiftingTiles, .coverFlow, .photoWall].contains(effect))
+            #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
         }
+    }
+
+    @Test func floatingIsTheOnlyEffectWithoutDurationControl() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.usesSlideshowDuration == (effect != .floating))
+        }
+    }
+
+    @Test func backgroundControlMatchesEachEffect() {
+        #expect(SlideshowImageEffect.none.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.reflections.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.kenBurnsPlus.backgroundStyle == .selectable)
+        #expect(SlideshowImageEffect.immersive.backgroundStyle == .photoBlur)
+        #expect(SlideshowImageEffect.coverFlow.backgroundStyle == .black)
+        #expect(SlideshowImageEffect.origami.backgroundStyle == .photoBlurAndBlack)
+        #expect(SlideshowImageEffect.photoWall.backgroundStyle == .darkWall)
+        #expect(SlideshowImageEffect.shiftingTiles.backgroundStyle == .black)
+        #expect(SlideshowImageEffect.floating.backgroundStyle == .black)
+    }
+
+    @Test func sharedDimmingOnlyAppliesDuringSlideshowPlayback() {
+        #expect(SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: false))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: true))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: false, isLoading: false))
+        #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: false, isLoading: true))
+    }
+
+    @Test func onlyEffectsWithOverlaySupportEnableItsControl() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.usesSlideshowOverlays == ![.photoWall, .shiftingTiles].contains(effect))
+        }
+    }
+
+    @Test func paidEffectsRequireEntitlementForPlayback() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(effect.availableForPlayback(hasSlideshowPack: true) == effect)
+            #expect(effect.availableForPlayback(hasSlideshowPack: false) == (effect.requiresSlideshowPack ? .none : effect))
+        }
+        #expect(SlideshowImageEffect.immersive.availableForPlayback(hasSlideshowPack: false) == .none)
+        #expect(SlideshowImageEffect.immersive.availableForPlayback(hasSlideshowPack: true) == .immersive)
+    }
+
+    @Test func floatingIsHiddenFromTheEffectBrowser() {
+        #expect(!SlideshowImageEffect.allCases.contains(.floating))
     }
 
     @Test func storedEffectTakesPriorityOverLegacyPreferences() {
@@ -26,11 +70,241 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func multiImageEffectsPrepareTheirInitialComposition() {
+        for effect in SlideshowImageEffect.allCases {
+            #expect(SlideshowView.needsInitialCompositionQueue(effect) ==
+                [.shiftingTiles, .coverFlow, .photoWall, .immersive, .origami, .floating].contains(effect))
+        }
+    }
+
+    @Test func floatingClockChangesLaneAndFollowsPhotoDirection() {
+        let size = CGSize(width: 1920, height: 1080)
+        let clockSize = CGSize(width: 560, height: 315)
+        for entersFromRight in [false, true] {
+            var previousLane: Int?
+            for _ in 0..<100 {
+                let path = FloatingClockPath.make(size: size, clockSize: clockSize, entersFromRight: entersFromRight, previousLane: previousLane)
+                #expect(path.lane != previousLane)
+                #expect(path.entersFromRight == entersFromRight)
+                #expect(path.start.y == path.end.y)
+                #expect(path.start.y >= clockSize.height / 2)
+                #expect(path.start.y <= size.height - clockSize.height / 2)
+                #expect(entersFromRight ? path.start.x > size.width : path.start.x < 0)
+                #expect(entersFromRight ? path.end.x < 0 : path.end.x > size.width)
+                previousLane = path.lane
+            }
+        }
+    }
+
+    @Test func floatingLanesHaveStableDepthAndIncreasingSpeed() {
+        #expect((0..<6).map { FloatingLaneSchedule.lane(for: $0, count: 6) } == [0, 0, 1, 1, 2, 2])
+        #expect(FloatingLaneSchedule.duration(for: 0) > FloatingLaneSchedule.duration(for: 1))
+        #expect(FloatingLaneSchedule.duration(for: 1) > FloatingLaneSchedule.duration(for: 2))
+        #expect(FloatingLaneSchedule.initialProgress(for: 0, count: 6) > 0)
+        #expect(FloatingLaneSchedule.initialProgress(for: 5, count: 6) < 1)
+        #expect(FloatingLaneSchedule.delay(sinceLastEntry: 2) == 7)
+        #expect(FloatingLaneSchedule.delay(sinceLastEntry: 9) == 0)
+        #expect(FloatingLaneSchedule.photoFadeKeyTimes == [0, 0.04, 0.19, 0.81, 0.96, 1])
+        #expect(FloatingLaneSchedule.photoFadeValues == [0, 0, 1, 1, 0, 0])
+    }
+
+    @Test func floatingPhotoMovementAndFadeLastForTheWholePass() throws {
+        for lane in 0..<FloatingLaneSchedule.laneCount {
+            let group = FloatingLaneSchedule.photoAnimation(from: .zero, to: CGPoint(x: 100, y: 50), lane: lane, initialProgress: 0.4, parentTime: 100)
+            let animations = try #require(group.animations)
+            #expect(animations.count == 2)
+            #expect(group.duration == FloatingLaneSchedule.duration(for: lane))
+            #expect(animations.allSatisfy { $0.duration == group.duration })
+            #expect(group.timeOffset == 0)
+            #expect(abs(group.beginTime - (100 - group.duration * 0.4)) < 0.0001)
+        }
+    }
+
+    @Test func origamiHingesUseSlowerDefaultTiming() {
+        for motion in OrigamiSlideshowView.Motion.allCases {
+            #expect(motion.duration == ([.flip, .alternating, .mosaic].contains(motion) ? 3.2 : 2.3))
+        }
+    }
+
+    @Test func mosaicHingesGoPastEdgeOnBeforeReturning() {
+        let plan = OrigamiSlideshowView.Plan(motion: .mosaic, direction: .init(vertical: false, reverse: false),
+                                             count: 2, duration: 3.2, order: [0, 1], stagger: 0, reduced: false)
+        let tiles = [CGRect(x: 0, y: 0, width: 0.5, height: 1), CGRect(x: 0.5, y: 0, width: 0.5, height: 1)]
+        func panels(_ progress: Float) -> [OrigamiSlideshowView.Panel] {
+            OrigamiSlideshowView.panels(plan, progress: progress, aspect: 1, old: tiles, new: tiles)
+        }
+        #expect(panels(0.25).allSatisfy { !$0.incoming })
+        #expect(panels(0.49).isEmpty)
+        #expect(panels(0.51).isEmpty)
+        #expect(panels(0.75).allSatisfy { $0.incoming })
+        #expect(panels(0).count == 1)
+        #expect(panels(1).count == 1)
+    }
+
+    @Test func origamiAlwaysRequestsPreviewImages() {
+        #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: true) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: true) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .photoWall, isEffectPreview: false) == .thumbnail)
+        #expect(SlideshowView.queuedImageQuality(for: .none, isEffectPreview: false) == .original)
+    }
+
+    @Test func randomAssetRequestsOnlyFillTheNeededBatch() {
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 0, queuedAssets: 0) == 4)
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 1, queuedAssets: 2) == 1)
+        #expect(SlideshowView.randomAssetRequestSize(target: 4, queuedImages: 2, queuedAssets: 3) == 0)
+        #expect(SlideshowView.randomAssetRequestSize(target: 16, queuedImages: 0, queuedAssets: 0) == 16)
+    }
+
+    @Test func origamiPrefersThreeConsecutivePortraits() {
+        let portrait = CGSize(width: 900, height: 1600)
+        let landscape = CGSize(width: 1600, height: 900)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait, portrait], fallback: 1) == 3)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait, landscape], fallback: 1) == 1)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [portrait, portrait], fallback: 2) == 2)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait], fallback: 1) == 1)
+    }
+
+    @Test func origamiDoesNotPairTwoLandscapes() {
+        let landscape = CGSize(width: 1600, height: 900)
+        let portrait = CGSize(width: 900, height: 1600)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [landscape], fallback: 2) == 1)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: landscape, queuedSizes: [portrait], fallback: 2) == 2)
+        #expect(SlideshowView.origamiCompositionCount(primarySize: portrait, queuedSizes: [portrait], fallback: 2) == 2)
+        let stacked = OrigamiSlideshowView.layoutOptions(2)[1]
+        let layout = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, landscape], screenAspect: 16.0 / 9.0, options: [stacked])
+        #expect(!OrigamiSlideshowView.isStackedPair(layout.tiles))
+    }
+
+    @Test func origamiConsumesOnlyAvailableCompanions() {
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 1, availableCount: 8) == 0)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 8) == 3)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 2) == 2)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 4, availableCount: 0) == 0)
+        #expect(SlideshowView.origamiAdditionalImageCount(requestedCount: 10, availableCount: 8) == 3)
+    }
+
+    @Test func origamiMosaicsMatchTileOrientationAndProtectExtremePhotos() {
+        let portrait = CGSize(width: 900, height: 1600)
+        let landscape = CGSize(width: 1600, height: 900)
+        let aspect: CGFloat = 16.0 / 9.0
+        let portraits = OrigamiSlideshowView.mosaicLayout(imageSizes: [portrait, portrait], screenAspect: aspect)
+        #expect(portraits.tiles.allSatisfy { aspect * $0.width / $0.height < 1 })
+        let landscapes = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, landscape], screenAspect: aspect)
+        #expect(!OrigamiSlideshowView.isStackedPair(landscapes.tiles))
+        #expect(landscapes.fits.allSatisfy { $0 })
+        let mixed = OrigamiSlideshowView.mosaicLayout(imageSizes: [landscape, portrait, portrait], screenAspect: aspect)
+        let mixedSizes = [landscape, portrait, portrait]
+        for index in mixedSizes.indices {
+            if OrigamiSlideshowView.orientationMismatch(imageSize: mixedSizes[index], tile: mixed.tiles[index], screenAspect: aspect) {
+                #expect(mixed.fits[index])
+            }
+        }
+        let extreme = OrigamiSlideshowView.mosaicLayout(imageSizes: [CGSize(width: 400, height: 3000), landscape], screenAspect: aspect)
+        #expect(extreme.fits[0] || OrigamiSlideshowView.visibleFraction(imageSize: CGSize(width: 400, height: 3000), tile: extreme.tiles[0], screenAspect: aspect) >= 0.85)
+    }
+
+    @Test func origamiAdaptiveMosaicsReduceWastedSpace() {
+        let sizes = [CGSize(width: 900, height: 1600), CGSize(width: 1200, height: 1600)]
+        let aspect: CGFloat = 16.0 / 9.0
+        let adaptive = OrigamiSlideshowView.mosaicLayout(imageSizes: sizes, screenAspect: aspect)
+        let fixed = OrigamiSlideshowView.mosaicLayout(imageSizes: sizes, screenAspect: aspect,
+                                                       options: OrigamiSlideshowView.layoutOptions(sizes.count))
+        #expect(adaptive.cropScore < fixed.cropScore)
+        #expect(abs(adaptive.tiles.reduce(0) { $0 + $1.width * $1.height } - 1) < 0.000001)
+        #expect(adaptive.tiles.allSatisfy { $0.minX >= 0 && $0.minY >= 0 && $0.maxX <= 1.000001 && $0.maxY <= 1.000001 })
+
+        let mixed = OrigamiSlideshowView.mosaicLayout(imageSizes: [CGSize(width: 1600, height: 900), sizes[0], sizes[0]], screenAspect: aspect)
+        for (index, size) in [CGSize(width: 1600, height: 900), sizes[0], sizes[0]].enumerated() {
+            if OrigamiSlideshowView.orientationMismatch(imageSize: size, tile: mixed.tiles[index], screenAspect: aspect) {
+                #expect(mixed.fits[index])
+            }
+        }
+    }
+
+    @Test func storesImmersiveEffect() {
+        withDefaults { defaults in
+            defaults.slideshowImageEffect = .immersive
+
+            #expect(defaults.slideshowImageEffect == .immersive)
+        }
+    }
+
+    @Test func immersiveDistinguishesPortraitsFromLandscapes() {
+        #expect(ImmersiveSlideshowView.isPortrait(CGSize(width: 600, height: 900)))
+        #expect(!ImmersiveSlideshowView.isPortrait(CGSize(width: 900, height: 600)))
+        #expect(!ImmersiveSlideshowView.isPortrait(CGSize(width: 600, height: 600)))
+        #expect(!ImmersiveSlideshowView.isPortrait(.zero))
+    }
+
+    @Test func immersivePairsOnlyAdjacentPortraits() {
+        let portrait = CGSize(width: 600, height: 900)
+        let landscape = CGSize(width: 900, height: 600)
+        #expect(ImmersiveSlideshowView.canPair(portrait, portrait))
+        #expect(!ImmersiveSlideshowView.canPair(portrait, landscape))
+        #expect(!ImmersiveSlideshowView.canPair(landscape, portrait))
+        #expect(!ImmersiveSlideshowView.canPair(portrait, nil))
+    }
+
+    @Test func framedZoomDoesNotPan() {
+        for kind in [SlideshowMotion.Kind.zoomIn, .zoomOut] {
+            let motion = SlideshowMotion.make(for: CGSize(width: 1600, height: 900), kind: kind)
+            #expect(motion.startScale != motion.endScale)
+            #expect(motion.startOffset == .zero)
+            #expect(motion.endOffset == .zero)
+        }
+    }
+
+    @Test func framedPanFollowsPhotoOrientationWithoutZooming() {
+        for kind in [SlideshowMotion.Kind.panForward, .panBackward] {
+            let landscape = SlideshowMotion.make(for: CGSize(width: 1600, height: 900), kind: kind)
+            let portrait = SlideshowMotion.make(for: CGSize(width: 900, height: 1600), kind: kind)
+            for motion in [landscape, portrait] {
+                #expect(motion.startScale == 1)
+                #expect(motion.endScale == 1)
+            }
+            #expect(landscape.startOffset.height == 0 && landscape.endOffset.height == 0)
+            #expect(landscape.startOffset.width == -landscape.endOffset.width)
+            #expect(landscape.startOffset.width != 0)
+            #expect(portrait.startOffset.width == 0 && portrait.endOffset.width == 0)
+            #expect(portrait.startOffset.height == -portrait.endOffset.height)
+            #expect(portrait.startOffset.height != 0)
+        }
+    }
+
+    @Test func framedPanScalesToTheDisplayedPhoto() {
+        let motion = SlideshowMotion.make(for: CGSize(width: 900, height: 1600), kind: .panForward)
+        let size = CGSize(width: 300, height: 600)
+        #expect(motion.offset(at: 0, in: size) == CGSize(width: 0, height: -60))
+        #expect(motion.offset(at: 0.5, in: size) == .zero)
+        #expect(motion.offset(at: 1, in: size) == CGSize(width: 0, height: 60))
+    }
+
     @Test func migratesLegacyShiftingTilesPreference() {
         withDefaults { defaults in
             defaults.enableShiftingTiles = true
 
             #expect(defaults.slideshowImageEffect == .shiftingTiles)
+        }
+    }
+
+    @Test func migratesSavedPlainPanAndZoomToPlus() {
+        withDefaults { defaults in
+            defaults.set("kenBurns", forKey: UserDefaultsKeys.slideshowImageEffect)
+            defaults.enableShiftingTiles = true
+            #expect(defaults.slideshowImageEffect == .kenBurnsPlus)
+            #expect(SlideshowImageEffect.fromStoredValue("kenBurns") == .kenBurnsPlus)
+            #expect(!SlideshowImageEffect.allCases.contains { $0.rawValue == "kenBurns" })
+        }
+    }
+
+    @Test func migratesLegacyPlainPanAndZoomToPlus() {
+        withDefaults { defaults in
+            defaults.enableKenBurnsEffect = true
+            #expect(defaults.slideshowImageEffect == .kenBurnsPlus)
         }
     }
 

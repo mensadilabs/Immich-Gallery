@@ -11,6 +11,42 @@ import Foundation
 
 struct Immich_GalleryTests {
 
+    @Test func automaticDimmingRespectsDayNightBoundariesAndMidnight() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(secondsFromGMT: 0))
+        func date(_ hour: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: hour)))
+        }
+
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(6), dayStart: 7, nightStart: 20, dayPercentage: 25, nightPercentage: 65, calendar: calendar) == 0.65)
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(7), dayStart: 7, nightStart: 20, dayPercentage: 25, nightPercentage: 65, calendar: calendar) == 0.25)
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(20), dayStart: 7, nightStart: 20, dayPercentage: 25, nightPercentage: 65, calendar: calendar) == 0.65)
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(23), dayStart: 22, nightStart: 6, dayPercentage: 25, nightPercentage: 65, calendar: calendar) == 0.25)
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(6), dayStart: 22, nightStart: 6, dayPercentage: 25, nightPercentage: 65, calendar: calendar) == 0.65)
+        #expect(ArtModeOverlay.automaticOpacity(at: try date(7), dayStart: 7, nightStart: 20, dayPercentage: 120, nightPercentage: 0, calendar: calendar) == 1.0)
+    }
+
+    @Test func artModeScheduleSupportsMidnight() throws {
+        let suiteName = "ArtModeScheduleTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        #expect(defaults.artModeDayStart == 7)
+        #expect(defaults.artModeNightStart == 20)
+        #expect(defaults.artModeDimPercentage == 35)
+        #expect(defaults.artModeDayDimPercentage == 15)
+        #expect(defaults.artModeNightDimPercentage == 35)
+        defaults.artModeDimPercentage = 40
+        defaults.artModeDayDimPercentage = 0
+        defaults.artModeNightDimPercentage = 110
+        #expect(defaults.artModeDimPercentage == 40)
+        #expect(defaults.artModeDayDimPercentage == 0)
+        #expect(defaults.artModeNightDimPercentage == 100)
+        defaults.artModeDayStart = 0
+        defaults.artModeNightStart = 0
+        #expect(defaults.artModeDayStart == 0)
+        #expect(defaults.artModeNightStart == 0)
+    }
+
     @Test func birthdayProximityIncludesTwoDaysAcrossYearBoundary() throws {
         let calendar = birthdayTestCalendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 31)))

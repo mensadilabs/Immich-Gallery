@@ -2,8 +2,10 @@
 ._*
 .DS_Store
 
-# Xcode local build artifacts
+# Xcode local build artifacts and user-specific settings
 .derivedData/
+xcuserdata/
+*.xcuserstate
 
 CLAUDE.local.md
 .vscode/**

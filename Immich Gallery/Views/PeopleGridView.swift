@@ -452,12 +452,10 @@ struct PersonPhotosView: View {
                      personId: person.id,
                     tagId: nil,
                     city: nil,
-                    isAllPhotos: false,
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.personAssets = loadedAssets
-                    },
-                    deepLinkAssetId: nil
+                    }
                 )
             }
             .navigationTitle(person.name.isEmpty ? "Unknown Person" : person.name)
@@ -479,7 +477,16 @@ struct PersonPhotosView: View {
             }
         }
         .fullScreenCover(isPresented: $slideshowTrigger) {
-            SlideshowView(albumId: nil, personId: person.id, tagId: nil, city: nil, startingIndex: 0, isFavorite: false)
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
+                personId: person.id,
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
+            )
         }
     }
 

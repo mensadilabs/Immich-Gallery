@@ -30,7 +30,7 @@ struct SlideshowPackPurchaseView: View {
                         .focusable()
                         .focused($focusedAction, equals: .introduction)
 
-                    Text("For the most part, this is a donation and helps cover App Store costs. Having said that, as a thank you, currently you get three different slideshow options and the gratitude of everyone who benefits from it. You can preview the effects below.")
+                    Text("For the most part, this is a donation and helps cover App Store costs. Having said that, as a thank you, currently you get five different slideshow options and the gratitude of everyone who benefits from it. You can preview the effects below.")
 
                     Text("If you don't feel like buying, that's okay too. I have no plans to stop supporting any existing features. The app will continue to be supported as it is today.")
 

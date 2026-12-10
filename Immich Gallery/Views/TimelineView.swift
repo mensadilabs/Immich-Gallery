@@ -2,7 +2,7 @@
 //  TimelineView.swift
 //  Immich Gallery
 //
-//  A sectioned-by-month alternative to the All Photos grid. Built on the
+//  The Photos tab, sectioned by month. Built on the
 //  Immich timeline buckets API: one cheap call fetches every month + count,
 //  then each month's assets load lazily as its section scrolls into view.
 //  Because the columnar bucket payload is small and month lookups skip the
@@ -20,6 +20,7 @@ struct TimelineView: View {
         case resetFilters
         case sort
         case calendar
+        case slideshow
     }
 
     private enum MediaFilter: Hashable {
@@ -52,6 +53,11 @@ struct TimelineView: View {
         case top
     }
 
+    private struct SlideshowPresentation: Identifiable {
+        let id = UUID()
+        let context: SlideshowLaunchContext
+    }
+
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
     @AppStorage(UserDefaultsKeys.allPhotosSortOrder) private var allPhotosSortOrder = "desc"
@@ -80,8 +86,7 @@ struct TimelineView: View {
 
     @State private var selectedAsset: ImmichAsset?
     @State private var showingFullScreen = false
-    @State private var showingSlideshow = false
-    @State private var slideshowLaunchContext: SlideshowLaunchContext?
+    @State private var slideshowPresentation: SlideshowPresentation?
     @State private var currentAssetIndex: Int = 0
     @FocusState private var focusedAssetId: String?
     @FocusState private var focusedToolbarButton: ToolbarButton?
@@ -134,6 +139,10 @@ struct TimelineView: View {
         renderedSections.reduce(0) { $0 + $1.assets.count }
     }
 
+    private var firstDisplayedPhoto: ImmichAsset? {
+        renderedSections.lazy.flatMap(\.assets).first { $0.type == .image }
+    }
+
     private var loadedAssetCount: Int {
         buckets.reduce(0) { $0 + (bucketAssets[$1.timeBucket]?.count ?? 0) }
     }
@@ -179,54 +188,62 @@ struct TimelineView: View {
         ZStack {
             SharedGradientBackground()
 
-            VStack(spacing: 18) {
+            Group {
                 if isLoading {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    ProgressView("Loading timeline...")
-                        .foregroundColor(.white)
-                        .scaleEffect(1.5)
-                    Spacer()
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        ProgressView("Loading timeline...")
+                            .foregroundColor(.white)
+                            .scaleEffect(1.5)
+                        Spacer()
+                    }
+                    .padding(.top, 20)
                 } else if let errorMessage {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    VStack {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 60))
-                            .foregroundColor(.orange)
-                        Text("Error")
-                            .font(.title)
-                            .foregroundColor(.white)
-                        Text(errorMessage)
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding()
-                        Button("Retry") { reloadTimeline() }
-                            .buttonStyle(.borderedProminent)
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        VStack {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.system(size: 60))
+                                .foregroundColor(.orange)
+                            Text("Error")
+                                .font(.title)
+                                .foregroundColor(.white)
+                            Text(errorMessage)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                                .padding()
+                            Button("Retry") { reloadTimeline() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.top, 20)
                 } else if buckets.isEmpty {
-                    filterAndSortToolbar
-                        .padding(.horizontal, 72)
-                    Spacer()
-                    VStack {
-                        Image(systemName: emptyStateIconName)
-                            .font(.system(size: 60))
-                            .foregroundColor(.gray)
-                        Text(emptyStateTitle)
-                            .font(.title)
-                            .foregroundColor(.white)
-                        Text(emptyStateMessage)
-                            .foregroundColor(.gray)
+                    VStack(spacing: 18) {
+                        filterAndSortToolbar
+                            .padding(.horizontal, 72)
+                        Spacer()
+                        VStack {
+                            Image(systemName: emptyStateIconName)
+                                .font(.system(size: 60))
+                                .foregroundColor(.gray)
+                            Text(emptyStateTitle)
+                                .font(.title)
+                                .foregroundColor(.white)
+                            Text(emptyStateMessage)
+                                .foregroundColor(.gray)
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.top, 20)
                 } else {
                     timelineContent
                 }
             }
-            .padding(.top, 20)
         }
         .fullScreenCover(isPresented: $showingFullScreen) {
             if let selectedAsset = selectedAsset {
@@ -243,26 +260,25 @@ struct TimelineView: View {
                 .diagnosticsOverlay()
             }
         }
-        .fullScreenCover(isPresented: $showingSlideshow) {
-            if let slideshowLaunchContext {
-                SlideshowView(launchContext: slideshowLaunchContext)
-            }
+        .fullScreenCover(item: $slideshowPresentation) { presentation in
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
+                launchContext: presentation.context,
+                onStart: {
+                    NotificationCenter.default.post(
+                        name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+                        object: nil
+                    )
+                }
+            )
         }
         .onPlayPauseCommand {
-            guard let context = SlideshowLaunchContext.focused(
-                focusedAssetID: focusedAssetId,
-                in: loadedAssetsInOrder,
-                filters: filters,
-                favoritesOnly: favoritesOnly,
-                assetType: mediaFilter.assetType,
-                sortOrder: allPhotosSortOrder
-            ) else { return }
-            slideshowLaunchContext = context
-            NotificationCenter.default.post(
-                name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
-                object: nil
-            )
-            showingSlideshow = true
+            guard let focusedAssetId,
+                  let asset = loadedAssetsInOrder.first(where: { $0.id == focusedAssetId && $0.type == .image }) else { return }
+            startSlideshow(from: asset)
         }
         .onChange(of: focusedAssetId) { _, focusedAssetID in
             if let index = loadedAssetsInOrder.index(forFocusedAssetID: focusedAssetID) {
@@ -356,16 +372,44 @@ struct TimelineView: View {
             .focused($focusedToolbarButton, equals: .sort)
 
             Button(action: { showingCalendar = true }) {
-                Label("Months", systemImage: "calendar")
+                Image(systemName: "calendar")
             }
             .buttonStyle(.bordered)
             .focused($focusedToolbarButton, equals: .calendar)
             .accessibilityLabel("Browse by month")
             .accessibilityHint("Shows one card for every month containing photos")
+
+            Button(action: {
+                guard let firstDisplayedPhoto else { return }
+                startSlideshow(from: firstDisplayedPhoto)
+            }) {
+                Image(systemName: "play.rectangle")
+            }
+            .buttonStyle(.bordered)
+            .focused($focusedToolbarButton, equals: .slideshow)
+            .disabled(firstDisplayedPhoto == nil || isLoading || errorMessage != nil)
+            .accessibilityLabel("Start slideshow")
+            .accessibilityHint("Opens the slideshow preview starting with the first displayed photo")
         }
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)
         .layoutPriority(1)
+    }
+
+    private func startSlideshow(from asset: ImmichAsset) {
+        guard slideshowPresentation == nil else { return }
+        let context = SlideshowLaunchContext(
+            startingAsset: asset,
+            filters: filters,
+            favoritesOnly: favoritesOnly,
+            assetType: mediaFilter.assetType,
+            sortOrder: allPhotosSortOrder
+        )
+        NotificationCenter.default.post(
+            name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring),
+            object: nil
+        )
+        slideshowPresentation = SlideshowPresentation(context: context)
     }
 
     private func toggleSortOrder() {
@@ -409,7 +453,7 @@ struct TimelineView: View {
                 if let firstSection = sections.first {
                     timelineHeader(for: firstSection.bucket)
                         .padding(.horizontal, 72)
-                        .padding(.top, 16)
+                        .padding(.top, 36)
                         .id(ScrollAnchor.top)
                 }
 

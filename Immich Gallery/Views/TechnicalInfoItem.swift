@@ -16,18 +16,18 @@ struct TechnicalInfoItem: View {
         HStack(alignment: .firstTextBaseline, spacing: 20) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.7))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.9))
                 
                 
                 Text(label)
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.6))
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.85))
             }.frame(width: 180, alignment: .leading)
             
             Text(value)
                 .font(.caption)
-                .fontWeight(.medium)
+                .fontWeight(.semibold)
                 .foregroundColor(.white)
         }
     }

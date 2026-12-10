@@ -13,6 +13,7 @@ import SwiftUI
 struct LockScreenStyleOverlay: View {
     let asset: ImmichAsset
     let isSlideshowMode: Bool // Determines larger font sizes for slideshow
+    let responsiveTo: CGSize?
     
     @State private var currentTime = Date()
     @State private var timeUpdateTimer: Timer?
@@ -33,9 +34,19 @@ struct LockScreenStyleOverlay: View {
         UserDefaults.standard.showLocationOverlay
     }
     
-    init(asset: ImmichAsset, isSlideshowMode: Bool = false) {
+    init(asset: ImmichAsset, isSlideshowMode: Bool = false, responsiveTo: CGSize? = nil) {
         self.asset = asset
         self.isSlideshowMode = isSlideshowMode
+        self.responsiveTo = responsiveTo
+    }
+
+    private var responsiveScale: CGFloat {
+        guard let responsiveTo else { return 1 }
+        return min(max(responsiveTo.width / 1920, 0.35), max(responsiveTo.height / 1080, 0.35), 1)
+    }
+
+    private func overlayFontSize(_ base: CGFloat) -> CGFloat {
+        base * responsiveScale
     }
     
     var body: some View {
@@ -48,22 +59,20 @@ struct LockScreenStyleOverlay: View {
                 VStack(alignment: .trailing, spacing: 12) { // Increased spacing
                     // Current time in large text
                     Text(formatCurrentTime())
-                        .font(.system(size: isSlideshowMode ? 100 : 48, weight: .light, design: .default)) // Larger sizes
-                        .foregroundColor(.black)
-                        .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3) // Slightly stronger shadow
+                        .font(.system(size: overlayFontSize(isSlideshowMode ? 100 : 48), weight: .light, design: .default)) // Larger sizes
+                        .foregroundColor(isSlideshowMode ? .white : .black)
+                        .shadow(color: isSlideshowMode ? .black.opacity(0.6) : .white.opacity(0.6), radius: 6, x: 0, y: 3)
                     
                     // Current date
                     Text(formatCurrentDate())
-                        .font(.system(size: isSlideshowMode ? 32 : 22, weight: .regular, design: .default)) // Larger sizes
-                        .foregroundColor(.black.opacity(0.95))
-                        .shadow(color: .white.opacity(0.6), radius: 6, x: 0, y: 3)
+                        .font(.system(size: overlayFontSize(isSlideshowMode ? 32 : 22), weight: .regular, design: .default)) // Larger sizes
+                        .foregroundColor(isSlideshowMode ? .white.opacity(0.95) : .black.opacity(0.95))
+                        .shadow(color: isSlideshowMode ? .black.opacity(0.6) : .white.opacity(0.6), radius: 6, x: 0, y: 3)
                 }
                 .padding(.horizontal, 48)
                 .padding(.top, 12)
                 .padding(.bottom, 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.black.opacity(0.6)))
+                .lockScreenOverlayBackground()
             }
             
             Spacer() // Pushes content to the top (or bottom if this is the only spacer)
@@ -75,7 +84,7 @@ struct LockScreenStyleOverlay: View {
                     
                     if !nonEmptyNames.isEmpty {
                         Text(nonEmptyNames.joined(separator: ", "))
-                            .font(.system(size: 24, weight: .medium, design: .rounded))
+                            .font(.system(size: overlayFontSize(24), weight: .medium, design: .rounded))
                             .foregroundColor(.white)
                     }
                     
@@ -83,10 +92,10 @@ struct LockScreenStyleOverlay: View {
                     if showLocationOverlay, let location = getLocationString() {
                         HStack(spacing: 0) {
                             Image(systemName: "location.fill")
-                                .font(.system(size: 20))
+                                .font(.system(size: overlayFontSize(20)))
                                 .foregroundColor(.white.opacity(0.85))
                             Text(location)
-                                .font(.system(size: 20, weight: .regular, design: .rounded))
+                                .font(.system(size: overlayFontSize(20), weight: .regular, design: .rounded))
                                 .foregroundColor(.white)
                         }
                     }
@@ -95,10 +104,10 @@ struct LockScreenStyleOverlay: View {
                     if photoDateDisplayMode != "none" {
                         HStack(spacing: 0) {
                             Image(systemName: "calendar")
-                                .font(.system(size: 20))
+                                .font(.system(size: overlayFontSize(20)))
                                 .foregroundColor(.white.opacity(0.85))
                             Text(getDisplayDate())
-                                .font(.system(size: 20, weight: .regular, design: .rounded))
+                                .font(.system(size: overlayFontSize(20), weight: .regular, design: .rounded))
                                 .foregroundColor(.white)
                         }
                     }
@@ -106,9 +115,7 @@ struct LockScreenStyleOverlay: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.black.opacity(0.6)))
+            .lockScreenOverlayBackground()
         }
         //        .padding(40) // Overall padding for the entire overlay to push it in from edges
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) // Align content to top right
@@ -210,6 +217,21 @@ struct LockScreenStyleOverlay: View {
     }
 }
 
+
+private extension View {
+    @ViewBuilder
+    func lockScreenOverlayBackground() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        if #available(tvOS 26.0, *) {
+            glassEffect(.clear.tint(.black.opacity(0.2)), in: shape)
+        } else {
+            background {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Color.black.opacity(0.2)))
+            }
+        }
+    }
+}
 
 #Preview {
     SlideshowView(albumId: nil, personId: nil, tagId: nil, startingIndex: 0, isFavorite: false)

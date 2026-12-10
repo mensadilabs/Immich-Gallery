@@ -355,58 +355,59 @@ private struct AlbumLockupGridView: View {
                         .buttonStyle(.borderedProminent)
                 }
             } else {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text(albumCountLabel)
-                            .foregroundStyle(.white.opacity(0.68))
-                        Spacer()
-                        Button {
-                            sharedOnly.toggle()
-                        } label: {
-                            Image(systemName: sharedOnly ? "person.2.fill" : "person.2")
-                                .foregroundStyle(sharedOnly ? Color.accentColor : Color.primary)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .accessibilityLabel(sharedOnly ? "Show all albums" : "Show shared albums only")
-                        .accessibilityValue(sharedOnly ? "Shared albums only" : "All albums")
-                        .accessibilityHint("Toggles the shared albums filter")
-
-                        Menu {
-                            ForEach(AlbumSortOrder.allCases, id: \.rawValue) { order in
-                                Button {
-                                    sortOrder = order.rawValue
-                                } label: {
-                                    Text(order.title + (sortOrder == order.rawValue ? "  ✓" : ""))
-                                }
-                                .accessibilityAddTraits(sortOrder == order.rawValue ? .isSelected : [])
+                ScrollView {
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(albumCountLabel)
+                                .foregroundStyle(.white.opacity(0.68))
+                            Spacer()
+                            Button {
+                                sharedOnly.toggle()
+                            } label: {
+                                Image(systemName: sharedOnly ? "person.2.fill" : "person.2")
+                                    .foregroundStyle(sharedOnly ? Color.accentColor : Color.primary)
                             }
-                        } label: {
-                            Label(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title, systemImage: "arrow.up.arrow.down")
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .frame(minWidth: 132)
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                        .frame(minWidth: 180, alignment: .trailing)
-                        .accessibilityLabel("Sort albums")
-                        .accessibilityValue(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title)
-                    }
-                    .frame(width: cardWidth * 3 + 60)
-                    .focusSection()
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(sharedOnly ? "Show all albums" : "Show shared albums only")
+                            .accessibilityValue(sharedOnly ? "Shared albums only" : "All albums")
+                            .accessibilityHint("Toggles the shared albums filter")
 
-                    if albums.isEmpty {
-                        VStack(spacing: 16) {
-                            Image(systemName: sharedOnly ? "person.2" : "folder")
-                                .font(.largeTitle)
-                            Text(sharedOnly ? "No shared albums" : "No albums")
-                                .font(.title2)
+                            Menu {
+                                ForEach(AlbumSortOrder.allCases, id: \.rawValue) { order in
+                                    Button {
+                                        sortOrder = order.rawValue
+                                    } label: {
+                                        Text(order.title + (sortOrder == order.rawValue ? "  ✓" : ""))
+                                    }
+                                    .accessibilityAddTraits(sortOrder == order.rawValue ? .isSelected : [])
+                                }
+                            } label: {
+                                Label(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title, systemImage: "arrow.up.arrow.down")
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(minWidth: 132)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .frame(minWidth: 180, alignment: .trailing)
+                            .accessibilityLabel("Sort albums")
+                            .accessibilityValue(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title)
                         }
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else {
-                        ScrollView {
+                        .frame(width: cardWidth * 3 + 60)
+                        .padding(.top, 36)
+                        .focusSection()
+
+                        if albums.isEmpty {
+                            VStack(spacing: 16) {
+                                Image(systemName: sharedOnly ? "person.2" : "folder")
+                                    .font(.largeTitle)
+                                Text(sharedOnly ? "No shared albums" : "No albums")
+                                    .font(.title2)
+                            }
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 450)
+                        } else {
                             LazyVGrid(columns: columns, alignment: .center, spacing: 30) {
                                 ForEach(albums) { album in
                                     Button {
@@ -427,15 +428,16 @@ private struct AlbumLockupGridView: View {
                             }
                             .padding(.horizontal, 72)
                             .padding(.vertical, 48)
+                            .focusSection()
                         }
-                        .onScrollPhaseChange { _, newPhase, context in
-                            isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
-                                during: newPhase,
-                                velocity: context.velocity
-                            )
-                        }
-                        .focusSection()
                     }
+                    .frame(maxWidth: .infinity)
+                }
+                .onScrollPhaseChange { _, newPhase, context in
+                    isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
+                        during: newPhase,
+                        velocity: context.velocity
+                    )
                 }
             }
         }
@@ -646,13 +648,11 @@ struct AlbumDetailView: View {
                     personId: nil,
                     tagId: nil,
                     city: nil,
-                    isAllPhotos: false,
                     isFavorite: album.id == "smart_favorites",
                     isLocked: album.id == "smart_locked",
                     onAssetsLoaded: { loadedAssets in
                         self.albumAssets = loadedAssets
-                    },
-                    deepLinkAssetId: nil
+                    }
                 )
             }
             .navigationTitle(album.albumName)
@@ -674,14 +674,17 @@ struct AlbumDetailView: View {
             }
         }
         .fullScreenCover(isPresented: $slideshowTrigger) {
-            SlideshowView(
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
                 albumId: album.id.hasPrefix("smart_") ? nil : album.id,
-                personId: nil,
-                tagId: nil,
-                city: nil,
-                startingIndex: 0,
                 isFavorite: album.id == "smart_favorites",
-                isLocked: album.id == "smart_locked"
+                isLocked: album.id == "smart_locked",
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
             )
         }
         .onAppear(){
