@@ -142,7 +142,7 @@ struct ImmersiveClock: View {
 
     var body: some View {
         SwiftUI.TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .trailing, spacing: 4 * scale) {
+            VStack(alignment: .trailing, spacing: (style == .handwritten ? -4 : 4) * scale) {
                 Text(time(context.date))
                     .font(style == .handwritten
                           ? .custom("Kalam-Bold", size: 104 * scale)
@@ -150,7 +150,7 @@ struct ImmersiveClock: View {
                     .monospacedDigit()
                 Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                     .font(style == .handwritten
-                          ? .custom("Kalam-Bold", size: 30 * scale)
+                          ? .custom("Kalam-Bold", size: 36 * scale)
                           : .system(size: 30 * scale, weight: .semibold))
             }
             .foregroundStyle(.white)

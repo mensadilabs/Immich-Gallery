@@ -187,9 +187,9 @@ struct SlideshowImageEffectTests {
         }
     }
 
-    @Test func origamiHingesUseSlowerDefaultTiming() {
+    @Test func origamiMotionsUseConsistentTiming() {
         for motion in OrigamiSlideshowView.Motion.allCases {
-            #expect(motion.duration == ([.flip, .alternating, .mosaic].contains(motion) ? 3.2 : 2.3))
+            #expect(motion.duration == 1.725)
         }
     }
 
