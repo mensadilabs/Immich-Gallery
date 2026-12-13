@@ -127,7 +127,7 @@ private struct TagLockupGridView: View {
                                 )
                             }
                             .frame(width: cardWidth, height: cardHeight)
-                            .buttonStyle(CardButtonStyle())
+                            .buttonStyle(.card)
                             .accessibilityLabel(accessibilityLabel(for: tag))
                         }
                     }
@@ -161,15 +161,12 @@ private struct TagLockupCard: View {
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
 
     var body: some View {
-        AsyncLandscapeOverlayLockupCard(
+        AsyncNativeCollectionCard(
             taskId: "\(tag.id)-\(lockupThumbnailMode)",
             title: TagMetadataFormatter.displayName(for: tag),
-            subtitle: nil,
             leadingIconName: tag.iconName,
-            primaryMetadata: TagMetadataFormatter.valueMetadata(for: tag),
-            secondaryMetadata: nil,
-            trailingStatusIconNames: [],
-            fallbackIconName: tag.iconName,
+            metadata: TagMetadataFormatter.valueMetadata(for: tag),
+            trailingStatusIconName: nil,
             fallbackTint: tag.gridColor ?? .secondary,
             cardSize: cardSize,
             shouldLoadImage: shouldLoadImage

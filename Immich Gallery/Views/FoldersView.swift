@@ -311,7 +311,7 @@ private struct FolderHierarchyView: View {
                             )
                         }
                         .frame(width: cardWidth, height: cardHeight)
-                        .buttonStyle(CardButtonStyle())
+                        .buttonStyle(.card)
                         .focused($focusedItemID, equals: item.id)
                         .accessibilityLabel(accessibilityLabel(for: item))
                         .accessibilityHint(accessibilityHint(for: item))
@@ -483,15 +483,12 @@ private struct FolderBrowserCard: View {
     }
 
     var body: some View {
-        AsyncLandscapeOverlayLockupCard(
+        AsyncNativeCollectionCard(
             taskId: "\(item.id)-\(lockupThumbnailMode)",
             title: isAllPhotos ? "All Photos" : node.name,
-            subtitle: nil,
             leadingIconName: isAllPhotos ? "photo.stack.fill" : "folder.fill",
-            primaryMetadata: metadata,
-            secondaryMetadata: nil,
-            trailingStatusIconNames: !isAllPhotos && !node.children.isEmpty ? ["chevron.right"] : [],
-            fallbackIconName: isAllPhotos ? "photo.stack.fill" : "folder.fill",
+            metadata: metadata,
+            trailingStatusIconName: !isAllPhotos && !node.children.isEmpty ? "chevron.right" : nil,
             fallbackTint: isAllPhotos ? .purple.opacity(0.75) : .blue.opacity(0.7),
             cardSize: cardSize,
             shouldLoadImage: shouldLoadImage
