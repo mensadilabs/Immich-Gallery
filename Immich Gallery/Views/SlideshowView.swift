@@ -17,6 +17,7 @@ struct SlideshowView: View {
     let isFavorite: Bool
     let isLocked: Bool
     let launchContext: SlideshowLaunchContext?
+    private let memoryAssets: [ImmichAsset]?
     private let previewEffect: SlideshowImageEffect?
     private let previewOverlays: Bool?
     @Environment(\.dismiss) private var dismiss
@@ -31,7 +32,7 @@ struct SlideshowView: View {
     @State private var slideshowConfig: SlideshowConfig?
     @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, memoryAssets: [ImmichAsset]? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
@@ -40,6 +41,7 @@ struct SlideshowView: View {
         self.isFavorite = isFavorite
         self.isLocked = isLocked
         self.launchContext = launchContext
+        self.memoryAssets = memoryAssets
         self.previewEffect = previewEffect
         self.previewOverlays = previewOverlays
 
@@ -743,6 +745,14 @@ struct SlideshowView: View {
     }
 
     private func fetchConfigAndUpdateProvider() async -> Bool {
+        if let memoryAssets {
+            await MainActor.run {
+                slideshowConfig = nil
+                assetProvider = MemoryAssetProvider(assets: memoryAssets)
+            }
+            return true
+        }
+
         let selection = SlideshowSelection(
             albumId: albumId,
             personId: personId,

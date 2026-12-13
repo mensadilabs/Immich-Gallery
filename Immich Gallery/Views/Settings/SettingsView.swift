@@ -104,6 +104,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showMemoriesTab) private var showMemoriesTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
@@ -174,6 +175,7 @@ struct SettingsView: View {
         if showTagsTab { tabs.insert(.tags) }
         if showFoldersTab { tabs.insert(.folders) }
         if showExploreTab { tabs.insert(.explore) }
+        if showMemoriesTab { tabs.insert(.memories) }
         if showSearchTab { tabs.insert(.search) }
         if showFunTab { tabs.insert(.fun) }
         return tabs
@@ -1028,6 +1030,7 @@ struct SettingsView: View {
         showTagsTab = tabs.contains(.tags)
         showFoldersTab = tabs.contains(.folders)
         showExploreTab = tabs.contains(.explore)
+        showMemoriesTab = tabs.contains(.memories)
         showSearchTab = tabs.contains(.search)
         showFunTab = tabs.contains(.fun)
     }

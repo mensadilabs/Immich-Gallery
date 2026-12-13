@@ -191,7 +191,8 @@ struct ExploreView: View {
                                     selectedExploreItem = item
                                 }
                             )
-                            .padding(.vertical)
+                            .padding(.top, 56)
+                            .padding(.bottom)
                         }
                     }
                 }
@@ -368,7 +369,7 @@ struct FirstRowItem: View {
         Button(action: {
             onItemSelected(item)
         }) {
-            ExploreLockupCard(
+            ExploreCard(
                 item: item,
                 assetService: assetService,
                 cardSize: cardSize,
@@ -376,10 +377,66 @@ struct FirstRowItem: View {
             )
         }
         .frame(width: cardSize.width, height: cardSize.height)
+        .buttonStyle(.card)
         .padding(.top, 100)
-        .buttonStyle(CardButtonStyle())
         .onAppear {
             print("🎯 FirstRowItem (\(item.primaryTitle)): onAppear")
+        }
+    }
+}
+
+private struct ExploreCard: View {
+    let item: ExploreAsset
+    let assetService: AssetService
+    let cardSize: CGSize
+    let shouldLoadImage: Bool
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.gray.opacity(0.35)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: cardSize.width, height: cardSize.height)
+                    .clipped()
+            } else {
+                Image(systemName: item.iconName)
+                    .font(.system(size: 38))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: cardSize.width, height: cardSize.height)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text((item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle).uppercased())
+                    .font(.system(size: 25, weight: .heavy).width(.condensed))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let subtitle = item.secondaryTitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                }
+                HStack(alignment: .bottom) {
+                    Text(ExploreMetadataFormatter.createdDate(for: item))
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if item.asset.isFavorite {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(item.id)-\(shouldLoadImage)") {
+            guard shouldLoadImage, image == nil else { return }
+            image = try? await assetService.loadImage(assetId: item.asset.id, size: "thumbnail")
         }
     }
 }
@@ -479,7 +536,7 @@ struct FocusableGridItem: View {
         Button(action: {
             onItemSelected(item)
         }) {
-            ExploreLockupCard(
+            ExploreCard(
                 item: item,
                 assetService: assetService,
                 cardSize: cardSize,
@@ -487,8 +544,7 @@ struct FocusableGridItem: View {
             )
         }
         .frame(width: cardSize.width, height: cardSize.height)
-        .padding(10)
-        .buttonStyle(CardButtonStyle())
+        .buttonStyle(.card)
         .onChange(of: isFocused) { _, newValue in
             print("🎯 FocusableGridItem (\(item.primaryTitle)): isFocused changed from environment - newValue: \(newValue)")
             onFocusChange(newValue)
@@ -496,44 +552,6 @@ struct FocusableGridItem: View {
         .onAppear {
             print("🎯 FocusableGridItem (\(item.primaryTitle)): onAppear - initial isFocused: \(isFocused)")
         }
-    }
-}
-
-private struct ExploreLockupCard: View {
-    let item: ExploreAsset
-    let assetService: AssetService
-    let cardSize: CGSize
-    let shouldLoadImage: Bool
-
-    var body: some View {
-        AsyncLandscapeOverlayLockupCard(
-            taskId: item.id,
-            title: title,
-            subtitle: item.secondaryTitle,
-            leadingIconName: nil,
-            primaryMetadata: ExploreMetadataFormatter.createdDate(for: item),
-            secondaryMetadata: nil,
-            trailingStatusIconNames: trailingStatusIconNames,
-            fallbackIconName: item.iconName,
-            fallbackTint: item.gridColor ?? .secondary,
-            cardSize: cardSize,
-            shouldLoadImage: shouldLoadImage
-        ) {
-            do {
-                return try await assetService.loadImage(assetId: item.asset.id, size: "thumbnail")
-            } catch {
-                print("Failed to load thumbnail for explore item: \(error)")
-                return nil
-            }
-        }
-    }
-
-    private var title: String {
-        item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle
-    }
-
-    private var trailingStatusIconNames: [String] {
-        item.asset.isFavorite ? ["heart.fill"] : []
     }
 }
 
@@ -548,6 +566,8 @@ struct BackgroundImageView: View {
     let selectedItem: ExploreAsset?
     let assetService: AssetService
     let navigationDirection: NavigationDirection
+    var searchLocationAlternatives = true
+    var usePortraitMosaic = true
     @State private var backgroundImage: UIImage?
     @State private var mosaicImages: [UIImage] = []
     @State private var outgoingBackgroundImage: UIImage?
@@ -602,7 +622,7 @@ struct BackgroundImageView: View {
         let imageAspectRatio = image.size.width / image.size.height
         let isPortrait = imageAspectRatio < 1.0
 
-        if isPortrait {
+        if isPortrait && usePortraitMosaic {
             let images = [image] + mosaicImages.prefix(2)
             let spacing: CGFloat = 18
             let availableWidth = geometry.size.width - 120 - spacing * CGFloat(images.count - 1)
@@ -780,7 +800,7 @@ struct BackgroundImageView: View {
             
             var finalImage = image
             var additionalPortraitImages: [UIImage] = []
-            if isPortrait {
+            if isPortrait && searchLocationAlternatives {
                 print("🖼️ BackgroundImageView: Portrait detected, loading two alternatives from same location")
                 
                 do {
