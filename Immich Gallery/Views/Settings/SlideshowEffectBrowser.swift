@@ -171,12 +171,12 @@ struct SlideshowEffectBrowser: View {
             selectedEffect = SlideshowImageEffect.fromStoredValue(value) ?? .none
         }
         .task(id: focusedEffect) {
-            guard let effect = focusedEffect else { return }
+            guard !isLaunchingSlideshow, let effect = focusedEffect else { return }
             highlightedEffect = effect
             // Keep the current preview and its frame visible during quick swipes.
             // Avoid starting image downloads for each item during a quick swipe.
             try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, !isLaunchingSlideshow else { return }
             startPreview(effect)
         }
         .fullScreenCover(isPresented: $isLaunchingSlideshow) {
@@ -207,7 +207,7 @@ struct SlideshowEffectBrowser: View {
     private var previewBackground: some View {
         ZStack {
             Color.black
-            if previewLoadCompleted, let previewEffect {
+            if !isLaunchingSlideshow, previewLoadCompleted, let previewEffect {
                 SlideshowView(
                     albumId: albumId,
                     personId: personId,
@@ -222,7 +222,7 @@ struct SlideshowEffectBrowser: View {
                     previewOverlays: true
                 )
                 .id(previewID)
-            } else {
+            } else if !isLaunchingSlideshow {
                 ProgressView(previewLoadCompleted ? "Preparing preview…" : "Loading preview…")
                     .foregroundStyle(.white)
             }

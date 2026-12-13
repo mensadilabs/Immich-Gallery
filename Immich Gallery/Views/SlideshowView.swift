@@ -86,6 +86,7 @@ struct SlideshowView: View {
     @State private var photoWallDominantColors: [Color?] = []
     @State private var photoWallSelectedSlot = 7
     @State private var photoWallFeaturedCount = 0
+    @State private var photoWallIntroFinished = false
     @State private var photoWallLastCompletedID: String?
     @State private var photoWallRecentIDs: Set<String> = []
     @State private var featuredPreview: UIImage?
@@ -194,6 +195,18 @@ struct SlideshowView: View {
         switch effect {
         case .shiftingTiles, .coverFlow, .photoWall, .immersive, .origami, .floating: true
         default: false
+        }
+    }
+
+    static func initialImageLoadTarget(for effect: SlideshowImageEffect, compositionTarget: Int) -> Int {
+        effect == .photoWall ? 1 : (needsInitialCompositionQueue(effect) ? compositionTarget : 1)
+    }
+
+    /// A wall grows into empty slots without duplicating photos already visible.
+    static func photoWallInsertionSlot(occupiedIDs: [String?], incomingID: String) -> Int? {
+        guard !occupiedIDs.contains(where: { $0 == incomingID }) else { return nil }
+        return PhotoWallSlideshowView.slotOrder.first { slot in
+            occupiedIDs.indices.contains(slot) && occupiedIDs[slot] == nil
         }
     }
 
@@ -376,8 +389,13 @@ struct SlideshowView: View {
                         selectedSlot: photoWallSelectedSlot,
                         sourceTitle: photoWallSourceTitle,
                         slideInterval: slideInterval,
+                        onIntroFinished: {
+                            photoWallIntroFinished = true
+                            startAutoAdvance()
+                        },
                         onFeaturedFinished: shufflePhotoWall
                     )
+                    .ignoresSafeArea()
                 } else if imageEffect == .floating, currentImageData != nil {
                     FloatingSlideshowView(photos: floatingPhotos, entersFromRight: floatingEntersFromRight, manualAdvanceID: manualAdvanceID, nextPhoto: takeNextFloatingPhoto)
                 } else if imageEffect == .origami, currentImageData != nil {
@@ -697,7 +715,12 @@ struct SlideshowView: View {
                 let focusedImageLoaded = await loadImageIntoQueue(asset: launchContext.startingAsset)
 
                 if focusedImageLoaded {
-                    if Self.needsInitialCompositionQueue(imageEffect) {
+                    if imageEffect == .photoWall {
+                        await showFirstImage()
+                        await loadInitialAssets(startingAssetAlreadyDisplayed: true)
+                        await MainActor.run { self.isLocatingStartingPosition = false }
+                        await maintainImageQueue()
+                    } else if Self.needsInitialCompositionQueue(imageEffect) {
                         // Keep the focused image at the front, then populate the
                         // wall/pair/tiles before their initial composition.
                         await loadInitialAssets(startingAssetAlreadyDisplayed: true)
@@ -914,6 +937,7 @@ struct SlideshowView: View {
         photoWallPhotos.removeAll()
         photoWallDominantColors.removeAll()
         photoWallFeaturedCount = 0
+        photoWallIntroFinished = false
         photoWallLastCompletedID = nil
         photoWallRecentIDs.removeAll()
         origamiImages.removeAll()
@@ -1023,7 +1047,7 @@ struct SlideshowView: View {
     private func loadInitialImages(continueAcrossPages: Bool = false) async {
         // Standard effects show the first available image promptly. Multi-image
         // effects need a populated queue before composing their initial layout.
-        let target = Self.needsInitialCompositionQueue(imageEffect) ? initialImageTarget : 1
+        let target = Self.initialImageLoadTarget(for: imageEffect, compositionTarget: initialImageTarget)
         var loadedCount = await MainActor.run { self.imageQueue.count }
         var failedAssets: [ImmichAsset] = []
         var attempts = 0
@@ -1096,12 +1120,26 @@ struct SlideshowView: View {
                 return false
             }
 
-            let dominantColor = slideshowBackgroundColor == "auto" && imageEffect != .immersive ?
+            let dominantColor = slideshowBackgroundColor == "auto" && imageEffect != .immersive && imageEffect != .photoWall ?
                 await ImageColorExtractor.extractDominantColorAsync(from: image) : nil
 
             await MainActor.run {
-                self.imageQueue.append((asset: asset, image: image, dominantColor: dominantColor))
-                print("SlideshowView: Loaded image for asset \(asset.id) into queue")
+                if self.imageEffect == .photoWall, self.currentImageData != nil,
+                   !self.photoWallPhotos.isEmpty {
+                    if let slot = Self.photoWallInsertionSlot(
+                        occupiedIDs: self.photoWallPhotos.map { $0?.id }, incomingID: asset.id
+                    ) {
+                        withAnimation(.easeOut(duration: 0.55)) {
+                            self.photoWallPhotos[slot] = PhotoWallPhoto(asset: asset, image: image)
+                            self.photoWallDominantColors[slot] = dominantColor
+                        }
+                    } else if !self.photoWallPhotos.contains(where: { $0?.id == asset.id }) {
+                        self.imageQueue.append((asset: asset, image: image, dominantColor: dominantColor))
+                    }
+                } else {
+                    self.imageQueue.append((asset: asset, image: image, dominantColor: dominantColor))
+                }
+                print("SlideshowView: Loaded image for asset \(asset.id)")
             }
             return true
         } catch is ImageLoadTimeout {
@@ -1204,14 +1242,15 @@ struct SlideshowView: View {
             // The first Origami composition is displayed without a transition,
             // so its initial hold starts here. Later holds start on completion.
             // Tile and floating modes advance independently of the slide timer.
-            if !self.enableShiftingTiles && self.imageEffect != .floating {
+            // Photo Wall starts its timer when its opening sequence completes.
+            if !self.enableShiftingTiles && self.imageEffect != .floating && self.imageEffect != .photoWall {
                 self.startAutoAdvance()
             }
 
             // Preload more images if needed
             if self.imageEffect == .origami {
                 self.startOrigamiReplenishment()
-            } else {
+            } else if !self.isLocatingStartingPosition {
                 Task { await self.maintainImageQueue() }
             }
         }
@@ -1307,11 +1346,20 @@ struct SlideshowView: View {
             self.assetQueue.removeFirst(min(assetsToLoad.count, self.assetQueue.count))
             self.requeueFailedAssets(failedAssets)
             self.isPreloadingImages = false
+            // Keep filling a sparse wall from the already-fetched assets; do
+            // not repeatedly fetch a tiny shuffled source just to fill gaps.
+            let hasEmptySlots = self.photoWallPhotos.contains { $0 == nil }
+            if self.imageEffect == .photoWall, self.currentImageData != nil,
+               hasEmptySlots, self.imageQueue.count < self.minimumImageQueueDepth,
+               !self.assetQueue.isEmpty, !Task.isCancelled {
+                Task { await self.maintainImageQueue() }
+            }
         }
     }
 
     private func advanceFromRemote() {
         guard !isLoading, currentImageData != nil, !isTransitioning, !isRestarting,
+              imageEffect != .photoWall || photoWallIntroFinished,
               Date().timeIntervalSince(lastManualAdvance) >= 1.5 else { return }
         lastManualAdvance = Date()
 

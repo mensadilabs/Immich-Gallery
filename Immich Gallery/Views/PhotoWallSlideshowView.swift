@@ -15,14 +15,51 @@ struct PhotoWallSlideshowView: View {
     // Fill a compact cross around the center before extending to the edges.
     static let slotOrder = [7, 6, 8, 2, 12, 1, 3, 11, 13, 5, 9, 0, 4, 10, 14]
 
+    struct WallPerson: Identifiable {
+        let id: String
+        let name: String
+    }
+
+    /// Preserve each visible person's slot even when photos are shuffled.
+    static func stableWallPeople(_ current: [WallPerson?], available: [WallPerson]) -> [WallPerson?] {
+        let availableIDs = Set(available.map(\.id))
+        var slots = current.map { person in
+            person.flatMap { availableIDs.contains($0.id) ? $0 : nil }
+        }
+        var placedIDs = Set(slots.compactMap { $0?.id })
+        for person in available where !placedIDs.contains(person.id) {
+            guard let empty = slots.firstIndex(where: { $0 == nil }) else { break }
+            slots[empty] = person
+            placedIDs.insert(person.id)
+        }
+        return slots
+    }
+
+    /// Use only names already attached to these source photos; hidden and unnamed
+    /// people should never appear as wall decoration.
+    static func wallPeople(in people: [Person], limit: Int = 5) -> [WallPerson] {
+        guard limit > 0 else { return [] }
+        var seen = Set<String>()
+        var result: [WallPerson] = []
+        for person in people where !person.isHidden {
+            let name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, seen.insert(person.id).inserted else { continue }
+            result.append(WallPerson(id: person.id, name: name))
+            if result.count == limit { break }
+        }
+        return result
+    }
+
     let photos: [PhotoWallPhoto?]
     let current: PhotoWallPhoto
     let featuredImage: UIImage
     let selectedSlot: Int
     var sourceTitle = "All Photos"
     let slideInterval: TimeInterval
+    let onIntroFinished: () -> Void
     let onFeaturedFinished: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var photoTransition
     @State private var isFeatured = false
     @State private var featuredSourceLayout: FrameLayout?
@@ -31,6 +68,12 @@ struct PhotoWallSlideshowView: View {
     @State private var isWallDimmed = false
     @State private var captionProgress: CGFloat = 0
     @State private var highlightedLayout: FrameLayout?
+    @State private var namePositions = Array(0..<5).shuffled()
+    @State private var wallPeopleBySlot: [WallPerson?] = Array(repeating: nil, count: 5)
+    @State private var titleReveal: CGFloat = 0
+    @State private var titleInCorner = false
+    @State private var photosRevealed = false
+    @State private var introFinished = false
     private let columnCount = 5
     private let rowCount = 3
     private let initialWallDuration: TimeInterval = 0.55
@@ -70,11 +113,23 @@ struct PhotoWallSlideshowView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
+                wallNames(in: geometry.size)
+                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
                 ZStack {
                     ForEach(slots) { slot in
                         if let photo = slot.photo {
                             let layout = frameLayout(for: slot.index, photo: photo, in: geometry.size)
                             wallSlot(slot, layout: layout)
+                                .opacity(photosRevealed ? 1 : 0)
+                                .scaleEffect(photosRevealed ? 1 : 0.94)
+                                .animation(
+                                    reduceMotion ? nil : .easeOut(duration: 0.55).delay(Double(Self.slotOrder.firstIndex(of: slot.index) ?? 0) * 0.055),
+                                    value: photosRevealed
+                                )
+                                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
                                 .rotationEffect(.degrees(layout.rotation))
                                 .position(layout.position)
                                 .zIndex(layout.depth)
@@ -94,7 +149,7 @@ struct PhotoWallSlideshowView: View {
                             x: geometry.size.width / 2 + (highlight.position.x - geometry.size.width / 2) * 1.018,
                             y: geometry.size.height / 2 + (highlight.position.y - geometry.size.height / 2) * 1.018
                         )
-                        .opacity(isWallDimmed ? 0 : 1)
+                        .opacity(isWallDimmed || !introFinished ? 0 : 1)
                         .zIndex(7)
                         .allowsHitTesting(false)
                 }
@@ -126,16 +181,25 @@ struct PhotoWallSlideshowView: View {
             .onAppear {
                 wallCanvasSize = geometry.size
                 updateHighlight(in: geometry.size)
+                updateWallPeople()
             }
             .onChange(of: geometry.size) { _, size in
                 wallCanvasSize = size
                 updateHighlight(in: size)
             }
             .onChange(of: selectedSlot) { _, _ in updateHighlight(in: geometry.size) }
+            .onChange(of: photos.map { $0?.id }) { _, _ in updateWallPeople() }
         }
         .background(wallBackground)
-        .task(id: current.id) {
+        .task {
+            await runIntro()
+        }
+        .task(id: "\(current.id)-\(introFinished)") {
+            guard introFinished else { return }
             await runCurrentPhotoAnimation()
+        }
+        .onChange(of: introFinished) { _, finished in
+            if finished { onIntroFinished() }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityDescription)
@@ -221,12 +285,49 @@ struct PhotoWallSlideshowView: View {
             .font(.custom("DancingScript-Bold", size: 32 * scale))
             .foregroundStyle(.white)
             .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: size.width * 0.32, alignment: .trailing)
-            .padding(.trailing, 8 * scale)
-            .padding(.bottom, 6 * scale)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .minimumScaleFactor(0.6)
+            .frame(width: size.width * 0.32)
+            .mask(alignment: .leading) {
+                GeometryReader { geometry in
+                    Rectangle().frame(width: geometry.size.width * titleReveal)
+                }
+            }
+            .scaleEffect(titleInCorner ? 1 : 2)
+            .position(
+                x: titleInCorner ? size.width * 0.84 - 8 * scale : size.width / 2,
+                y: titleInCorner ? size.height - 45 * scale : size.height / 2
+            )
             .accessibilityHidden(true)
+    }
+
+    private func wallNames(in size: CGSize) -> some View {
+        let scale = min(size.width / 1920, size.height / 1080, 1)
+        // Keep names near the outer hearts and source label, without measuring photos.
+        let positions: [(CGFloat, CGFloat, Double)] = [
+            (0.14, 0.035, -3), (0.40, 0.035, 3), (0.82, 0.035, -3),
+            (0.15, 0.965, 3), (0.53, 0.965, -3)
+        ]
+        return ZStack {
+            ForEach(wallPeopleBySlot.indices, id: \.self) { index in
+                if let person = wallPeopleBySlot[index] {
+                    let position = positions[namePositions[index]]
+                    Text(person.name)
+                        .font(.custom("DancingScript-Bold", size: 32 * scale))
+                        .foregroundStyle(.white.opacity(0.48))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: size.width * 0.18)
+                        .rotationEffect(.degrees(position.2))
+                        .position(x: size.width * position.0, y: size.height * position.1)
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func updateWallPeople() {
+        let available = Self.wallPeople(in: photos.compactMap { $0?.asset }.flatMap(\.people), limit: .max)
+        wallPeopleBySlot = Self.stableWallPeople(wallPeopleBySlot, available: available)
     }
 
     private func wallArt(in size: CGSize) -> some View {
@@ -339,6 +440,30 @@ struct PhotoWallSlideshowView: View {
             withAnimation(.easeInOut(duration: 0.4)) {
                 highlightedLayout = target
             }
+        }
+    }
+
+    @MainActor
+    private func runIntro() async {
+        if reduceMotion {
+            titleReveal = 1
+            titleInCorner = true
+            photosRevealed = true
+            introFinished = true
+            return
+        }
+
+        do {
+            withAnimation(.linear(duration: 1.4)) { titleReveal = 1 }
+            try await Task.sleep(for: .milliseconds(1650))
+            withAnimation(.easeInOut(duration: 0.8)) { titleInCorner = true }
+            try await Task.sleep(for: .milliseconds(800))
+            photosRevealed = true
+            // Allow the last staggered tile to finish before featuring a photo.
+            try await Task.sleep(for: .milliseconds(1350))
+            introFinished = true
+        } catch {
+            return
         }
     }
 

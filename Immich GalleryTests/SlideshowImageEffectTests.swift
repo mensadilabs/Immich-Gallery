@@ -11,6 +11,46 @@ struct SlideshowImageEffectTests {
         #expect(Set(order.prefix(9)) == Set([1, 2, 3, 6, 7, 8, 11, 12, 13]))
     }
 
+    @Test func photoWallPeopleUseAvailableNamedVisiblePeopleOnly() {
+        func person(_ id: String, _ name: String, hidden: Bool = false) -> Person {
+            Person(id: id, name: name, birthDate: nil, thumbnailPath: "", isHidden: hidden,
+                   isFavorite: nil, updatedAt: nil, color: nil)
+        }
+        let people = [
+            person("a", "  Alex  "), person("b", " "), person("c", "Hidden", hidden: true),
+            person("a", "Alex"), person("d", "Sam"), person("e", "Taylor")
+        ]
+        let result = PhotoWallSlideshowView.wallPeople(in: people, limit: 2)
+        #expect(result.map(\.id) == ["a", "d"])
+        #expect(result.map(\.name) == ["Alex", "Sam"])
+        #expect(PhotoWallSlideshowView.wallPeople(in: people, limit: 0).isEmpty)
+    }
+
+    @Test func photoWallPeopleStayInTheirSlotsAcrossShuffles() {
+        let alex = PhotoWallSlideshowView.WallPerson(id: "a", name: "Alex")
+        let sam = PhotoWallSlideshowView.WallPerson(id: "s", name: "Sam")
+        let taylor = PhotoWallSlideshowView.WallPerson(id: "t", name: "Taylor")
+        let initial: [PhotoWallSlideshowView.WallPerson?] = [alex, sam, nil]
+        let reordered = PhotoWallSlideshowView.stableWallPeople(initial, available: [sam, alex, taylor])
+        #expect(reordered.map { $0?.id } == ["a", "s", "t"])
+        let replaced = PhotoWallSlideshowView.stableWallPeople(initial, available: [sam, taylor])
+        #expect(replaced.map { $0?.id } == ["t", "s", nil])
+    }
+
+    @Test func photoWallStartsWithOneImageAndFillsWithoutDuplicates() {
+        #expect(SlideshowView.initialImageLoadTarget(for: .photoWall, compositionTarget: 16) == 1)
+        #expect(SlideshowView.initialImageLoadTarget(for: .shiftingTiles, compositionTarget: 10) == 10)
+        #expect(SlideshowView.initialImageLoadTarget(for: .none, compositionTarget: 3) == 1)
+        var occupied = [String?](repeating: nil, count: 15)
+        occupied[7] = "first"
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "first") == nil)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "second") == 6)
+        occupied[6] = "second"
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "third") == 8)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: Array(repeating: "x", count: 15), incomingID: "new") == nil)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: [], incomingID: "new") == nil)
+    }
+
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
