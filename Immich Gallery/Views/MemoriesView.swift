@@ -57,7 +57,7 @@ struct MemoriesView: View {
                 )
             } else {
                 ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 38) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         showcase
                         VStack(alignment: .leading, spacing: 4) {
                             Text("On This Day").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
@@ -71,7 +71,7 @@ struct MemoriesView: View {
                                     LazyHStack(spacing: 32) {
                                         ForEach(memories) { memory in
                                             MemoryCard(memory: memory, assetService: assetService,
-                                                       size: CGSize(width: 360, height: 202.5),
+                                                       size: CGSize(width: 380, height: 260),
                                                        shouldLoadImage: !isScrolling,
                                                        onFocus: { focusedMemoryID = memory.id; favoritesFocused = false },
                                                        onSelect: { selectedMemory = memory })
@@ -79,12 +79,12 @@ struct MemoriesView: View {
                                     }
                                     .padding(.horizontal, 80)
                                     .padding(.top, 8)
-                                    .padding(.bottom, 60)
+                                    .padding(.bottom, 18)
                                 }
                                 .focusSection()
                             }
                         }
-                        .padding(.top, 100)
+                        .padding(.top, 44)
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Favorite Memories").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
@@ -106,11 +106,12 @@ struct MemoriesView: View {
                                     }
                                     .padding(.horizontal, 80)
                                     .padding(.top, 8)
-                                    .padding(.bottom, 90)
+                                    .padding(.bottom, 30)
                                 }
                                 .focusSection()
                             }
                         }
+                        .padding(.top, 38)
                         .padding(.bottom, 80)
                     }
                 }
