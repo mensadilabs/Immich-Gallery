@@ -26,12 +26,14 @@ struct PhotoWallSlideshowView: View {
     @State private var wallCanvasSize: CGSize?
     @State private var isFeaturedVisible = false
     @State private var isWallDimmed = false
+    @State private var captionProgress: CGFloat = 0
     @State private var highlightedLayout: FrameLayout?
     private let columnCount = 5
     private let rowCount = 3
     private let initialWallDuration: TimeInterval = 0.55
     private let featuredEntranceDuration: TimeInterval = 0.9
     private let wallReturnDuration: TimeInterval = 0.65
+    private let captionAnimationDuration: TimeInterval = 0.2
     private let wallPauseBeforeAdvance: TimeInterval = 2
 
     private struct WallSlot: Identifiable {
@@ -59,6 +61,7 @@ struct PhotoWallSlideshowView: View {
     var body: some View {
         GeometryReader { geometry in
             let featuredSize = featuredPhotoSize(in: geometry.size)
+            let captionHeight = featuredCaptionHeight(in: geometry.size)
             ZStack {
                 ZStack {
                     ForEach(slots) { slot in
@@ -95,7 +98,7 @@ struct PhotoWallSlideshowView: View {
                     .allowsHitTesting(false)
 
                 if let source = featuredSourceLayout {
-                    featuredPhoto(size: featuredSize)
+                    featuredPhoto(size: featuredSize, captionHeight: captionHeight)
                         .scaleEffect(
                             x: isFeatured ? 1 : source.size.width * 1.018 / max(1, featuredSize.width),
                             y: isFeatured ? 1 : source.size.height * 1.018 / max(1, featuredSize.height)
@@ -103,24 +106,13 @@ struct PhotoWallSlideshowView: View {
                         .rotationEffect(.degrees(isFeatured ? 0 : source.rotation))
                         .position(
                             x: isFeatured ? geometry.size.width / 2 : geometry.size.width / 2 + (source.position.x - geometry.size.width / 2) * 1.018,
-                            y: isFeatured ? geometry.size.height / 2 : geometry.size.height / 2 + (source.position.y - geometry.size.height / 2) * 1.018
+                            y: isFeatured ? (geometry.size.height - captionHeight * captionProgress) / 2 : geometry.size.height / 2 + (source.position.y - geometry.size.height / 2) * 1.018
                         )
                         .opacity(isFeaturedVisible ? 1 : 0)
                         .zIndex(10)
                         .allowsHitTesting(false)
                 }
 
-                if isFeaturedVisible && isFeatured {
-                    Color.clear
-                        .frame(width: featuredSize.width, height: featuredSize.height)
-                        .overlay(alignment: .top) {
-                            SlideshowPhotoDetails(asset: current.asset)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .alignmentGuide(.top) { $0[.bottom] + 12 }
-                        }
-                        .zIndex(20)
-                        .transition(.opacity)
-                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
@@ -167,31 +159,41 @@ struct PhotoWallSlideshowView: View {
     private func featuredPhotoSize(in canvas: CGSize) -> CGSize {
         let imageSize = current.image.size
         guard imageSize.width > 0, imageSize.height > 0, canvas.width > 0, canvas.height > 0 else { return .zero }
-        let scale = min(canvas.width * 0.78 / imageSize.width, canvas.height * 0.76 / imageSize.height)
+        let maxHeight = max(1, canvas.height * 0.76 - featuredCaptionHeight(in: canvas))
+        let scale = min(canvas.width * 0.78 / imageSize.width, maxHeight / imageSize.height)
         return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
     }
 
-    private func featuredPhoto(size: CGSize) -> some View {
-        ZStack {
-            Image(uiImage: featuredImage)
-                .resizable()
-                .scaledToFill()
-                .blur(radius: 30)
-                .opacity(0.48)
+    private func featuredCaptionHeight(in canvas: CGSize) -> CGFloat {
+        max(1, 78 * min(canvas.width / 1920, canvas.height / 1080, 1))
+    }
 
-            Color.black.opacity(0.16)
+    private func featuredPhoto(size: CGSize, captionHeight: CGFloat) -> some View {
+        Image(uiImage: featuredImage)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .overlay(alignment: .bottom) {
+                featuredCaption(width: size.width, height: captionHeight)
+                    .frame(width: size.width, height: captionHeight * captionProgress, alignment: .top)
+                    .clipped()
+                    .offset(y: captionHeight * captionProgress)
+            }
+    }
 
-            Image(uiImage: featuredImage)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(.white.opacity(0.52), lineWidth: 4)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    private func featuredCaption(width: CGFloat, height: CGFloat) -> some View {
+        Text([displayDate(for: current.asset), displayLocation(for: current.asset)]
+            .compactMap { $0 }
+            .joined(separator: "  •  "))
+            .font(.custom("Kalam-Bold", size: height * 0.42))
+            .foregroundStyle(Color.black.opacity(0.85))
+            .lineLimit(2)
+            .minimumScaleFactor(0.65)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, height * 0.18)
+            .frame(width: width, height: height)
+            .background(.white)
     }
 
     private func sourceLabel(in size: CGSize) -> some View {
@@ -291,6 +293,7 @@ struct PhotoWallSlideshowView: View {
         featuredSourceLayout = nil
         isFeaturedVisible = false
         isWallDimmed = false
+        captionProgress = 0
         if let size = wallCanvasSize { updateHighlight(in: size) }
 
         await Task.yield()
@@ -306,6 +309,11 @@ struct PhotoWallSlideshowView: View {
             isFeaturedVisible = true
             await Task.yield()
             guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: captionAnimationDuration)) {
+                captionProgress = 1
+            }
+            try await Task.sleep(nanoseconds: UInt64(captionAnimationDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: featuredEntranceDuration)) {
                 isFeatured = true
                 isWallDimmed = true
@@ -313,19 +321,23 @@ struct PhotoWallSlideshowView: View {
 
             try await Task.sleep(nanoseconds: UInt64(featuredEntranceDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
-
             // Return the featured photo to its original tile before reshuffling.
             let featuredDuration = max(
                 1,
                 slideInterval - initialWallDuration - wallReturnDuration - wallPauseBeforeAdvance
             )
-            try await Task.sleep(nanoseconds: UInt64(max(0, featuredDuration - featuredEntranceDuration) * 1_000_000_000))
+            try await Task.sleep(nanoseconds: UInt64(max(0, featuredDuration - featuredEntranceDuration - captionAnimationDuration * 2) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: wallReturnDuration)) {
                 isFeatured = false
                 isWallDimmed = false
             }
             try await Task.sleep(nanoseconds: UInt64(wallReturnDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: captionAnimationDuration)) {
+                captionProgress = 0
+            }
+            try await Task.sleep(nanoseconds: UInt64(captionAnimationDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
             isFeaturedVisible = false
             featuredSourceLayout = nil
