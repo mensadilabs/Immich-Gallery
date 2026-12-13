@@ -92,10 +92,10 @@ struct SettingsView: View {
     private var slideshowConfigStore: SlideshowConfigStore? {
         userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
     }
-    @AppStorage("hideImageOverlay") private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
     @AppStorage(UserDefaultsKeys.showLocationOverlay) private var showLocationOverlay = true
+    @AppStorage(UserDefaultsKeys.showPeopleOverlay) private var showPeopleOverlay = true
     @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: "slideshowInterval") as? Double ?? 8.0
     @AppStorage("slideshowBackgroundColor") private var slideshowBackgroundColor = "white"
     @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
@@ -491,6 +491,15 @@ struct SettingsView: View {
                                         isOn: privacyScreenEnabled
                                     )
 
+                                    HStack {
+                                        Text("Full Screen Viewer")
+                                            .font(.headline)
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                    }
+                                    .padding(.top, 16)
+                                    .padding(.horizontal, 4)
+
                                     SettingsRow(
                                         icon: "arrow.left.arrow.right",
                                         title: "Reverse Fullscreen Left/Right",
@@ -504,6 +513,11 @@ struct SettingsView: View {
                                             .frame(width: 300, alignment: .trailing)
                                         ),
                                         isOn: reverseFullscreenHorizontalNavigation
+                                    )
+                                    FullScreenViewerSettings(
+                                        photoDateDisplayMode: $photoDateDisplayMode,
+                                        showLocationOverlay: $showLocationOverlay,
+                                        showPeopleOverlay: $showPeopleOverlay
                                     )
                                 }
                             )
@@ -683,15 +697,12 @@ struct SettingsView: View {
                                     slideshowInterval: $slideshowInterval,
                                     slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
-                                    hideOverlay: $hideImageOverlay,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
-                                    photoDateDisplayMode: $photoDateDisplayMode,
-                                    showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: true,
                                     showsInlineControls: false,
-                                    showsOverlayControls: false,
+                                    showsClockControl: false,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor
@@ -776,15 +787,12 @@ struct SettingsView: View {
                                     slideshowInterval: $slideshowInterval,
                                     slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
-                                    hideOverlay: $hideImageOverlay,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
-                                    photoDateDisplayMode: $photoDateDisplayMode,
-                                    showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: false,
                                     showsInlineControls: false,
-                                    showsOverlayControls: true,
+                                    showsClockControl: true,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor

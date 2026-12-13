@@ -102,7 +102,8 @@ struct SlideshowView: View {
     @State private var nextCursor: String?
     @State private var loadAssetsTask: Task<Void, Never>?
     @State private var slideshowBackgroundColor: String = UserDefaults.standard.slideshowBackgroundColor
-    @State private var hideImageOverlay: Bool = UserDefaults.standard.hideImageOverlay
+    @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
+    @AppStorage(UserDefaultsKeys.immersiveClockStyle) private var immersiveClockStyle = ImmersiveClockStyle.immersive.rawValue
     @State private var imageEffect: SlideshowImageEffect = .none
     @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
     @State private var shiftingTileImages: [UIImage] = []
@@ -131,7 +132,7 @@ struct SlideshowView: View {
     private var enableShiftingTiles: Bool { imageEffect == .shiftingTiles }
     private var dimensionMultiplier: Double { enableReflectionsInSlideshow ? 0.9 : 1.0 }
     private var showsSlideshowClock: Bool {
-        (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay && UserDefaults.standard.showCurrentTimeWidget
+        (previewOverlays ?? (previewEffect == nil)) && showCurrentTimeWidget
     }
 
     static func shouldApplySlideshowDimming(hasImage: Bool, isLoading: Bool) -> Bool {
@@ -145,8 +146,8 @@ struct SlideshowView: View {
     static func queuedImageQuality(for effect: SlideshowImageEffect, isEffectPreview: Bool) -> AssetImageQuality {
         if isEffectPreview { return .preview }
         switch effect {
-        case .shiftingTiles, .photoWall: return .thumbnail
-        case .coverFlow, .floating, .origami, .immersive: return .preview
+        case .photoWall: return .thumbnail
+        case .shiftingTiles, .coverFlow, .floating, .origami, .immersive: return .preview
         default: return .original
         }
     }
@@ -406,7 +407,7 @@ struct SlideshowView: View {
                                 .animation(.easeInOut(duration: slideAnimationDuration), value: isTransitioning)
                                 .overlay(
                                     Group {
-                                        if (previewOverlays ?? (previewEffect == nil)) && !hideImageOverlay {
+                                        if previewOverlays ?? (previewEffect == nil) {
                                             // Calculate actual image display size within the frame
                                             GeometryReader { imageGeometry in
                                                 let actualImageSize = calculateActualImageSize(
@@ -511,7 +512,7 @@ struct SlideshowView: View {
                     case .immersive, .origami:
                         GeometryReader { geometry in
                             let scale = min(geometry.size.width / 1920, geometry.size.height / 1080, 1)
-                            ImmersiveClock(scale: scale)
+                            ImmersiveClock(scale: scale, style: ImmersiveClockStyle(rawValue: immersiveClockStyle) ?? .immersive)
                                 .padding(.top, 66 * scale)
                                 .padding(.trailing, 80 * scale)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -622,7 +623,6 @@ struct SlideshowView: View {
             let newBackgroundColor = UserDefaults.standard.slideshowBackgroundColor
             let previousBackgroundColor = slideshowBackgroundColor
             slideshowBackgroundColor = newBackgroundColor
-            hideImageOverlay = UserDefaults.standard.hideImageOverlay
             artModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
             imageEffect = previewEffect ?? selectedEffect.availableForPlayback(hasSlideshowPack: purchaseManager.hasSlideshowPack)
@@ -1794,7 +1794,7 @@ struct SlideshowView: View {
     // Set the UserDefaults value before creating the view
     UserDefaults.standard.set("auto", forKey: "slideshowBackgroundColor")
     UserDefaults.standard.set("10", forKey: "slideshowInterval")
-    UserDefaults.standard.set(true, forKey: "hideImageOverlay")
+    UserDefaults.standard.showCurrentTimeWidget = false
     UserDefaults.standard.set(true, forKey: "enableReflectionsInSlideshow")
     UserDefaults.standard.set(true, forKey: "enableKenBurnsEffect")
      return SlideshowView(albumId: nil, personId: nil, tagId: nil, city: nil, startingIndex: 0, isFavorite: false)

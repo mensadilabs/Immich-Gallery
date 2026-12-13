@@ -27,8 +27,9 @@ struct SlideshowEffectBrowser: View {
     @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: UserDefaultsKeys.slideshowInterval) as? Double ?? 8.0
     @AppStorage(UserDefaultsKeys.slideshowBackgroundColor) private var slideshowBackgroundColor = "white"
     @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = true
+    @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
+    @AppStorage(UserDefaultsKeys.immersiveClockStyle) private var immersiveClockStyle = ImmersiveClockStyle.immersive.rawValue
     @AppStorage(UserDefaultsKeys.enableSlideshowShuffle) private var enableSlideshowShuffle = false
-    @AppStorage(UserDefaultsKeys.hideImageOverlay) private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.artModeDimPercentage) private var artModeDimPercentage = 35
     @AppStorage(UserDefaultsKeys.artModeLevel) private var artModeLevel = "off"
     @State private var showingPerformanceAlert = false
@@ -213,7 +214,7 @@ struct SlideshowEffectBrowser: View {
                     isLocked: isLocked,
                     launchContext: launchContext,
                     previewEffect: previewEffect,
-                    previewOverlays: !hideImageOverlay
+                    previewOverlays: true
                 )
                 .id(previewID)
             } else {
@@ -343,31 +344,44 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "CLOCK", symbol: "clock") {
-                twoStateSwitch(isOn: $use24HourClock, offTitle: "12 Hour", onTitle: "24 Hour", symbol: "clock")
-                    .onChange(of: use24HourClock) { _, value in
-                        UserDefaults.standard.use24HourClock = value
-                    }
-            }
-
-            settingCard(title: "CLOCK", symbol: "clock") {
                 if !(highlightedEffect ?? previewEffect ?? selectedEffect).usesSlideshowOverlays {
                     Text("Not used")
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Clock unavailable for this effect")
                 } else {
-                    twoStateSwitch(
-                        isOn: Binding(
-                            get: { !hideImageOverlay },
-                            set: { hideImageOverlay = !$0 }
-                        ),
-                        offTitle: "Hidden",
-                        onTitle: "Shown",
-                        symbol: "clock"
-                    )
-                    .onChange(of: hideImageOverlay) { _, value in
-                        UserDefaults.standard.hideImageOverlay = value
+                    Picker("Clock", selection: Binding(
+                        get: { SlideshowClockFormat(showClock: showCurrentTimeWidget, use24HourClock: use24HourClock) },
+                        set: { format in
+                            if format != .off {
+                                use24HourClock = format == .twentyFourHour
+                            }
+                            showCurrentTimeWidget = format != .off
+                        }
+                    )) {
+                        ForEach(SlideshowClockFormat.allCases, id: \.self) { format in
+                            Text(format.displayName).tag(format)
+                        }
                     }
+                    .pickerStyle(.menu)
+                    .buttonStyle(SettingsActionButtonStyle())
+                }
+            }
+
+            settingCard(title: "CLOCK STYLE", symbol: "textformat") {
+                if (highlightedEffect ?? previewEffect ?? selectedEffect).supportsClockStyles {
+                    Picker("Clock Style", selection: $immersiveClockStyle) {
+                        ForEach(ImmersiveClockStyle.allCases, id: \.rawValue) { style in
+                            Text(style.displayName).tag(style.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .buttonStyle(SettingsActionButtonStyle())
+                } else {
+                    Text("Not used")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clock styles available for Immersive and Origami")
                 }
             }
 

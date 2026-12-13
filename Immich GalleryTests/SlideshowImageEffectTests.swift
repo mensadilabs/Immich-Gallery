@@ -40,6 +40,73 @@ struct SlideshowImageEffectTests {
         }
     }
 
+    @Test func clockStylesAreLimitedToImmersiveAndOrigami() {
+        for effect in SlideshowImageEffect.allCases + [.floating] {
+            #expect(effect.supportsClockStyles == [.immersive, .origami].contains(effect))
+        }
+    }
+
+    @Test func clockFormatPreservesExistingPreferences() {
+        withDefaults { defaults in
+            #expect(defaults.slideshowClockFormat == .twelveHour)
+            defaults.use24HourClock = true
+            #expect(defaults.slideshowClockFormat == .twentyFourHour)
+            defaults.showCurrentTimeWidget = false
+            #expect(defaults.slideshowClockFormat == .off)
+            defaults.slideshowClockFormat = .twelveHour
+            #expect(defaults.showCurrentTimeWidget && !defaults.use24HourClock)
+            defaults.slideshowClockFormat = .twentyFourHour
+            #expect(defaults.showCurrentTimeWidget && defaults.use24HourClock)
+            defaults.slideshowClockFormat = .off
+            #expect(!defaults.showCurrentTimeWidget && defaults.use24HourClock)
+        }
+    }
+
+    @Test func hiddenLegacyOverlaysMigrateOnceWithoutCouplingClockAndDetails() {
+        withDefaults { defaults in
+            defaults.set(true, forKey: UserDefaultsKeys.hideImageOverlay)
+            defaults.showCurrentTimeWidget = true
+            defaults.photoDateDisplayMode = "dateOnly"
+            defaults.showLocationOverlay = true
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(defaults.slideshowClockFormat == .off)
+            #expect(defaults.photoDateDisplayMode == "none")
+            #expect(!defaults.showLocationOverlay && !defaults.showPeopleOverlay)
+
+            defaults.slideshowClockFormat = .twentyFourHour
+            defaults.showPeopleOverlay = true
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(defaults.slideshowClockFormat == .twentyFourHour)
+            #expect(defaults.showPeopleOverlay && !defaults.showLocationOverlay)
+            #expect(defaults.photoDateDisplayMode == "none")
+        }
+    }
+
+    @Test func visibleLegacyOverlaysRetainIndividualSettings() {
+        withDefaults { defaults in
+            defaults.set(false, forKey: UserDefaultsKeys.hideImageOverlay)
+            defaults.showCurrentTimeWidget = false
+            defaults.photoDateDisplayMode = "dateOnly"
+            defaults.showLocationOverlay = false
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(!defaults.showCurrentTimeWidget)
+            #expect(defaults.photoDateDisplayMode == "dateOnly")
+            #expect(!defaults.showLocationOverlay && defaults.showPeopleOverlay)
+        }
+    }
+
+    @Test func immersiveClockStyleDefaultsAndPersists() {
+        withDefaults { defaults in
+            #expect(defaults.immersiveClockStyle == .immersive)
+            defaults.immersiveClockStyle = .glass
+            #expect(defaults.immersiveClockStyle == .glass)
+            defaults.immersiveClockStyle = .handwritten
+            #expect(defaults.immersiveClockStyle == .handwritten)
+            defaults.set("unknown", forKey: UserDefaultsKeys.immersiveClockStyle)
+            #expect(defaults.immersiveClockStyle == .immersive)
+        }
+    }
+
     @Test func paidEffectsRequireEntitlementForPlayback() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.availableForPlayback(hasSlideshowPack: true) == effect)
@@ -141,7 +208,9 @@ struct SlideshowImageEffectTests {
         #expect(panels(1).count == 1)
     }
 
-    @Test func origamiAlwaysRequestsPreviewImages() {
+    @Test func slideshowEffectsRequestExpectedImageQuality() {
+        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: false) == .preview)
