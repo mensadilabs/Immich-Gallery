@@ -43,6 +43,7 @@ struct ShiftingTilesView: View {
 
     let images: [UIImage]
     let interval: TimeInterval
+    var manualAdvanceID = 0
     let nextImage: @MainActor () -> UIImage?
 
     @State private var tiles: [Tile] = []
@@ -69,6 +70,11 @@ struct ShiftingTilesView: View {
             .clipped()
             .onAppear { configureIfNeeded(for: geometry.size) }
             .onChange(of: geometry.size) { _, size in relayout(for: size, randomize: false) }
+            .onChange(of: manualAdvanceID) { _, _ in
+                guard isActive else { return }
+                advance()
+                startTimer()
+            }
             .onDisappear {
                 isActive = false
                 stopTimer()

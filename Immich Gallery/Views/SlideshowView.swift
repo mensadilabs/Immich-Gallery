@@ -89,6 +89,10 @@ struct SlideshowView: View {
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
     @State private var isTransitioning = false
+    @State private var manualAdvanceID = 0
+    @State private var lastManualAdvance = Date.distantPast
+    @State private var showingAdvanceHint = false
+    @State private var hasShownAdvanceHint = false
     @State private var slideDirection: SlideDirection = .right
     @State private var dominantColor: Color = getBackgroundColor(UserDefaults.standard.slideshowBackgroundColor)
     @State private var artModeLevel: ArtModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
@@ -330,6 +334,7 @@ struct SlideshowView: View {
                     ShiftingTilesView(
                         images: shiftingTileImages,
                         interval: slideInterval,
+                        manualAdvanceID: manualAdvanceID,
                         nextImage: takeNextTileImage
                     )
                 } else if imageEffect == .coverFlow, let imageData = currentImageData {
@@ -351,7 +356,7 @@ struct SlideshowView: View {
                         onFeaturedFinished: shufflePhotoWall
                     )
                 } else if imageEffect == .floating, currentImageData != nil {
-                    FloatingSlideshowView(photos: floatingPhotos, entersFromRight: floatingEntersFromRight, nextPhoto: takeNextFloatingPhoto)
+                    FloatingSlideshowView(photos: floatingPhotos, entersFromRight: floatingEntersFromRight, manualAdvanceID: manualAdvanceID, nextPhoto: takeNextFloatingPhoto)
                 } else if imageEffect == .origami, currentImageData != nil {
                     OrigamiSlideshowView(
                         compositionID: origamiCompositionID.uuidString,
@@ -530,6 +535,32 @@ struct SlideshowView: View {
                     }
                 }
             }
+
+            if showingAdvanceHint {
+                VStack {
+                    Spacer()
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.right")
+                            .font(.title2)
+                        Text("Press right for next photo")
+                            .font(.caption)
+                    }
+                    .foregroundColor(.white.opacity(0.85))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Color.black.opacity(0.6))
+                    .cornerRadius(20)
+                    .padding(.bottom, 100)
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
+        }
+        .task(id: showingAdvanceHint) {
+            guard showingAdvanceHint else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.5)) { showingAdvanceHint = false }
         }
         .task(id: currentAsset?.id) {
             guard imageEffect == .photoWall, let asset = currentAsset else { return }
@@ -540,6 +571,11 @@ struct SlideshowView: View {
         }
         .focusable(previewEffect == nil)
         .focused($isFocused)
+        .onMoveCommand { direction in
+            guard previewEffect == nil, direction == .right else { return }
+            withAnimation(.easeOut(duration: 0.2)) { showingAdvanceHint = false }
+            advanceFromRemote()
+        }
         .onAppear {
             if previewEffect == nil { isFocused = true }
 
@@ -1081,6 +1117,10 @@ struct SlideshowView: View {
             }
             self.featuredPreview = nil
             self.isLoading = false
+            if self.previewEffect == nil && !self.hasShownAdvanceHint {
+                self.hasShownAdvanceHint = true
+                self.showingAdvanceHint = true
+            }
 
             if self.imageEffect == .photoWall, let currentImageData = self.currentImageData {
                 let slotCount = 15
@@ -1236,6 +1276,20 @@ struct SlideshowView: View {
             self.assetQueue.removeFirst(min(assetsToLoad.count, self.assetQueue.count))
             self.requeueFailedAssets(failedAssets)
             self.isPreloadingImages = false
+        }
+    }
+
+    private func advanceFromRemote() {
+        guard !isLoading, currentImageData != nil, !isTransitioning, !isRestarting,
+              Date().timeIntervalSince(lastManualAdvance) >= 1.5 else { return }
+        lastManualAdvance = Date()
+
+        switch imageEffect {
+        case .shiftingTiles, .floating:
+            manualAdvanceID += 1
+        default:
+            stopAutoAdvance()
+            nextImage()
         }
     }
 
