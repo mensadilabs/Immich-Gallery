@@ -556,6 +556,7 @@ struct ContentView: View {
         guard
             authService.isAuthenticated,
             scenePhase == .active,
+            !isInactivityMonitoringPaused,
             !showingAutoSlideshow
         else { return }
 

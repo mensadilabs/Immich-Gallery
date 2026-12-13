@@ -3,6 +3,14 @@ import Testing
 @testable import Immich_Gallery
 
 struct SlideshowImageEffectTests {
+    @Test func photoWallFillsFromCenterOutward() {
+        let order = PhotoWallSlideshowView.slotOrder
+        #expect(order.count == 15)
+        #expect(Set(order) == Set(0..<15))
+        #expect(Array(order.prefix(5)) == [7, 6, 8, 2, 12])
+        #expect(Set(order.prefix(9)) == Set([1, 2, 3, 6, 7, 8, 11, 12, 13]))
+    }
+
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))

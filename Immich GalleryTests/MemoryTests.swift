@@ -35,6 +35,22 @@ struct MemoryTests {
         #expect(memory.subtitle == nil)
     }
 
+    @Test func onThisDayCardShowsYearsAgo() throws {
+        let json = """
+        {"id":"memory-2","type":"on_this_day","data":{"year":2010},
+         "memoryAt":"2010-12-11T00:00:00.000Z","isSaved":false,"assets":[]}
+        """
+        let memory = try JSONDecoder().decode(ImmichMemory.self, from: Data(json.utf8))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let oneYearLater = calendar.date(from: DateComponents(year: 2011, month: 12, day: 11))!
+        let manyYearsLater = calendar.date(from: DateComponents(year: 2025, month: 12, day: 11))!
+        let sameYear = calendar.date(from: DateComponents(year: 2010, month: 12, day: 11))!
+        #expect(memory.yearsAgoTitle(asOf: oneYearLater, calendar: calendar) == "1 year ago")
+        #expect(memory.yearsAgoTitle(asOf: manyYearsLater, calendar: calendar) == "15 years ago")
+        #expect(memory.yearsAgoTitle(asOf: sameYear, calendar: calendar) == memory.title)
+    }
+
     @Test func todayQueryUsesDeviceCalendarDate() {
         let date = Date(timeIntervalSince1970: 1_765_497_600) // December 12, 2025, 00:00 UTC
         #expect(MemoryService.todayQuery(for: date, timeZone: TimeZone(secondsFromGMT: 0)!) == "for=2025-12-12&type=on_this_day")

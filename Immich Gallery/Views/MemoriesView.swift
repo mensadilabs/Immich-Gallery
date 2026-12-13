@@ -90,6 +90,7 @@ struct MemoriesView: View {
                                         ForEach(memories) { memory in
                                             MemoryCard(memory: memory, assetService: assetService,
                                                        size: CGSize(width: 380, height: 260),
+                                                       showsYearsAgo: true,
                                                        shouldLoadImage: !isScrolling,
                                                        onFocus: { focusedMemoryID = memory.id },
                                                        onSelect: { selectedMemory = memory })
@@ -193,11 +194,15 @@ private struct MemoryCard: View {
     let memory: ImmichMemory
     let assetService: AssetService
     let size: CGSize
+    var showsYearsAgo = false
     let shouldLoadImage: Bool
     let onFocus: () -> Void
     let onSelect: () -> Void
     @FocusState private var isFocused: Bool
     @State private var image: UIImage?
+
+    private var cardTitle: String { showsYearsAgo ? memory.yearsAgoTitle() : memory.title }
+    private var cardSubtitle: String? { showsYearsAgo ? nil : memory.subtitle }
 
     var body: some View {
         Button(action: onSelect) {
@@ -216,11 +221,11 @@ private struct MemoryCard: View {
                         .frame(width: size.width, height: size.height)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(memory.title)
+                    Text(cardTitle)
                         .font(.custom("DancingScript-Bold", size: 38))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if let subtitle = memory.subtitle {
+                    if let subtitle = cardSubtitle {
                         Text(subtitle)
                             .font(.custom("DancingScript-Bold", size: size.width > 500 ? 25 : 20))
                             .lineLimit(1)
@@ -241,6 +246,6 @@ private struct MemoryCard: View {
             guard shouldLoadImage, image == nil, let cover = memory.coverAsset else { return }
             image = try? await assetService.loadImage(assetId: cover.id, size: "preview")
         }
-        .accessibilityLabel([memory.title, memory.subtitle, memory.isSaved ? "saved" : nil].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([cardTitle, cardSubtitle, memory.isSaved ? "saved" : nil].compactMap { $0 }.joined(separator: ", "))
     }
 }

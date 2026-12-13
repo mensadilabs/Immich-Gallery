@@ -602,8 +602,12 @@ struct SlideshowView: View {
         .onAppear {
             if previewEffect == nil { isFocused = true }
 
-            // Prevent display from sleeping during full-screen slideshow playback.
-            if previewEffect == nil { UIApplication.shared.isIdleTimerDisabled = true }
+            // Full-screen playback pauses the root inactivity timer as well as display sleep.
+            // Embedded effect previews do neither.
+            if previewEffect == nil {
+                NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
             print("SlideshowView: Display sleep disabled")
 
             // Initialize slideshow (this will handle shared album detection)
@@ -1148,15 +1152,16 @@ struct SlideshowView: View {
             }
 
             if self.imageEffect == .photoWall, let currentImageData = self.currentImageData {
-                let slotCount = 15
-                let selectedSlot = 7
+                let slotOrder = PhotoWallSlideshowView.slotOrder
+                let slotCount = slotOrder.count
+                let selectedSlot = slotOrder[0]
                 var surroundingImages = Array(self.imageQueue.prefix(slotCount - 1))
                 surroundingImages.shuffle()
                 var wallPhotos = Array<PhotoWallPhoto?>(repeating: nil, count: slotCount)
                 var wallColors = Array<Color?>(repeating: nil, count: slotCount)
                 wallPhotos[selectedSlot] = PhotoWallPhoto(asset: currentImageData.asset, image: currentImageData.image)
                 wallColors[selectedSlot] = currentImageData.dominantColor
-                for (slot, image) in zip((0..<slotCount).filter { $0 != selectedSlot }, surroundingImages) {
+                for (slot, image) in zip(slotOrder.dropFirst(), surroundingImages) {
                     wallPhotos[slot] = PhotoWallPhoto(asset: image.asset, image: image.image)
                     wallColors[slot] = image.dominantColor
                 }
@@ -1469,7 +1474,11 @@ struct SlideshowView: View {
         // the retained and new photos together. Avoid duplicating visible IDs.
         var photos = photoWallPhotos
         var colors = photoWallDominantColors
-        let candidates = photos.indices.filter { photos[$0]?.id != currentImageData?.asset.id }.shuffled()
+        let emptySlots = PhotoWallSlideshowView.slotOrder.filter { photos[$0] == nil }
+        let occupiedSlots = photos.indices.filter {
+            photos[$0] != nil && photos[$0]?.id != currentImageData?.asset.id
+        }.shuffled()
+        let candidates = emptySlots + occupiedSlots
         var visibleIDs = Set(photos.compactMap { $0?.id })
         var replaced = 0
         for slot in candidates {
@@ -1482,12 +1491,19 @@ struct SlideshowView: View {
             colors[slot] = next.dominantColor
             replaced += 1
         }
-        let order = photos.indices.shuffled()
+        // Shuffle photos, not empty slots, so sparse walls remain centered.
+        let occupied = photos.indices.filter { photos[$0] != nil }.shuffled()
+        var shuffledPhotos = Array<PhotoWallPhoto?>(repeating: nil, count: photos.count)
+        var shuffledColors = Array<Color?>(repeating: nil, count: colors.count)
+        for (slot, source) in zip(PhotoWallSlideshowView.slotOrder, occupied) {
+            shuffledPhotos[slot] = photos[source]
+            shuffledColors[slot] = colors[source]
+        }
         withAnimation(.easeInOut(duration: 0.8)) {
-            photoWallPhotos = order.map { photos[$0] }
-            photoWallDominantColors = order.map { colors[$0] }
+            photoWallPhotos = shuffledPhotos
+            photoWallDominantColors = shuffledColors
             if let currentID = currentImageData?.asset.id,
-               let newSlot = order.firstIndex(where: { photos[$0]?.id == currentID }) {
+               let newSlot = shuffledPhotos.firstIndex(where: { $0?.id == currentID }) {
                 photoWallSelectedSlot = newSlot
             }
         }

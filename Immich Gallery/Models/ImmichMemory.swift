@@ -24,6 +24,12 @@ struct ImmichMemory: Codable, Identifiable {
 
     var subtitle: String? { type == "on_this_day" ? nil : displayDate }
 
+    func yearsAgoTitle(asOf date: Date = Date(), calendar: Calendar = .current) -> String {
+        let years = calendar.component(.year, from: date) - data.year
+        guard years > 0 else { return title }
+        return years == 1 ? "1 year ago" : "\(years) years ago"
+    }
+
     private var displayDate: String {
         // memoryAt is a calendar date; preserve its date regardless of the TV's time zone.
         let input = DateFormatter()

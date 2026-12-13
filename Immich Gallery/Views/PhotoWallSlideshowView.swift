@@ -12,6 +12,9 @@ struct PhotoWallPhoto: Identifiable {
 /// Irregular layouts keep the arrangement organic. The selected photo returns
 /// to its wall position before the wall can reshuffle.
 struct PhotoWallSlideshowView: View {
+    // Fill a compact cross around the center before extending to the edges.
+    static let slotOrder = [7, 6, 8, 2, 12, 1, 3, 11, 13, 5, 9, 0, 4, 10, 14]
+
     let photos: [PhotoWallPhoto?]
     let current: PhotoWallPhoto
     let featuredImage: UIImage
