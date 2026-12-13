@@ -470,6 +470,7 @@ private struct FolderBrowserCard: View {
     let cardSize: CGSize
     let shouldLoadImage: Bool
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
+    @State private var image: UIImage?
 
     private var node: FolderHierarchyNode {
         switch item {
@@ -483,17 +484,47 @@ private struct FolderBrowserCard: View {
     }
 
     var body: some View {
-        AsyncNativeCollectionCard(
-            taskId: "\(item.id)-\(lockupThumbnailMode)",
-            title: isAllPhotos ? "All Photos" : node.name,
-            leadingIconName: isAllPhotos ? "photo.stack.fill" : "folder.fill",
-            metadata: metadata,
-            trailingStatusIconName: !isAllPhotos && !node.children.isEmpty ? "chevron.right" : nil,
-            fallbackTint: isAllPhotos ? .purple.opacity(0.75) : .blue.opacity(0.7),
-            cardSize: cardSize,
-            shouldLoadImage: shouldLoadImage
-        ) {
-            await thumbnailProvider.loadCoverThumbnail(for: node.thumbnailFolder)
+        ZStack(alignment: .bottomLeading) {
+            Color.gray.opacity(0.35)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: cardSize.width, height: cardSize.height)
+                    .clipped()
+            } else {
+                Image(systemName: isAllPhotos ? "photo.stack.fill" : "folder.fill")
+                    .font(.system(size: 38))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: cardSize.width, height: cardSize.height)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text((isAllPhotos ? "All Photos" : node.name).uppercased())
+                    .font(.system(size: 38, weight: .heavy).width(.condensed))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                HStack(alignment: .bottom, spacing: 8) {
+                    Text(metadata)
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if !isAllPhotos && !node.children.isEmpty {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(item.id)-\(lockupThumbnailMode)-\(shouldLoadImage)") {
+            guard shouldLoadImage else { return }
+            let loaded = await thumbnailProvider.loadCoverThumbnail(for: node.thumbnailFolder)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 

@@ -194,7 +194,7 @@ private struct MemoryCard: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(memory.title.uppercased())
-                        .font(.system(size: size.width > 500 ? 32 : 25, weight: .heavy).width(.condensed))
+                        .font(.system(size: 38, weight: .heavy).width(.condensed))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if let subtitle = memory.subtitle {

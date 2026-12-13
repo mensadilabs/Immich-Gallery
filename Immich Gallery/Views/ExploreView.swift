@@ -410,7 +410,7 @@ private struct ExploreCard: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text((item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle).uppercased())
-                    .font(.system(size: 25, weight: .heavy).width(.condensed))
+                    .font(.system(size: 38, weight: .heavy).width(.condensed))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if let subtitle = item.secondaryTitle, !subtitle.isEmpty {

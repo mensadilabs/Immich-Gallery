@@ -115,8 +115,6 @@ struct AsyncNativeCollectionCard<ID: Hashable>: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: leadingIconName)
-                        .font(.headline.bold())
                     Text(title.uppercased())
                         .font(.headline.bold().width(.condensed))
                         .lineLimit(1)
