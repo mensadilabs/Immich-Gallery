@@ -32,7 +32,8 @@ struct ExploreDetailView: View {
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.cityAssets = loadedAssets
-                    }
+                    },
+                    sourceTitle: city
                 )
             }
             .navigationTitle(city)
@@ -60,6 +61,7 @@ struct ExploreDetailView: View {
                     set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
                 ),
                 city: city,
+                sourceTitle: city,
                 onStart: {
                     NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                 }

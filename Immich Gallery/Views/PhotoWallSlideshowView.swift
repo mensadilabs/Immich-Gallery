@@ -9,20 +9,24 @@ struct PhotoWallPhoto: Identifiable {
 }
 
 /// A passive gallery wall where a selected tile opens into the featured image.
-/// Irregular frame layouts keep the arrangement organic. The selected tile
-/// is replaced in place; the wall can reshuffle after the feature ends.
+/// Irregular layouts keep the arrangement organic. The selected photo returns
+/// to its wall position before the wall can reshuffle.
 struct PhotoWallSlideshowView: View {
     let photos: [PhotoWallPhoto?]
     let current: PhotoWallPhoto
     let featuredImage: UIImage
     let selectedSlot: Int
+    var sourceTitle = "All Photos"
     let slideInterval: TimeInterval
-    let onFeaturedPresented: (String, Int) -> Void
     let onFeaturedFinished: () -> Void
 
     @Namespace private var photoTransition
     @State private var isFeatured = false
-    @State private var hasFeaturedCurrent = false
+    @State private var featuredSourceLayout: FrameLayout?
+    @State private var wallCanvasSize: CGSize?
+    @State private var isFeaturedVisible = false
+    @State private var isWallDimmed = false
+    @State private var highlightedLayout: FrameLayout?
     private let columnCount = 5
     private let rowCount = 3
     private let initialWallDuration: TimeInterval = 0.55
@@ -54,6 +58,7 @@ struct PhotoWallSlideshowView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let featuredSize = featuredPhotoSize(in: geometry.size)
             ZStack {
                 ZStack {
                     ForEach(slots) { slot in
@@ -67,17 +72,47 @@ struct PhotoWallSlideshowView: View {
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .scaleEffect(isFeatured ? 1.018 : 1)
-                .opacity(isFeatured ? 0.28 : 1)
-                .blur(radius: isFeatured ? 5 : 0)
+                .scaleEffect(1.018)
+                .opacity(isWallDimmed ? 0.28 : 1)
 
-                if isFeatured {
-                    featuredPhoto(in: geometry.size)
-                        .matchedGeometryEffect(id: current.id, in: photoTransition)
+                if let highlight = highlightedLayout {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(.white, lineWidth: 5)
+                        .frame(width: highlight.size.width * 1.018 + 12, height: highlight.size.height * 1.018 + 12)
+                        .rotationEffect(.degrees(highlight.rotation))
+                        .position(
+                            x: geometry.size.width / 2 + (highlight.position.x - geometry.size.width / 2) * 1.018,
+                            y: geometry.size.height / 2 + (highlight.position.y - geometry.size.height / 2) * 1.018
+                        )
+                        .opacity(isWallDimmed ? 0 : 1)
+                        .zIndex(7)
+                        .allowsHitTesting(false)
+                }
+
+                sourceLabel(in: geometry.size)
+                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .zIndex(6)
+                    .allowsHitTesting(false)
+
+                if let source = featuredSourceLayout {
+                    featuredPhoto(size: featuredSize)
+                        .scaleEffect(
+                            x: isFeatured ? 1 : source.size.width * 1.018 / max(1, featuredSize.width),
+                            y: isFeatured ? 1 : source.size.height * 1.018 / max(1, featuredSize.height)
+                        )
+                        .rotationEffect(.degrees(isFeatured ? 0 : source.rotation))
+                        .position(
+                            x: isFeatured ? geometry.size.width / 2 : geometry.size.width / 2 + (source.position.x - geometry.size.width / 2) * 1.018,
+                            y: isFeatured ? geometry.size.height / 2 : geometry.size.height / 2 + (source.position.y - geometry.size.height / 2) * 1.018
+                        )
+                        .opacity(isFeaturedVisible ? 1 : 0)
                         .zIndex(10)
+                        .allowsHitTesting(false)
+                }
 
+                if isFeaturedVisible && isFeatured {
                     Color.clear
-                        .frame(width: geometry.size.width * 0.78, height: geometry.size.height * 0.76)
+                        .frame(width: featuredSize.width, height: featuredSize.height)
                         .overlay(alignment: .top) {
                             SlideshowPhotoDetails(asset: current.asset)
                                 .fixedSize(horizontal: true, vertical: false)
@@ -89,6 +124,15 @@ struct PhotoWallSlideshowView: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
+            .onAppear {
+                wallCanvasSize = geometry.size
+                updateHighlight(in: geometry.size)
+            }
+            .onChange(of: geometry.size) { _, size in
+                wallCanvasSize = size
+                updateHighlight(in: size)
+            }
+            .onChange(of: selectedSlot) { _, _ in updateHighlight(in: geometry.size) }
         }
         .background(wallBackground)
         .task(id: current.id) {
@@ -100,52 +144,34 @@ struct PhotoWallSlideshowView: View {
 
     @ViewBuilder
     private func wallSlot(_ slot: WallSlot, layout: FrameLayout) -> some View {
-        // Show the selected tile until the feature opens. Hide its contents
-        // behind the featured image while the parent installs the replacement.
-        let photo = slot.index == selectedSlot && !hasFeaturedCurrent
-            ? current
-            : slot.photo
-        if let photo {
-            if slot.index == selectedSlot && isFeatured {
+        // Keep the selected tile hidden only while its animated copy is visible.
+        if let photo = slot.photo {
+            if slot.index == selectedSlot && featuredSourceLayout != nil {
                 Color.clear
                     .frame(width: layout.size.width, height: layout.size.height)
             } else {
-                framedPhoto(photo, slot: slot.index, size: layout.size)
+                wallPhoto(photo, size: layout.size)
                     .matchedGeometryEffect(id: photo.id, in: photoTransition)
             }
         }
     }
 
-    private func framedPhoto(_ photo: PhotoWallPhoto, slot: Int, size: CGSize) -> some View {
-        let frameInset = frameInset(for: slot)
-
-        return Image(uiImage: photo.image)
+    private func wallPhoto(_ photo: PhotoWallPhoto, size: CGSize) -> some View {
+        Image(uiImage: photo.image)
             .resizable()
             .scaledToFill()
-            .frame(
-                width: max(1, size.width - frameInset * 2),
-                height: max(1, size.height - frameInset * 2)
-            )
+            .frame(width: max(1, size.width), height: max(1, size.height))
             .clipped()
-            .padding(frameInset)
-            .background(frameColor(for: slot))
-            .overlay(
-                Rectangle()
-                    .stroke(.black.opacity(0.5), lineWidth: 2)
-            )
-            .overlay(
-                Rectangle()
-                    .stroke(
-                        .white.opacity(photo.id == current.id ? 0.72 : 0.16),
-                        lineWidth: photo.id == current.id ? 4 : 1
-                    )
-                    .padding(frameInset * 0.45)
-            )
-            .frame(width: size.width, height: size.height)
-            .shadow(color: .black.opacity(0.78), radius: 18, x: 8, y: 15)
     }
 
-    private func featuredPhoto(in size: CGSize) -> some View {
+    private func featuredPhotoSize(in canvas: CGSize) -> CGSize {
+        let imageSize = current.image.size
+        guard imageSize.width > 0, imageSize.height > 0, canvas.width > 0, canvas.height > 0 else { return .zero }
+        let scale = min(canvas.width * 0.78 / imageSize.width, canvas.height * 0.76 / imageSize.height)
+        return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    }
+
+    private func featuredPhoto(size: CGSize) -> some View {
         ZStack {
             Image(uiImage: featuredImage)
                 .resizable()
@@ -159,14 +185,27 @@ struct PhotoWallSlideshowView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
         }
-        .frame(width: size.width * 0.78, height: size.height * 0.76)
+        .frame(width: size.width, height: size.height)
         .clipped()
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(.white.opacity(0.52), lineWidth: 4)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(0.9), radius: 48, y: 26)
+    }
+
+    private func sourceLabel(in size: CGSize) -> some View {
+        let scale = min(size.width / 1920, size.height / 1080, 1)
+        return Text(sourceTitle)
+            .font(.custom("Kalam-Bold", size: 32 * scale))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: size.width * 0.32, alignment: .trailing)
+            .padding(.trailing, 8 * scale)
+            .padding(.bottom, 6 * scale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .accessibilityHidden(true)
     }
 
     private var wallBackground: some View {
@@ -200,15 +239,15 @@ struct PhotoWallSlideshowView: View {
         let verticalMargin: CGFloat = 54
         let cellWidth = (canvas.width - horizontalMargin * 2) / CGFloat(columnCount)
         let cellHeight = (canvas.height - verticalMargin * 2) / CGFloat(rowCount)
-        let aspectRatio = min(1.6, max(0.68, photo.image.size.width / max(photo.image.size.height, 1)))
+        let aspectRatio = max(0.01, photo.image.size.width / max(photo.image.size.height, 1))
         let scale = 0.82 + seededValue(index, salt: 3) * 0.2
 
         let frameSize: CGSize
         if aspectRatio >= 1 {
-            let width = cellWidth * scale
-            frameSize = CGSize(width: width, height: min(cellHeight * 0.88, width / aspectRatio))
+            let width = min(cellWidth * scale, cellHeight * 0.88 * aspectRatio)
+            frameSize = CGSize(width: width, height: width / aspectRatio)
         } else {
-            let height = cellHeight * (0.8 + seededValue(index, salt: 7) * 0.12)
+            let height = min(cellHeight * (0.8 + seededValue(index, salt: 7) * 0.12), cellWidth * scale / aspectRatio)
             frameSize = CGSize(width: height * aspectRatio, height: height)
         }
 
@@ -234,27 +273,25 @@ struct PhotoWallSlideshowView: View {
         return CGFloat(mixed % 101) / 100
     }
 
-    private func frameInset(for slot: Int) -> CGFloat {
-        switch slot % 3 {
-        case 0: 14
-        case 1: 10
-        default: 18
-        }
-    }
-
-    private func frameColor(for slot: Int) -> Color {
-        switch slot % 4 {
-        case 0: Color(red: 0.88, green: 0.84, blue: 0.74)
-        case 1: Color(red: 0.08, green: 0.075, blue: 0.07)
-        case 2: Color(red: 0.34, green: 0.22, blue: 0.13)
-        default: Color(white: 0.82)
+    private func updateHighlight(in size: CGSize) {
+        guard photos.indices.contains(selectedSlot), let photo = photos[selectedSlot] else { return }
+        let target = frameLayout(for: selectedSlot, photo: photo, in: size)
+        if highlightedLayout == nil {
+            highlightedLayout = target
+        } else {
+            withAnimation(.easeInOut(duration: 0.4)) {
+                highlightedLayout = target
+            }
         }
     }
 
     @MainActor
     private func runCurrentPhotoAnimation() async {
         isFeatured = false
-        hasFeaturedCurrent = false
+        featuredSourceLayout = nil
+        isFeaturedVisible = false
+        isWallDimmed = false
+        if let size = wallCanvasSize { updateHighlight(in: size) }
 
         await Task.yield()
         guard !Task.isCancelled else { return }
@@ -262,18 +299,22 @@ struct PhotoWallSlideshowView: View {
         do {
             try await Task.sleep(nanoseconds: UInt64(initialWallDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            withAnimation(.spring(response: featuredEntranceDuration, dampingFraction: 0.86)) {
+            // Capture the tile's current geometry before the wall replaces it.
+            // The featured image starts at this exact position and size.
+            guard let canvasSize = wallCanvasSize, canvasSize.width > 0, canvasSize.height > 0 else { return }
+            featuredSourceLayout = frameLayout(for: selectedSlot, photo: current, in: canvasSize)
+            isFeaturedVisible = true
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: featuredEntranceDuration)) {
                 isFeatured = true
-                hasFeaturedCurrent = true
+                isWallDimmed = true
             }
 
-            // Replace the hidden tile only after the featured image is in front.
             try await Task.sleep(nanoseconds: UInt64(featuredEntranceDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
-            onFeaturedPresented(current.id, selectedSlot)
 
-            // Fade the featured photo away before the next slide; it must not
-            // return to the wall and cover the replacement in its old tile.
+            // Return the featured photo to its original tile before reshuffling.
             let featuredDuration = max(
                 1,
                 slideInterval - initialWallDuration - wallReturnDuration - wallPauseBeforeAdvance
@@ -282,8 +323,13 @@ struct PhotoWallSlideshowView: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: wallReturnDuration)) {
                 isFeatured = false
+                isWallDimmed = false
             }
             try await Task.sleep(nanoseconds: UInt64(wallReturnDuration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            isFeaturedVisible = false
+            featuredSourceLayout = nil
+            await Task.yield()
             guard !Task.isCancelled else { return }
             onFeaturedFinished()
         } catch {

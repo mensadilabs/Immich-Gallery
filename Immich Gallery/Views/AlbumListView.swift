@@ -689,7 +689,8 @@ struct AlbumDetailView: View {
                     isLocked: album.id == "smart_locked",
                     onAssetsLoaded: { loadedAssets in
                         self.albumAssets = loadedAssets
-                    }
+                    },
+                    sourceTitle: album.albumName
                 )
             }
             .navigationTitle(album.albumName)
@@ -719,6 +720,7 @@ struct AlbumDetailView: View {
                 albumId: album.id.hasPrefix("smart_") ? nil : album.id,
                 isFavorite: album.id == "smart_favorites",
                 isLocked: album.id == "smart_locked",
+                sourceTitle: album.albumName,
                 onStart: {
                     NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                 }

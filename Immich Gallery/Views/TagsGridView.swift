@@ -219,7 +219,8 @@ struct TagDetailView: View {
                               tagId: tag.id,
                               city: nil,
                               isFavorite: false,
-                              onAssetsLoaded: nil)
+                              onAssetsLoaded: nil,
+                              sourceTitle: tag.name)
             }
             .navigationTitle(tag.name)
             .toolbar {

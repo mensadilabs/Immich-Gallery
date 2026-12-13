@@ -12,6 +12,7 @@ struct SlideshowEffectBrowser: View {
     var startingIndex: Int = 0
     var isFavorite = false
     var isLocked = false
+    var sourceTitle: String? = nil
     var onStart: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
@@ -45,6 +46,7 @@ struct SlideshowEffectBrowser: View {
         startingIndex: Int = 0,
         isFavorite: Bool = false,
         isLocked: Bool = false,
+        sourceTitle: String? = nil,
         onStart: (() -> Void)? = nil
     ) {
         self._imageEffect = imageEffect
@@ -58,6 +60,7 @@ struct SlideshowEffectBrowser: View {
         self.startingIndex = startingIndex
         self.isFavorite = isFavorite
         self.isLocked = isLocked
+        self.sourceTitle = sourceTitle
         self.onStart = onStart
     }
 
@@ -185,7 +188,8 @@ struct SlideshowEffectBrowser: View {
                 startingIndex: startingIndex,
                 isFavorite: isFavorite,
                 isLocked: isLocked,
-                launchContext: launchContext
+                launchContext: launchContext,
+                sourceTitle: sourceTitle
             )
         }
         .sheet(isPresented: $showingPurchase) { SlideshowPackPurchaseView() }
@@ -213,6 +217,7 @@ struct SlideshowEffectBrowser: View {
                     isFavorite: isFavorite,
                     isLocked: isLocked,
                     launchContext: launchContext,
+                    sourceTitle: sourceTitle,
                     previewEffect: previewEffect,
                     previewOverlays: true
                 )

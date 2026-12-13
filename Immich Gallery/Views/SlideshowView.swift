@@ -18,6 +18,7 @@ struct SlideshowView: View {
     let isLocked: Bool
     let launchContext: SlideshowLaunchContext?
     private let memoryAssets: [ImmichAsset]?
+    private let sourceTitle: String?
     private let previewEffect: SlideshowImageEffect?
     private let previewOverlays: Bool?
     @Environment(\.dismiss) private var dismiss
@@ -32,7 +33,7 @@ struct SlideshowView: View {
     @State private var slideshowConfig: SlideshowConfig?
     @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, memoryAssets: [ImmichAsset]? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, memoryAssets: [ImmichAsset]? = nil, sourceTitle: String? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
@@ -42,6 +43,7 @@ struct SlideshowView: View {
         self.isLocked = isLocked
         self.launchContext = launchContext
         self.memoryAssets = memoryAssets
+        self.sourceTitle = sourceTitle
         self.previewEffect = previewEffect
         self.previewOverlays = previewOverlays
 
@@ -83,6 +85,7 @@ struct SlideshowView: View {
     @State private var photoWallPhotos: [PhotoWallPhoto?] = []
     @State private var photoWallDominantColors: [Color?] = []
     @State private var photoWallSelectedSlot = 7
+    @State private var photoWallFeaturedCount = 0
     @State private var featuredPreview: UIImage?
     @State private var coverFlowAdvanceCount = 0
     @State private var isLoading = true
@@ -126,6 +129,23 @@ struct SlideshowView: View {
     @State private var isRestarting = false
     @FocusState private var isFocused: Bool
     
+    private var photoWallSourceTitle: String {
+        if let sourceTitle = sourceTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !sourceTitle.isEmpty {
+            return sourceTitle
+        }
+        if let city = city?.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty { return city }
+        if isFavorite || launchContext?.favoritesOnly == true { return "Favorites" }
+        if isLocked { return "Locked Folder" }
+        if memoryAssets != nil { return "Memories" }
+        if albumId != nil { return "Album" }
+        if personId != nil { return "People" }
+        if tagId != nil { return "Tag" }
+        if let slideshowConfig, !slideshowConfig.albumIds.isEmpty || !slideshowConfig.personIds.isEmpty {
+            return "My Collection"
+        }
+        return "All Photos"
+    }
+
     private var enableReflectionsInSlideshow: Bool { imageEffect == .reflections }
     private var enableKenBurnsEffect: Bool { imageEffect == .kenBurnsPlus }
     private var enableDynamicTransitions: Bool { imageEffect == .kenBurnsPlus }
@@ -352,8 +372,8 @@ struct SlideshowView: View {
                         current: PhotoWallPhoto(asset: imageData.asset, image: imageData.image),
                         featuredImage: featuredPreview ?? imageData.image,
                         selectedSlot: photoWallSelectedSlot,
+                        sourceTitle: photoWallSourceTitle,
                         slideInterval: slideInterval,
-                        onFeaturedPresented: replaceFeaturedWallPhoto,
                         onFeaturedFinished: shufflePhotoWall
                     )
                 } else if imageEffect == .floating, currentImageData != nil {
@@ -887,6 +907,7 @@ struct SlideshowView: View {
         coverFlowAdvanceCount = 0
         photoWallPhotos.removeAll()
         photoWallDominantColors.removeAll()
+        photoWallFeaturedCount = 0
         origamiImages.removeAll()
         floatingPhotos.removeAll()
         imageQueue.removeAll()
@@ -1138,9 +1159,8 @@ struct SlideshowView: View {
                 self.photoWallPhotos = wallPhotos
                 self.photoWallDominantColors = wallColors
                 self.photoWallSelectedSlot = selectedSlot
+                self.photoWallFeaturedCount = 0
                 self.imageQueue.removeFirst(min(slotCount - 1, self.imageQueue.count))
-                // The selected photo stays in the wall until its entrance is
-                // complete; then its tile is replaced out of sight.
             }
 
             if self.imageEffect == .origami {
@@ -1418,43 +1438,47 @@ struct SlideshowView: View {
         immersiveCompanion = imageQueue.removeFirst()
     }
 
-    private func replaceFeaturedWallPhoto(assetID: String, slot: Int) {
-        guard currentImageData?.asset.id == assetID,
-              photoWallPhotos.indices.contains(slot),
-              photoWallPhotos[slot]?.id == assetID else { return }
+    private func shufflePhotoWall() {
+        photoWallFeaturedCount += 1
+        guard photoWallFeaturedCount % 4 == 0,
+              photoWallPhotos.count == photoWallDominantColors.count else { return }
 
-        if !imageQueue.isEmpty {
-            let replacement = imageQueue.removeFirst()
-            photoWallPhotos[slot] = PhotoWallPhoto(asset: replacement.asset, image: replacement.image)
-            photoWallDominantColors[slot] = replacement.dominantColor
-        } else {
-            photoWallPhotos[slot] = nil
-            photoWallDominantColors[slot] = nil
+        // Refresh part of the wall from the already-buffered queue, then move
+        // the retained and new photos together. Avoid duplicating visible IDs.
+        var photos = photoWallPhotos
+        var colors = photoWallDominantColors
+        let candidates = photos.indices.filter { photos[$0]?.id != currentImageData?.asset.id }.shuffled()
+        var visibleIDs = Set(photos.compactMap { $0?.id })
+        var replaced = 0
+        for slot in candidates {
+            guard replaced < 4, !imageQueue.isEmpty else { break }
+            let next = imageQueue.removeFirst()
+            guard !visibleIDs.contains(next.asset.id) else { continue }
+            if let oldID = photos[slot]?.id { visibleIDs.remove(oldID) }
+            visibleIDs.insert(next.asset.id)
+            photos[slot] = PhotoWallPhoto(asset: next.asset, image: next.image)
+            colors[slot] = next.dominantColor
+            replaced += 1
+        }
+        let order = photos.indices.shuffled()
+        withAnimation(.easeInOut(duration: 0.8)) {
+            photoWallPhotos = order.map { photos[$0] }
+            photoWallDominantColors = order.map { colors[$0] }
+            if let currentID = currentImageData?.asset.id,
+               let newSlot = order.firstIndex(where: { photos[$0]?.id == currentID }) {
+                photoWallSelectedSlot = newSlot
+            }
         }
         Task { await maintainImageQueue() }
     }
 
-    private func shufflePhotoWall() {
-        guard photoWallPhotos.count == photoWallDominantColors.count else { return }
-        let order = photoWallPhotos.indices.shuffled()
-        withAnimation(.easeInOut(duration: 0.8)) {
-            photoWallPhotos = order.map { photoWallPhotos[$0] }
-            photoWallDominantColors = order.map { photoWallDominantColors[$0] }
-        }
-    }
-
     private func advanceMultiImageEffect() {
         if imageEffect == .photoWall {
-            guard !imageQueue.isEmpty else {
-                scheduleEmptyQueueRetry()
-                return
-            }
-
             let candidates = photoWallPhotos.indices.filter { index in
                 guard let photo = photoWallPhotos[index] else { return false }
                 return photo.id != currentImageData?.asset.id
             }
-            guard let selectedSlot = candidates.randomElement(),
+            guard let selectedSlot = candidates.randomElement() ?? photoWallPhotos.firstIndex(where: { $0 != nil }),
                   let selectedPhoto = photoWallPhotos[selectedSlot] else {
                 scheduleEmptyQueueRetry()
                 return

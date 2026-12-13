@@ -481,7 +481,8 @@ struct PersonPhotosView: View {
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.personAssets = loadedAssets
-                    }
+                    },
+                    sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name
                 )
             }
             .navigationTitle(person.name.isEmpty ? "Unknown Person" : person.name)
@@ -509,6 +510,7 @@ struct PersonPhotosView: View {
                     set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
                 ),
                 personId: person.id,
+                sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name,
                 onStart: {
                     NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                 }

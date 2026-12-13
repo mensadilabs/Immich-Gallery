@@ -37,6 +37,7 @@ struct AssetGridView: View {
     let city: String? // Optional city to filter assets
     let isFavorite: Bool // Whether this is showing favorite assets
     let isLocked: Bool // Whether this is showing locked assets
+    let sourceTitle: String?
     let onAssetsLoaded: (([ImmichAsset]) -> Void)? // Callback for when assets are loaded
     let allowsSlideshow: Bool
     @State private var assets: [ImmichAsset] = []
@@ -69,7 +70,8 @@ struct AssetGridView: View {
         isFavorite: Bool,
         isLocked: Bool = false,
         onAssetsLoaded: (([ImmichAsset]) -> Void)?,
-        allowsSlideshow: Bool = true
+        allowsSlideshow: Bool = true,
+        sourceTitle: String? = nil
     ) {
         self._assetService = ObservedObject(wrappedValue: assetService)
         self._authService = ObservedObject(wrappedValue: authService)
@@ -82,6 +84,7 @@ struct AssetGridView: View {
         self.isLocked = isLocked
         self.onAssetsLoaded = onAssetsLoaded
         self.allowsSlideshow = allowsSlideshow
+        self.sourceTitle = sourceTitle
     }
     
     private let columns = [
@@ -256,6 +259,7 @@ struct AssetGridView: View {
                     startingIndex: startingIndex,
                     isFavorite: isFavorite,
                     isLocked: isLocked,
+                    sourceTitle: sourceTitle,
                     onStart: {
                         NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                     }

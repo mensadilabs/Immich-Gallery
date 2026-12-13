@@ -139,7 +139,7 @@ struct MemoriesView: View {
             }
         }
         .fullScreenCover(item: $selectedMemory) { memory in
-            SlideshowView(memoryAssets: memory.assets)
+            SlideshowView(memoryAssets: memory.assets, sourceTitle: memory.title)
         }
         .onAppear {
             if (!hasLoaded || loadedDateKey != MemoryService.todayQuery()) && !isLoading { loadMemories() }
