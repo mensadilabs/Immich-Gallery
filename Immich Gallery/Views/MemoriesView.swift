@@ -12,7 +12,7 @@ struct MemoriesView: View {
     @State private var errorMessage: String?
     @State private var selectedMemory: ImmichMemory?
     @State private var focusedMemoryID: String?
-    @State private var favoritesFocused = false
+    @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
 
     private var focusedMemory: ImmichMemory? {
@@ -27,16 +27,34 @@ struct MemoriesView: View {
                     assetService: assetService,
                     navigationDirection: .none,
                     searchLocationAlternatives: false,
-                    usePortraitMosaic: false
+                    portraitCompanionAssets: focusedMemory?.assets ?? [],
+                    selectionID: focusedMemory?.id
                 )
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .clipped()
                 .overlay {
-                    Rectangle().fill(.regularMaterial)
-                        .opacity(favoritesFocused ? 1 : 0)
+                    Rectangle()
+                        .fill(.regularMaterial)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .mask {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0.25),
+                                    .init(
+                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0.3),
+                                        location: 0.375
+                                    ),
+                                    .init(
+                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0),
+                                        location: 0.5
+                                    ),
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        }
                         .allowsHitTesting(false)
                 }
-                .animation(.easeInOut(duration: 0.35), value: favoritesFocused)
             }
             .ignoresSafeArea()
 
@@ -73,7 +91,7 @@ struct MemoriesView: View {
                                             MemoryCard(memory: memory, assetService: assetService,
                                                        size: CGSize(width: 380, height: 260),
                                                        shouldLoadImage: !isScrolling,
-                                                       onFocus: { focusedMemoryID = memory.id; favoritesFocused = false },
+                                                       onFocus: { focusedMemoryID = memory.id },
                                                        onSelect: { selectedMemory = memory })
                                         }
                                     }
@@ -100,7 +118,7 @@ struct MemoriesView: View {
                                             MemoryCard(memory: memory, assetService: assetService,
                                                        size: CGSize(width: 800, height: 450),
                                                        shouldLoadImage: !isScrolling,
-                                                       onFocus: { focusedMemoryID = memory.id; favoritesFocused = true },
+                                                       onFocus: { focusedMemoryID = memory.id },
                                                        onSelect: { selectedMemory = memory })
                                         }
                                     }
@@ -135,6 +153,11 @@ struct MemoriesView: View {
         Color.clear
             .frame(maxWidth: .infinity)
             .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in length * 0.6 }
+            .onScrollVisibilityChange { isVisible in
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    isBackgroundBlurred = !isVisible
+                }
+            }
             .allowsHitTesting(false)
     }
 
@@ -193,14 +216,15 @@ private struct MemoryCard: View {
                         .frame(width: size.width, height: size.height)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(memory.title.uppercased())
-                        .font(.system(size: 38, weight: .heavy).width(.condensed))
+                    Text(memory.title)
+                        .font(.custom("Kalam-Bold", size: 38))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if let subtitle = memory.subtitle {
-                        Text(subtitle.uppercased())
-                            .font(.system(size: size.width > 500 ? 25 : 20, weight: .semibold))
+                        Text(subtitle)
+                            .font(.custom("Kalam-Bold", size: size.width > 500 ? 25 : 20))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
                 }
                 .foregroundStyle(.white)
