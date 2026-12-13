@@ -422,7 +422,7 @@ private struct AlbumLockupGridView: View {
                                         )
                                     }
                                     .frame(width: cardWidth, height: cardHeight)
-                                    .buttonStyle(CardButtonStyle())
+                                    .buttonStyle(.card)
                                     .accessibilityLabel(accessibilityLabel(for: album))
                                 }
                             }
@@ -476,26 +476,63 @@ private struct AlbumLockupCard: View {
     let cardSize: CGSize
     let shouldLoadImage: Bool
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
+    @State private var image: UIImage?
 
     private var isSmartAlbum: Bool {
         album.id.hasPrefix("smart_")
     }
 
     var body: some View {
-        AsyncLandscapeOverlayLockupCard(
-            taskId: coverTaskId,
-            title: album.albumName,
-            subtitle: nil,
-            leadingIconName: isSmartAlbum ? album.iconName : nil,
-            primaryMetadata: AlbumMetadataFormatter.photoCount(for: album),
-            secondaryMetadata: nil,
-            trailingStatusIconNames: trailingStatusIconNames,
-            fallbackIconName: album.iconName,
-            fallbackTint: album.gridColor ?? .secondary,
-            cardSize: cardSize,
-            shouldLoadImage: shouldLoadImage
-        ) {
-            await thumbnailProvider.loadCoverThumbnail(for: album)
+        ZStack(alignment: .bottomLeading) {
+            Color.gray.opacity(0.35)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: cardSize.width, height: cardSize.height)
+                    .clipped()
+            } else {
+                Image(systemName: album.iconName)
+                    .font(.system(size: 38))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: cardSize.width, height: cardSize.height)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    if isSmartAlbum {
+                        Image(systemName: album.iconName)
+                            .font(.system(size: 22, weight: .bold))
+                    }
+                    Text(album.albumName.uppercased())
+                        .font(.system(size: 38, weight: .heavy).width(.condensed))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                HStack(alignment: .bottom, spacing: 8) {
+                    if let count = AlbumMetadataFormatter.photoCount(for: album) {
+                        Text(count)
+                            .font(.system(size: 20, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    ForEach(trailingStatusIconNames, id: \.self) { icon in
+                        Image(systemName: icon)
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(coverTaskId)-\(shouldLoadImage)") {
+            guard shouldLoadImage else { return }
+            image = nil
+            let loaded = await thumbnailProvider.loadCoverThumbnail(for: album)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 
