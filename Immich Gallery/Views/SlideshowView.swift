@@ -86,6 +86,8 @@ struct SlideshowView: View {
     @State private var photoWallDominantColors: [Color?] = []
     @State private var photoWallSelectedSlot = 7
     @State private var photoWallFeaturedCount = 0
+    @State private var photoWallLastCompletedID: String?
+    @State private var photoWallRecentIDs: Set<String> = []
     @State private var featuredPreview: UIImage?
     @State private var coverFlowAdvanceCount = 0
     @State private var isLoading = true
@@ -908,6 +910,8 @@ struct SlideshowView: View {
         photoWallPhotos.removeAll()
         photoWallDominantColors.removeAll()
         photoWallFeaturedCount = 0
+        photoWallLastCompletedID = nil
+        photoWallRecentIDs.removeAll()
         origamiImages.removeAll()
         floatingPhotos.removeAll()
         imageQueue.removeAll()
@@ -1160,6 +1164,8 @@ struct SlideshowView: View {
                 self.photoWallDominantColors = wallColors
                 self.photoWallSelectedSlot = selectedSlot
                 self.photoWallFeaturedCount = 0
+                self.photoWallLastCompletedID = nil
+                self.photoWallRecentIDs = [currentImageData.asset.id]
                 self.imageQueue.removeFirst(min(slotCount - 1, self.imageQueue.count))
             }
 
@@ -1316,6 +1322,13 @@ struct SlideshowView: View {
     private func nextImage() {
         print("SlideshowView: nextImage() called")
 
+        // Photo Wall advances among its visible tiles even if its refresh queue
+        // is temporarily empty; queue maintenance can catch up independently.
+        if imageEffect == .photoWall {
+            advanceMultiImageEffect()
+            return
+        }
+
         // Check if we have next image ready
         guard !imageQueue.isEmpty else {
             print("SlideshowView: No more images in queue")
@@ -1439,9 +1452,18 @@ struct SlideshowView: View {
     }
 
     private func shufflePhotoWall() {
+        guard let currentID = currentImageData?.asset.id, photoWallLastCompletedID != currentID else { return }
+        photoWallLastCompletedID = currentID
         photoWallFeaturedCount += 1
         guard photoWallFeaturedCount % 4 == 0,
               photoWallPhotos.count == photoWallDominantColors.count else { return }
+        if imageQueue.isEmpty {
+            if assetQueue.isEmpty && !hasMoreAssets && !isLoadingAssets && !isPreloadingImages {
+                restartFloatingSource()
+            } else {
+                Task { await maintainImageQueue() }
+            }
+        }
 
         // Refresh part of the wall from the already-buffered queue, then move
         // the retained and new photos together. Avoid duplicating visible IDs.
@@ -1474,17 +1496,35 @@ struct SlideshowView: View {
 
     private func advanceMultiImageEffect() {
         if imageEffect == .photoWall {
+            // A remote advance can cancel the featured animation before its
+            // completion callback. Count that interrupted photo exactly once so
+            // repeated presses still refresh the wall.
+            if photoWallPhotos.indices.contains(photoWallSelectedSlot),
+               photoWallPhotos[photoWallSelectedSlot]?.id == currentImageData?.asset.id,
+               photoWallLastCompletedID != currentImageData?.asset.id {
+                shufflePhotoWall()
+            }
             let candidates = photoWallPhotos.indices.filter { index in
                 guard let photo = photoWallPhotos[index] else { return false }
                 return photo.id != currentImageData?.asset.id
             }
-            guard let selectedSlot = candidates.randomElement() ?? photoWallPhotos.firstIndex(where: { $0 != nil }),
+            var unseen = candidates.filter { index in
+                guard let photo = photoWallPhotos[index] else { return false }
+                return !photoWallRecentIDs.contains(photo.id)
+            }
+            if unseen.isEmpty {
+                photoWallRecentIDs = Set([currentImageData?.asset.id].compactMap { $0 })
+                unseen = candidates
+            }
+            guard let selectedSlot = unseen.randomElement() ?? photoWallPhotos.firstIndex(where: { $0 != nil }),
                   let selectedPhoto = photoWallPhotos[selectedSlot] else {
                 scheduleEmptyQueueRetry()
                 return
             }
 
             featuredPreview = nil
+            photoWallLastCompletedID = nil
+            photoWallRecentIDs.insert(selectedPhoto.id)
             let selectedColor = photoWallDominantColors.indices.contains(selectedSlot)
                 ? photoWallDominantColors[selectedSlot]
                 : nil

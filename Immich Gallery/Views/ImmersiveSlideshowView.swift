@@ -145,12 +145,12 @@ struct ImmersiveClock: View {
             VStack(alignment: .trailing, spacing: (style == .handwritten ? -4 : 4) * scale) {
                 Text(time(context.date))
                     .font(style == .handwritten
-                          ? .custom("Kalam-Bold", size: 104 * scale)
+                          ? .custom("DancingScript-Bold", size: 104 * scale)
                           : .system(size: 104 * scale, weight: .medium, design: .rounded))
                     .monospacedDigit()
                 Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
                     .font(style == .handwritten
-                          ? .custom("Kalam-Bold", size: 36 * scale)
+                          ? .custom("DancingScript-Bold", size: 36 * scale)
                           : .system(size: 30 * scale, weight: .semibold))
             }
             .foregroundStyle(.white)

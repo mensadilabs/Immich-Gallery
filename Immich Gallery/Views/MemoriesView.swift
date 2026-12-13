@@ -217,12 +217,12 @@ private struct MemoryCard: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(memory.title)
-                        .font(.custom("Kalam-Bold", size: 38))
+                        .font(.custom("DancingScript-Bold", size: 38))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     if let subtitle = memory.subtitle {
                         Text(subtitle)
-                            .font(.custom("Kalam-Bold", size: size.width > 500 ? 25 : 20))
+                            .font(.custom("DancingScript-Bold", size: size.width > 500 ? 25 : 20))
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }

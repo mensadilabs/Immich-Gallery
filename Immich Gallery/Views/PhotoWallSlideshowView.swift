@@ -62,6 +62,11 @@ struct PhotoWallSlideshowView: View {
             let featuredSize = featuredPhotoSize(in: geometry.size)
             let captionHeight = featuredCaptionHeight(in: geometry.size)
             ZStack {
+                wallArt(in: geometry.size)
+                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
                 ZStack {
                     ForEach(slots) { slot in
                         if let photo = slot.photo {
@@ -197,7 +202,7 @@ struct PhotoWallSlideshowView: View {
         Text([displayDate(for: current.asset), displayLocation(for: current.asset)]
             .compactMap { $0 }
             .joined(separator: "  •  "))
-            .font(.custom("Kalam-Bold", size: height * 0.42))
+            .font(.custom("DancingScript-Bold", size: height * 0.42))
             .foregroundStyle(Color.black.opacity(0.85))
             .lineLimit(2)
             .minimumScaleFactor(0.65)
@@ -210,7 +215,7 @@ struct PhotoWallSlideshowView: View {
     private func sourceLabel(in size: CGSize) -> some View {
         let scale = min(size.width / 1920, size.height / 1080, 1)
         return Text(sourceTitle)
-            .font(.custom("Kalam-Bold", size: 32 * scale))
+            .font(.custom("DancingScript-Bold", size: 32 * scale))
             .foregroundStyle(.white)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -219,6 +224,42 @@ struct PhotoWallSlideshowView: View {
             .padding(.bottom, 6 * scale)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .accessibilityHidden(true)
+    }
+
+    private func wallArt(in size: CGSize) -> some View {
+        let scale = min(size.width / 1920, size.height / 1080, 1)
+        return ZStack {
+            Text("♡")
+                .font(.system(size: 76 * scale))
+                .rotationEffect(.degrees(-12))
+                .position(x: size.width * 0.025, y: size.height * 0.38)
+            Text("♡")
+                .font(.system(size: 80 * scale))
+                .rotationEffect(.degrees(14))
+                .position(x: size.width * 0.39, y: size.height * 0.34)
+            Text("♡")
+                .font(.system(size: 23 * scale))
+                .rotationEffect(.degrees(-16))
+                .position(x: size.width * 0.79, y: size.height * 0.68)
+            Text("♡")
+                .font(.system(size: 34 * scale))
+                .rotationEffect(.degrees(9))
+                .position(x: size.width * 0.62, y: size.height * 0.025)
+            Text("♡")
+                .font(.system(size: 20 * scale))
+                .rotationEffect(.degrees(-8))
+                .position(x: size.width * 0.645, y: size.height * 0.025)
+            Text("♡")
+                .font(.system(size: 38 * scale))
+                .rotationEffect(.degrees(-6))
+                .position(x: size.width * 0.41, y: size.height * 0.975)
+            Text("♡")
+                .font(.system(size: 20 * scale))
+                .rotationEffect(.degrees(12))
+                .position(x: size.width * 0.435, y: size.height * 0.975)
+        }
+        .foregroundStyle(.white.opacity(0.42))
+        .frame(width: size.width, height: size.height)
     }
 
     private var wallBackground: some View {
