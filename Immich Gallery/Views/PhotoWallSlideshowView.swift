@@ -33,7 +33,6 @@ struct PhotoWallSlideshowView: View {
     private let initialWallDuration: TimeInterval = 0.55
     private let featuredEntranceDuration: TimeInterval = 0.9
     private let wallReturnDuration: TimeInterval = 0.65
-    private let captionAnimationDuration: TimeInterval = 0.2
     private let wallPauseBeforeAdvance: TimeInterval = 2
 
     private struct WallSlot: Identifiable {
@@ -169,16 +168,28 @@ struct PhotoWallSlideshowView: View {
     }
 
     private func featuredPhoto(size: CGSize, captionHeight: CGFloat) -> some View {
-        Image(uiImage: featuredImage)
+        let stripHeight = captionHeight * captionProgress
+        return Image(uiImage: featuredImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
             .frame(width: size.width, height: size.height)
             .clipped()
             .overlay(alignment: .bottom) {
                 featuredCaption(width: size.width, height: captionHeight)
-                    .frame(width: size.width, height: captionHeight * captionProgress, alignment: .top)
+                    .frame(width: size.width, height: stripHeight, alignment: .top)
                     .clipped()
-                    .offset(y: captionHeight * captionProgress)
+                    .offset(y: stripHeight)
+            }
+            .overlay(alignment: .top) {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(.white.opacity(0.52), lineWidth: 4)
+                    .frame(width: size.width, height: size.height + stripHeight)
+                    .opacity(captionProgress)
+                    .allowsHitTesting(false)
+            }
+            .mask(alignment: .top) {
+                RoundedRectangle(cornerRadius: 18 * captionProgress, style: .continuous)
+                    .frame(width: size.width, height: size.height + stripHeight)
             }
     }
 
@@ -309,14 +320,10 @@ struct PhotoWallSlideshowView: View {
             isFeaturedVisible = true
             await Task.yield()
             guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: captionAnimationDuration)) {
-                captionProgress = 1
-            }
-            try await Task.sleep(nanoseconds: UInt64(captionAnimationDuration * 1_000_000_000))
-            guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: featuredEntranceDuration)) {
                 isFeatured = true
                 isWallDimmed = true
+                captionProgress = 1
             }
 
             try await Task.sleep(nanoseconds: UInt64(featuredEntranceDuration * 1_000_000_000))
@@ -326,18 +333,14 @@ struct PhotoWallSlideshowView: View {
                 1,
                 slideInterval - initialWallDuration - wallReturnDuration - wallPauseBeforeAdvance
             )
-            try await Task.sleep(nanoseconds: UInt64(max(0, featuredDuration - featuredEntranceDuration - captionAnimationDuration * 2) * 1_000_000_000))
+            try await Task.sleep(nanoseconds: UInt64(max(0, featuredDuration - featuredEntranceDuration) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: wallReturnDuration)) {
                 isFeatured = false
                 isWallDimmed = false
-            }
-            try await Task.sleep(nanoseconds: UInt64(wallReturnDuration * 1_000_000_000))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeInOut(duration: captionAnimationDuration)) {
                 captionProgress = 0
             }
-            try await Task.sleep(nanoseconds: UInt64(captionAnimationDuration * 1_000_000_000))
+            try await Task.sleep(nanoseconds: UInt64(wallReturnDuration * 1_000_000_000))
             guard !Task.isCancelled else { return }
             isFeaturedVisible = false
             featuredSourceLayout = nil
