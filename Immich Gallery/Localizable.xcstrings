@@ -86,7 +86,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "12 Stunden"
+            "value": "12-Stunden-Format"
           }
         }
       }
@@ -96,7 +96,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "24 Stunden"
+            "value": "24-Stunden-Format"
           }
         }
       }
@@ -436,7 +436,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die automatische Hintergrundfarbe analysiert jedes Bild. Dies kann bei großen Bildern die Übergänge der Diashow verlangsamen."
+            "value": "Die automatische Hintergrundfarbe ermittelt die dominanten Farben jedes Bildes. Bei großen Bildern kann dies die Leistung während der Diashow-Übergänge beeinträchtigen."
           }
         }
       }
@@ -466,7 +466,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quellen für automatischen Start"
+            "value": "Automatischen Diashow-Start konfigurieren"
           }
         }
       }
@@ -566,7 +566,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nach Monat durchsuchen"
+            "value": "Nach Monaten durchsuchen"
           }
         }
       }
@@ -576,7 +576,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Puffern …"
+            "value": "Wird gepuffert …"
           }
         }
       }
@@ -836,7 +836,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle, ob Sammlungen das aktuelle Titelbild oder ein zufälliges passendes Bild anzeigen."
+            "value": "Wähle, ob Karten für Alben, Personen, Tags und Ordner das aktuelle Titelbild oder ein zufälliges passendes Bild anzeigen."
           }
         }
       }
@@ -1766,7 +1766,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spiel"
+            "value": "Spiele"
           }
         }
       }
@@ -1846,7 +1846,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hast du vor dem Kauf eine Frage? Erstelle ein GitHub-Issue oder schreibe mir eine E-Mail."
+            "value": "Hast du vor dem Kauf eine Frage? Erstelle ein Issue auf GitHub oder schreibe mir eine E-Mail, wenn du die Frage privat klären möchtest."
           }
         }
       }
@@ -3196,7 +3196,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transkodiert bevorzugen"
+            "value": "Transkodierte Videos bevorzugen"
           }
         }
       }
@@ -3276,7 +3276,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privatsphäre-Bildschirm"
+            "value": "Sichtschutz"
           }
         }
       }
@@ -3316,7 +3316,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "QR-Code für Probleme auf GitHub"
+            "value": "QR-Code zu GitHub-Issues"
           }
         }
       }
@@ -3466,7 +3466,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Privatsphäre-Bildschirm zurücksetzen?"
+            "value": "Sichtschutz zurücksetzen?"
           }
         }
       }
@@ -3676,7 +3676,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "PIN für Privatsphäre festlegen"
+            "value": "Sichtschutz-PIN festlegen"
           }
         }
       }
@@ -3836,7 +3836,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fordert bei der Rückkehr zur App eine PIN an. Dies verbirgt nur den Bildschirm und schützt nicht deine Daten."
+            "value": "Fordert bei der Rückkehr zur App eine PIN an. Der Sichtschutz verbirgt lediglich den Bildschirminhalt und schützt deine Daten nicht."
           }
         }
       }

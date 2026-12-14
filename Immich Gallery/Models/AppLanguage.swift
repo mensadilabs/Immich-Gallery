@@ -6,9 +6,16 @@ enum AppLanguage: String, CaseIterable {
     case english = "en"
     case german = "de"
 
-    /// Existing installs receive the one-time choice; new installs follow the system.
-    static func shouldPrompt(existingInstall: Bool, completed: Bool) -> Bool {
-        existingInstall && !completed
+    /// Existing installs using a non-English system language receive the one-time choice.
+    static func shouldPrompt(
+        existingInstall: Bool,
+        completed: Bool,
+        preferredLanguages: [String] = Locale.preferredLanguages
+    ) -> Bool {
+        guard existingInstall, !completed, let primaryLanguage = preferredLanguages.first else {
+            return false
+        }
+        return Locale(identifier: primaryLanguage).language.languageCode?.identifier.lowercased() != "en"
     }
 
     var locale: Locale {

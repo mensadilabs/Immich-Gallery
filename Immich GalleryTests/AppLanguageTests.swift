@@ -10,10 +10,14 @@ struct AppLanguageTests {
         #expect(AppLanguage.system.locale == .autoupdatingCurrent)
     }
 
-    @Test func onlyExistingInstallsArePromptedOnce() {
-        #expect(AppLanguage.shouldPrompt(existingInstall: true, completed: false))
-        #expect(!AppLanguage.shouldPrompt(existingInstall: true, completed: true))
-        #expect(!AppLanguage.shouldPrompt(existingInstall: false, completed: false))
+    @Test func onlyExistingNonEnglishInstallsArePromptedOnce() {
+        #expect(AppLanguage.shouldPrompt(existingInstall: true, completed: false, preferredLanguages: ["de-DE", "en-US"]))
+        #expect(AppLanguage.shouldPrompt(existingInstall: true, completed: false, preferredLanguages: ["fr-FR"]))
+        #expect(!AppLanguage.shouldPrompt(existingInstall: true, completed: false, preferredLanguages: ["en"]))
+        #expect(!AppLanguage.shouldPrompt(existingInstall: true, completed: false, preferredLanguages: ["en-GB", "de-DE"]))
+        #expect(!AppLanguage.shouldPrompt(existingInstall: true, completed: false, preferredLanguages: []))
+        #expect(!AppLanguage.shouldPrompt(existingInstall: true, completed: true, preferredLanguages: ["de-DE"]))
+        #expect(!AppLanguage.shouldPrompt(existingInstall: false, completed: false, preferredLanguages: ["de-DE"]))
     }
 
     @Test func timelineMonthsFollowTheSelectedLocale() {
