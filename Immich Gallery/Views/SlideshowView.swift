@@ -115,6 +115,7 @@ struct SlideshowView: View {
     @State private var imageEffect: SlideshowImageEffect = .none
     @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
     @State private var shiftingTileImages: [ShiftingTilePhoto] = []
+    @State private var shiftingTileCount = 0
     @State private var origamiImages: [UIImage] = []
     @State private var origamiCompositionID = UUID()
     @State private var origamiReplenishmentTask: Task<Void, Never>?
@@ -376,7 +377,8 @@ struct SlideshowView: View {
                         interval: slideInterval,
                         manualAdvanceID: manualAdvanceID,
                         nextImage: takeNextTileImage,
-                        loadPreview: { asset in try await assetService.image(for: asset, quality: .preview) }
+                        loadPreview: { asset in try await assetService.image(for: asset, quality: .preview) },
+                        onTileCountChanged: { shiftingTileCount = $0 }
                     )
                 } else if imageEffect == .coverFlow, let imageData = currentImageData {
                     CoverFlowSlideshowView(
@@ -615,6 +617,19 @@ struct SlideshowView: View {
             guard !Task.isCancelled, currentAsset?.id == assetID else { return }
             featuredPreview = preview
         }
+        .diagnosticsOverlay(slideshow: previewEffect == nil ? SlideshowDiagnostics(
+            effect: imageEffect.displayName,
+            shuffle: enableShuffle && !isSharedAlbum,
+            queuedImages: imageQueue.count,
+            queuedAssets: assetQueue.count,
+            minimumQueueDepth: minimumImageQueueDepth,
+            batchSize: imageLoadBatchSize,
+            isLoadingImages: isPreloadingImages || isLoading,
+            isLoadingAssets: isLoadingAssets || isLocatingStartingPosition,
+            hasMoreAssets: hasMoreAssets,
+            visibleTiles: enableShiftingTiles ? shiftingTileCount : nil,
+            tileLimit: enableShiftingTiles ? ShiftingTilesView.tileLimit : nil
+        ) : nil, enabled: previewEffect == nil)
         .focusable(previewEffect == nil)
         .focused($isFocused)
         .onMoveCommand { direction in
