@@ -10,6 +10,7 @@ import SwiftUI
 @main
 struct Immich_GalleryApp: App {
     init() {
+        UserDefaults.standard.migrateOverlaySettingsIfNeeded()
         // Listen for StoreKit updates even if the user never opens Settings.
         _ = SlideshowPurchaseManager.shared
     }

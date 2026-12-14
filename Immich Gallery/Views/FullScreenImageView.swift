@@ -76,15 +76,11 @@ struct FullScreenImageView: View {
                                 .aspectRatio(contentMode: .fit)
                                 .overlay(
                                     // Lock screen style overlay in bottom right
-                                    Group {
-                                        if !UserDefaults.standard.hideImageOverlay {
-                                            VStack {
-                                                Spacer()
-                                                HStack {
-                                                    Spacer()
-                                                    LockScreenStyleOverlay(asset: currentAsset)
-                                                }
-                                            }
+                                    VStack {
+                                        Spacer()
+                                        HStack {
+                                            Spacer()
+                                            LockScreenStyleOverlay(asset: currentAsset)
                                         }
                                     }
                                 )
@@ -663,15 +659,11 @@ struct VideoThumbnailView: View {
                             )
                             .overlay(
                                 // Lock screen style overlay in bottom right
-                                Group {
-                                    if !UserDefaults.standard.hideImageOverlay {
-                                        VStack {
-                                            Spacer()
-                                            HStack {
-                                                Spacer()
-                                                LockScreenStyleOverlay(asset: asset)
-                                            }
-                                        }
+                                VStack {
+                                    Spacer()
+                                    HStack {
+                                        Spacer()
+                                        LockScreenStyleOverlay(asset: asset)
                                     }
                                 }
                             )

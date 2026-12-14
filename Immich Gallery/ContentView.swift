@@ -18,6 +18,7 @@ enum TabName: Int, CaseIterable, Hashable {
     case search = 6
     case settings = 7
     case fun = 8
+    case memories = 9
     
     var title: String {
         switch self {
@@ -27,6 +28,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "Tags"
         case .folders: return "Folders"
         case .explore: return "Explore"
+        case .memories: return "Memories"
         case .search: return "Search"
         case .fun: return "Fun"
         case .settings: return "Settings"
@@ -41,6 +43,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "tag"
         case .folders: return "folder.fill"
         case .explore: return "globe"
+        case .memories: return "sparkles.rectangle.stack"
         case .search: return "magnifyingglass"
         case .fun: return "puzzlepiece"
         case .settings: return "gear"
@@ -55,6 +58,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "tags"
         case .folders: return "folders"
         case .explore: return "explore"
+        case .memories: return "memories"
         case .search: return "search"
         case .fun: return "fun"
         case .settings: return "settings"
@@ -106,6 +110,7 @@ struct ContentView: View {
     @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showMemoriesTab) private var showMemoriesTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
@@ -219,6 +224,16 @@ struct ContentView: View {
                                     Text(TabName.explore.title)
                                 }
                                 .tag(TabName.explore.rawValue)
+                        }
+
+                        if showMemoriesTab {
+                            MemoriesView(networkService: networkService, assetService: assetService)
+                                .errorBoundary(context: "Memories Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.memories.iconName)
+                                    Text(TabName.memories.title)
+                                }
+                                .tag(TabName.memories.rawValue)
                         }
 
                         if showSearchTab {
@@ -541,6 +556,7 @@ struct ContentView: View {
         guard
             authService.isAuthenticated,
             scenePhase == .active,
+            !isInactivityMonitoringPaused,
             !showingAutoSlideshow
         else { return }
 
@@ -570,6 +586,7 @@ struct ContentView: View {
         case .tags: return showTagsTab
         case .folders: return showFoldersTab
         case .explore: return showExploreTab
+        case .memories: return showMemoriesTab
         case .search: return showSearchTab
         case .fun: return showFunTab
         case .settings: return true

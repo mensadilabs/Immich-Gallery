@@ -127,7 +127,7 @@ private struct TagLockupGridView: View {
                                 )
                             }
                             .frame(width: cardWidth, height: cardHeight)
-                            .buttonStyle(CardButtonStyle())
+                            .buttonStyle(.card)
                             .accessibilityLabel(accessibilityLabel(for: tag))
                         }
                     }
@@ -159,22 +159,33 @@ private struct TagLockupCard: View {
     let cardSize: CGSize
     let shouldLoadImage: Bool
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
+    @State private var image: UIImage?
 
     var body: some View {
-        AsyncLandscapeOverlayLockupCard(
-            taskId: "\(tag.id)-\(lockupThumbnailMode)",
-            title: TagMetadataFormatter.displayName(for: tag),
-            subtitle: nil,
-            leadingIconName: tag.iconName,
-            primaryMetadata: TagMetadataFormatter.valueMetadata(for: tag),
-            secondaryMetadata: nil,
-            trailingStatusIconNames: [],
-            fallbackIconName: tag.iconName,
-            fallbackTint: tag.gridColor ?? .secondary,
-            cardSize: cardSize,
-            shouldLoadImage: shouldLoadImage
-        ) {
-            await thumbnailProvider.loadCoverThumbnail(for: tag)
+        ZStack(alignment: .bottomLeading) {
+            CollectionCardCover(image: image, fallbackIconName: tag.iconName, cardSize: cardSize)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(TagMetadataFormatter.displayName(for: tag).uppercased())
+                    .font(.system(size: 38, weight: .heavy).width(.condensed))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let metadata = TagMetadataFormatter.valueMetadata(for: tag) {
+                    Text(metadata)
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(tag.id)-\(lockupThumbnailMode)-\(shouldLoadImage)") {
+            guard shouldLoadImage else { return }
+            let loaded = await thumbnailProvider.loadCoverThumbnail(for: tag)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 }
@@ -222,7 +233,8 @@ struct TagDetailView: View {
                               tagId: tag.id,
                               city: nil,
                               isFavorite: false,
-                              onAssetsLoaded: nil)
+                              onAssetsLoaded: nil,
+                              sourceTitle: tag.name)
             }
             .navigationTitle(tag.name)
             .toolbar {

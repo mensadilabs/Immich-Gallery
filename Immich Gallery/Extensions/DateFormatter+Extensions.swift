@@ -8,6 +8,21 @@
 import Foundation
 
 extension DateFormatter {
+    /// Formats a memory's calendar date without shifting it to the device's time zone.
+    static func formatMemoryDate(_ timestamp: String, fallbackYear: Int) -> String {
+        let input = DateFormatter()
+        input.locale = Locale(identifier: "en_US_POSIX")
+        input.timeZone = TimeZone(secondsFromGMT: 0)
+        input.dateFormat = "yyyy-MM-dd"
+        guard let date = input.date(from: String(timestamp.prefix(10))) else { return String(fallbackYear) }
+
+        let output = DateFormatter()
+        output.locale = Locale(identifier: "en_US")
+        output.dateFormat = "MMMM d, yyyy"
+        output.timeZone = TimeZone(secondsFromGMT: 0)
+        return output.string(from: date)
+    }
+
     static func formatSpecificISO8601(_ utcTimestamp: String, includeTime: Bool = true) -> String {
         // Clean the input string
         let cleanedTimestamp = utcTimestamp

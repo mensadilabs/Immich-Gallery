@@ -3,6 +3,103 @@ import Testing
 @testable import Immich_Gallery
 
 struct SlideshowImageEffectTests {
+    @Test func shiftingTilesTargetsTwenty() {
+        #expect(ShiftingTilesView.cycleAction(tileCount: 20) == .remove)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 19) == .insert)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 15) == .insert)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 9) == .insert)
+
+        let canvas = CGSize(width: 1920, height: 1080)
+        #expect(!ShiftingTilesView.packingHasRoom(tileCount: 19, canvas: canvas, occupied: .zero, minimumBand: 150))
+        #expect(!ShiftingTilesView.packingHasRoom(tileCount: 20, canvas: canvas, occupied: .zero, minimumBand: 150))
+    }
+
+    @Test func shiftingTilesLayoutMatchesExhaustiveSearch() {
+        let size = CGSize(width: 1920, height: 1080)
+        let samples: [[CGFloat]] = [
+            [1.5], [1, 1], [0.5, 1.8, 1.2, 0.8],
+            [1.6, 0.7, 1.3, 2.1, 0.9, 1.4, 0.6, 1.8, 1.1, 0.75]
+        ]
+        for aspects in samples {
+            let actual = ShiftingTilesView.layoutCandidates(aspects: aspects, size: size)
+            if aspects.count == 1 {
+                #expect(actual.count == 1)
+                #expect(actual[0].rows == [[0]])
+                continue
+            }
+
+            var expected: [String: CGFloat] = [:]
+            for mask in 0..<(1 << (aspects.count - 1)) {
+                var rows: [[Int]] = [[]]
+                for index in aspects.indices {
+                    rows[rows.count - 1].append(index)
+                    if index < aspects.count - 1, mask & (1 << index) != 0 { rows.append([]) }
+                }
+                guard rows.count == min(3, aspects.count) else { continue }
+                let heights = rows.map { row in size.width / row.reduce(CGFloat.zero) { $0 + aspects[$1] } }
+                let score = abs(heights.reduce(0, +) - size.height)
+                    + heights.reduce(CGFloat.zero) { $0 + max(0, 150 - $1) * 2 }
+                expected[rows.map { String($0.count) }.joined(separator: ",")] = score
+            }
+            #expect(actual.count == expected.count)
+            for candidate in actual {
+                let key = candidate.rows.map { String($0.count) }.joined(separator: ",")
+                #expect(expected[key].map { abs($0 - candidate.score) < 0.000001 } == true)
+            }
+            #expect(zip(actual, actual.dropFirst()).allSatisfy { $0.score <= $1.score })
+        }
+        #expect(ShiftingTilesView.layoutCandidates(aspects: [], size: size).isEmpty)
+        #expect(ShiftingTilesView.layoutCandidates(aspects: Array(repeating: 1, count: 20), size: size).count == 171)
+    }
+
+    @Test func photoWallFillsFromCenterOutward() {
+        let order = PhotoWallSlideshowView.slotOrder
+        #expect(order.count == 15)
+        #expect(Set(order) == Set(0..<15))
+        #expect(Array(order.prefix(5)) == [7, 6, 8, 2, 12])
+        #expect(Set(order.prefix(9)) == Set([1, 2, 3, 6, 7, 8, 11, 12, 13]))
+    }
+
+    @Test func photoWallPeopleUseAvailableNamedVisiblePeopleOnly() {
+        func person(_ id: String, _ name: String, hidden: Bool = false) -> Person {
+            Person(id: id, name: name, birthDate: nil, thumbnailPath: "", isHidden: hidden,
+                   isFavorite: nil, updatedAt: nil, color: nil)
+        }
+        let people = [
+            person("a", "  Alex  "), person("b", " "), person("c", "Hidden", hidden: true),
+            person("a", "Alex"), person("d", "Sam"), person("e", "Taylor")
+        ]
+        let result = PhotoWallSlideshowView.wallPeople(in: people, limit: 2)
+        #expect(result.map(\.id) == ["a", "d"])
+        #expect(result.map(\.name) == ["Alex", "Sam"])
+        #expect(PhotoWallSlideshowView.wallPeople(in: people, limit: 0).isEmpty)
+    }
+
+    @Test func photoWallPeopleStayInTheirSlotsAcrossShuffles() {
+        let alex = PhotoWallSlideshowView.WallPerson(id: "a", name: "Alex")
+        let sam = PhotoWallSlideshowView.WallPerson(id: "s", name: "Sam")
+        let taylor = PhotoWallSlideshowView.WallPerson(id: "t", name: "Taylor")
+        let initial: [PhotoWallSlideshowView.WallPerson?] = [alex, sam, nil]
+        let reordered = PhotoWallSlideshowView.stableWallPeople(initial, available: [sam, alex, taylor])
+        #expect(reordered.map { $0?.id } == ["a", "s", "t"])
+        let replaced = PhotoWallSlideshowView.stableWallPeople(initial, available: [sam, taylor])
+        #expect(replaced.map { $0?.id } == ["t", "s", nil])
+    }
+
+    @Test func photoWallStartsWithTenImagesAndAvoidsDuplicates() {
+        #expect(SlideshowView.initialImageLoadTarget(for: .photoWall, compositionTarget: 10) == 10)
+        #expect(SlideshowView.initialImageLoadTarget(for: .shiftingTiles, compositionTarget: ShiftingTilesView.tileLimit) == 20)
+        #expect(SlideshowView.initialImageLoadTarget(for: .none, compositionTarget: 3) == 1)
+        var occupied = [String?](repeating: nil, count: 15)
+        occupied[7] = "first"
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "first") == nil)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "second") == 6)
+        occupied[6] = "second"
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: occupied, incomingID: "third") == 8)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: Array(repeating: "x", count: 15), incomingID: "new") == nil)
+        #expect(SlideshowView.photoWallInsertionSlot(occupiedIDs: [], incomingID: "new") == nil)
+    }
+
     @Test func onlyNewEffectsRequireThePack() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.requiresSlideshowPack == [.immersive, .shiftingTiles, .coverFlow, .photoWall, .origami, .floating].contains(effect))
@@ -37,6 +134,73 @@ struct SlideshowImageEffectTests {
     @Test func onlyEffectsWithOverlaySupportEnableItsControl() {
         for effect in SlideshowImageEffect.allCases {
             #expect(effect.usesSlideshowOverlays == ![.photoWall, .shiftingTiles].contains(effect))
+        }
+    }
+
+    @Test func clockStylesAreLimitedToImmersiveAndOrigami() {
+        for effect in SlideshowImageEffect.allCases + [.floating] {
+            #expect(effect.supportsClockStyles == [.immersive, .origami].contains(effect))
+        }
+    }
+
+    @Test func clockFormatPreservesExistingPreferences() {
+        withDefaults { defaults in
+            #expect(defaults.slideshowClockFormat == .twelveHour)
+            defaults.use24HourClock = true
+            #expect(defaults.slideshowClockFormat == .twentyFourHour)
+            defaults.showCurrentTimeWidget = false
+            #expect(defaults.slideshowClockFormat == .off)
+            defaults.slideshowClockFormat = .twelveHour
+            #expect(defaults.showCurrentTimeWidget && !defaults.use24HourClock)
+            defaults.slideshowClockFormat = .twentyFourHour
+            #expect(defaults.showCurrentTimeWidget && defaults.use24HourClock)
+            defaults.slideshowClockFormat = .off
+            #expect(!defaults.showCurrentTimeWidget && defaults.use24HourClock)
+        }
+    }
+
+    @Test func hiddenLegacyOverlaysMigrateOnceWithoutCouplingClockAndDetails() {
+        withDefaults { defaults in
+            defaults.set(true, forKey: UserDefaultsKeys.hideImageOverlay)
+            defaults.showCurrentTimeWidget = true
+            defaults.photoDateDisplayMode = "dateOnly"
+            defaults.showLocationOverlay = true
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(defaults.slideshowClockFormat == .off)
+            #expect(defaults.photoDateDisplayMode == "none")
+            #expect(!defaults.showLocationOverlay && !defaults.showPeopleOverlay)
+
+            defaults.slideshowClockFormat = .twentyFourHour
+            defaults.showPeopleOverlay = true
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(defaults.slideshowClockFormat == .twentyFourHour)
+            #expect(defaults.showPeopleOverlay && !defaults.showLocationOverlay)
+            #expect(defaults.photoDateDisplayMode == "none")
+        }
+    }
+
+    @Test func visibleLegacyOverlaysRetainIndividualSettings() {
+        withDefaults { defaults in
+            defaults.set(false, forKey: UserDefaultsKeys.hideImageOverlay)
+            defaults.showCurrentTimeWidget = false
+            defaults.photoDateDisplayMode = "dateOnly"
+            defaults.showLocationOverlay = false
+            defaults.migrateOverlaySettingsIfNeeded()
+            #expect(!defaults.showCurrentTimeWidget)
+            #expect(defaults.photoDateDisplayMode == "dateOnly")
+            #expect(!defaults.showLocationOverlay && defaults.showPeopleOverlay)
+        }
+    }
+
+    @Test func immersiveClockStyleDefaultsAndPersists() {
+        withDefaults { defaults in
+            #expect(defaults.immersiveClockStyle == .immersive)
+            defaults.immersiveClockStyle = .glass
+            #expect(defaults.immersiveClockStyle == .glass)
+            defaults.immersiveClockStyle = .handwritten
+            #expect(defaults.immersiveClockStyle == .handwritten)
+            defaults.set("unknown", forKey: UserDefaultsKeys.immersiveClockStyle)
+            #expect(defaults.immersiveClockStyle == .immersive)
         }
     }
 
@@ -120,9 +284,9 @@ struct SlideshowImageEffectTests {
         }
     }
 
-    @Test func origamiHingesUseSlowerDefaultTiming() {
+    @Test func origamiMotionsUseConsistentTiming() {
         for motion in OrigamiSlideshowView.Motion.allCases {
-            #expect(motion.duration == ([.flip, .alternating, .mosaic].contains(motion) ? 3.2 : 2.3))
+            #expect(motion.duration == 1.725)
         }
     }
 
@@ -141,7 +305,18 @@ struct SlideshowImageEffectTests {
         #expect(panels(1).count == 1)
     }
 
-    @Test func origamiAlwaysRequestsPreviewImages() {
+    @Test func shiftingTilesOnlyUpgradeWhenThumbnailIsTooSmall() {
+        let thumbnail = CGSize(width: 250, height: 200)
+        #expect(!ShiftingTileImage.needsPreview(frameSize: CGSize(width: 250, height: 200), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(!ShiftingTileImage.needsPreview(frameSize: CGSize(width: 280, height: 220), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(ShiftingTileImage.needsPreview(frameSize: CGSize(width: 300, height: 200), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(ShiftingTileImage.needsPreview(frameSize: CGSize(width: 200, height: 200), displayScale: 2, thumbnailPixels: thumbnail))
+        #expect(!ShiftingTileImage.needsPreview(frameSize: .zero, displayScale: 1, thumbnailPixels: thumbnail))
+    }
+
+    @Test func slideshowEffectsRequestExpectedImageQuality() {
+        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: false) == .thumbnail)
+        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .coverFlow, isEffectPreview: false) == .preview)

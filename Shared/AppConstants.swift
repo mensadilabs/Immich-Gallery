@@ -33,6 +33,8 @@ struct UserDefaultsKeys {
     static let showCurrentTimeWidget = "showCurrentTimeWidget"
     static let photoDateDisplayMode = "photoDateDisplayMode" // "dateAndTime" | "dateOnly" | "none"
     static let showLocationOverlay = "showLocationOverlay"
+    static let showPeopleOverlay = "showPeopleOverlay"
+    static let overlaySettingsMigrated = "overlaySettingsMigrated"
     static let slideshowInterval = "slideshowInterval"
     static let autoSlideshowTimeout = "autoSlideshowTimeout" // in minutes, 0 = off
     static let launchIntoSlideshow = "launchIntoSlideshow" // start slideshow automatically on app launch
@@ -43,11 +45,13 @@ struct UserDefaultsKeys {
     static let showAlbumsTab = "showAlbumsTab"
     static let showPeopleTab = "showPeopleTab"
     static let showExploreTab = "showExploreTab"
+    static let showMemoriesTab = "showMemoriesTab"
     static let showSearchTab = "showSearchTab"
     static let showFunTab = "showFunTab"
     static let folderNameSortOrder = "folderNameSortOrder"
     static let albumSortOrder = "albumSortOrder"
     static let use24HourClock = "use24HourClock"
+    static let immersiveClockStyle = "immersiveClockStyle"
     static let enableReflectionsInSlideshow = "enableReflectionsInSlideshow"
     static let enableKenBurnsEffect = "enableKenBurnsEffect"
     static let enableDynamicTransitions = "enableDynamicTransitions"

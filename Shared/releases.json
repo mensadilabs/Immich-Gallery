@@ -1,5 +1,29 @@
 [
   {
+    "version": "2.1",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "Memories are here",
+        "items": [
+          "Browse memories as slideshows.",
+          "New clock style: Handwritten.",
+          "Pressing right now advances to the next picture."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "A better viewing experience",
+        "items": [
+          "Full-screen photo information is now separate from the slideshow clock.",
+          "A nicer Photo Wall.",
+          "Refreshed cards and navigation across Explore and your collections.",
+          "Improved Shifting Tiles loading, Origami timing and memory slideshow playback."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.0",
     "changes": [
       {

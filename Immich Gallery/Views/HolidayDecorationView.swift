@@ -111,10 +111,10 @@ struct HolidayGreetingView: View {
         if HolidayDecorationView<EmptyView>.isHolidaySeason {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Happy Holidays!")
-                    .font(.system(size: 26, weight: .semibold))
+                    .font(.custom("DancingScript-Bold", size: 34))
                     .foregroundStyle(Color(red: 0.96, green: 0.82, blue: 0.56))
                 Text("Wishing you a season full of memories.")
-                    .font(.system(size: 20))
+                    .font(.custom("DancingScript-Bold", size: 26))
                     .foregroundStyle(.gray)
             }
             .accessibilityElement(children: .combine)

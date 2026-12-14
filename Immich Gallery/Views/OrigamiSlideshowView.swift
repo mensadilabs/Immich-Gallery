@@ -34,12 +34,7 @@ struct OrigamiSlideshowView: UIViewRepresentable {
 extension OrigamiSlideshowView {
     enum Motion: CaseIterable {
         case accordion, foldAway, threeFold, centre, flip, mosaic, alternating, corner, concertina
-        var duration: Double {
-            switch self {
-            case .flip, .alternating, .mosaic: 3.2
-            default: 2.3
-            }
-        }
+        var duration: Double { 1.725 }
     }
     struct Direction {
         let vertical: Bool

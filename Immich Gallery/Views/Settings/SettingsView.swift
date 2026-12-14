@@ -92,10 +92,10 @@ struct SettingsView: View {
     private var slideshowConfigStore: SlideshowConfigStore? {
         userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
     }
-    @AppStorage("hideImageOverlay") private var hideImageOverlay = true
     @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
     @AppStorage(UserDefaultsKeys.showLocationOverlay) private var showLocationOverlay = true
+    @AppStorage(UserDefaultsKeys.showPeopleOverlay) private var showPeopleOverlay = true
     @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: "slideshowInterval") as? Double ?? 8.0
     @AppStorage("slideshowBackgroundColor") private var slideshowBackgroundColor = "white"
     @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
@@ -104,6 +104,7 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showMemoriesTab) private var showMemoriesTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
@@ -174,6 +175,7 @@ struct SettingsView: View {
         if showTagsTab { tabs.insert(.tags) }
         if showFoldersTab { tabs.insert(.folders) }
         if showExploreTab { tabs.insert(.explore) }
+        if showMemoriesTab { tabs.insert(.memories) }
         if showSearchTab { tabs.insert(.search) }
         if showFunTab { tabs.insert(.fun) }
         return tabs
@@ -489,6 +491,15 @@ struct SettingsView: View {
                                         isOn: privacyScreenEnabled
                                     )
 
+                                    HStack {
+                                        Text("Full Screen Viewer")
+                                            .font(.headline)
+                                            .foregroundColor(.primary)
+                                        Spacer()
+                                    }
+                                    .padding(.top, 16)
+                                    .padding(.horizontal, 4)
+
                                     SettingsRow(
                                         icon: "arrow.left.arrow.right",
                                         title: "Reverse Fullscreen Left/Right",
@@ -502,6 +513,11 @@ struct SettingsView: View {
                                             .frame(width: 300, alignment: .trailing)
                                         ),
                                         isOn: reverseFullscreenHorizontalNavigation
+                                    )
+                                    FullScreenViewerSettings(
+                                        photoDateDisplayMode: $photoDateDisplayMode,
+                                        showLocationOverlay: $showLocationOverlay,
+                                        showPeopleOverlay: $showPeopleOverlay
                                     )
                                 }
                             )
@@ -681,15 +697,12 @@ struct SettingsView: View {
                                     slideshowInterval: $slideshowInterval,
                                     slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
-                                    hideOverlay: $hideImageOverlay,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
-                                    photoDateDisplayMode: $photoDateDisplayMode,
-                                    showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: true,
                                     showsInlineControls: false,
-                                    showsOverlayControls: false,
+                                    showsClockControl: false,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor
@@ -774,15 +787,12 @@ struct SettingsView: View {
                                     slideshowInterval: $slideshowInterval,
                                     slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
-                                    hideOverlay: $hideImageOverlay,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
-                                    photoDateDisplayMode: $photoDateDisplayMode,
-                                    showLocationOverlay: $showLocationOverlay,
                                     imageEffect: $slideshowImageEffect,
                                     enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: false,
                                     showsInlineControls: false,
-                                    showsOverlayControls: true,
+                                    showsClockControl: true,
                                     isMinusFocused: $isMinusFocused,
                                     isPlusFocused: $isPlusFocused,
                                     focusedColor: $focusedColor
@@ -1028,6 +1038,7 @@ struct SettingsView: View {
         showTagsTab = tabs.contains(.tags)
         showFoldersTab = tabs.contains(.folders)
         showExploreTab = tabs.contains(.explore)
+        showMemoriesTab = tabs.contains(.memories)
         showSearchTab = tabs.contains(.search)
         showFunTab = tabs.contains(.fun)
     }
