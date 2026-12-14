@@ -284,7 +284,7 @@ struct StatsView: View {
 
 struct StatCard: View {
     let icon: String
-    let title: LocalizedStringKey
+    let title: String
     let count: Int
     let color: Color
     

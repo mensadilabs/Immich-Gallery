@@ -29,8 +29,6 @@ struct UserDefaultsKeys {
     static let userPrefix = "immich_user_"
     
     // Settings
-    static let appLanguage = "appLanguage"
-    static let languagePromptCompleted = "languagePromptCompleted"
     static let hideImageOverlay = "hideImageOverlay"
     static let showCurrentTimeWidget = "showCurrentTimeWidget"
     static let photoDateDisplayMode = "photoDateDisplayMode" // "dateAndTime" | "dateOnly" | "none"

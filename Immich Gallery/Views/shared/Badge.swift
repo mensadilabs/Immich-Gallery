@@ -8,11 +8,11 @@
 import SwiftUI
 
 struct Badge: View {
-    let text: LocalizedStringKey
+    let text: String
     let color: Color
     let minWidth: CGFloat?
     
-    init(_ text: LocalizedStringKey, color: Color, minWidth: CGFloat? = 70) {
+    init(_ text: String, color: Color, minWidth: CGFloat? = 70) {
         self.text = text
         self.color = color
         self.minWidth = minWidth

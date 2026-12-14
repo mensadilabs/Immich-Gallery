@@ -82,7 +82,7 @@ struct SlideshowEffectBrowser: View {
                             }
                         } label: {
                             HStack {
-                                Text(LocalizedStringKey(effect.displayName))
+                                Text(effect.displayName)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                                 Spacer(minLength: 12)
@@ -307,7 +307,7 @@ struct SlideshowEffectBrowser: View {
                     HStack(spacing: 10) {
                         Picker("Background", selection: $slideshowBackgroundColor) {
                             ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
-                                Text(LocalizedStringKey(color.capitalized)).tag(color)
+                                Text(color.capitalized).tag(color)
                             }
                         }
                         .pickerStyle(.menu)
@@ -365,7 +365,7 @@ struct SlideshowEffectBrowser: View {
                         }
                     )) {
                         ForEach(SlideshowClockFormat.allCases, id: \.self) { format in
-                            Text(LocalizedStringKey(format.displayName)).tag(format)
+                            Text(format.displayName).tag(format)
                         }
                     }
                     .pickerStyle(.menu)
@@ -377,7 +377,7 @@ struct SlideshowEffectBrowser: View {
                 if (highlightedEffect ?? previewEffect ?? selectedEffect).supportsClockStyles {
                     Picker("Clock Style", selection: $immersiveClockStyle) {
                         ForEach(ImmersiveClockStyle.allCases, id: \.rawValue) { style in
-                            Text(LocalizedStringKey(style.displayName)).tag(style.rawValue)
+                            Text(style.displayName).tag(style.rawValue)
                         }
                     }
                     .pickerStyle(.menu)
@@ -424,7 +424,7 @@ struct SlideshowEffectBrowser: View {
     }
 
     private func fixedBackgroundLabel(_ title: String) -> some View {
-        Text(LocalizedStringKey(title))
+        Text(title)
             .font(.system(size: 22, weight: .semibold))
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -442,7 +442,7 @@ struct SlideshowEffectBrowser: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
-                Text(LocalizedStringKey(isOn.wrappedValue ? onTitle : offTitle))
+                Text(isOn.wrappedValue ? onTitle : offTitle)
             }
             .font(.system(size: 22, weight: .semibold))
             .frame(maxWidth: .infinity, minHeight: 46)
@@ -462,7 +462,7 @@ struct SlideshowEffectBrowser: View {
     }
 
     private func settingCard<Content: View>(
-        title: LocalizedStringKey,
+        title: String,
         symbol: String,
         @ViewBuilder content: () -> Content
     ) -> some View {

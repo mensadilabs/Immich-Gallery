@@ -3,8 +3,8 @@ import SwiftUI
 /// A focusable empty state that preserves a route back to tvOS navigation chrome.
 struct ReloadableEmptyStateView: View {
     let icon: String
-    let title: LocalizedStringKey
-    let message: LocalizedStringKey
+    let title: String
+    let message: String
     let onReload: () -> Void
 
     var body: some View {

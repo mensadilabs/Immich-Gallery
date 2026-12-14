@@ -9,7 +9,7 @@ import SwiftUI
 
 struct TechnicalInfoItem: View {
     let icon: String
-    let label: LocalizedStringKey
+    let label: String
     let value: String
     
     var body: some View {

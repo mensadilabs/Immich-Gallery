@@ -134,7 +134,7 @@ struct CacheSection: View {
 }
 
 struct SettingsSection: View {
-    let title: LocalizedStringKey
+    let title: String
     let content: () -> AnyView
     
     var body: some View {
@@ -154,7 +154,7 @@ struct SettingsSection: View {
 
 struct ActionButton: View {
     let icon: String
-    let title: LocalizedStringKey
+    let title: String
     let color: Color
     let action: () -> Void
     

@@ -444,7 +444,7 @@ struct AssetGridView: View {
         }
     }
     
-    private func getEmptyStateTitle() -> LocalizedStringKey {
+    private func getEmptyStateTitle() -> String {
         if mediaFilter == .video, isFavorite {
             return "No Favorite Videos"
         } else if mediaFilter == .video, personId != nil {
@@ -464,7 +464,7 @@ struct AssetGridView: View {
         }
     }
     
-    private func getEmptyStateMessage() -> LocalizedStringKey {
+    private func getEmptyStateMessage() -> String {
         if mediaFilter == .video, isFavorite {
             return "Your favorite videos will appear here"
         } else if mediaFilter == .video, personId != nil {
