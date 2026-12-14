@@ -16,7 +16,6 @@ final class DiagnosticsMonitor: ObservableObject {
     static let shared = DiagnosticsMonitor()
 
     private static let sampleInterval: TimeInterval = 1.0
-    private static let historyLimit = 60
 
     struct Sample: Equatable {
         var performance = PerformanceDiagnostics.Snapshot()
@@ -26,8 +25,6 @@ final class DiagnosticsMonitor: ObservableObject {
         var networkBytesPerSecond = 0.0
         var currentMainTimerDelay = 0.0
         var peakMainTimerDelay = 0.0
-        var cpuHistory: [Double] = []
-        var footprintHistory: [Double] = []
     }
 
     @Published private(set) var sample = Sample()
@@ -58,8 +55,6 @@ final class DiagnosticsMonitor: ObservableObject {
             lastSampleUptime = nil
             lastCPUTime = nil
             lastResponseBytes = nil
-            sample.cpuHistory.removeAll()
-            sample.footprintHistory.removeAll()
         }
     }
 
@@ -104,10 +99,6 @@ final class DiagnosticsMonitor: ObservableObject {
         lastCPUTime = cpuTime
         lastResponseBytes = diagnostics.totalResponseBytes
         updateFootprintSample()
-        sample.cpuHistory.append(sample.cpuPercent)
-        sample.footprintHistory.append(sample.footprintMB)
-        if sample.cpuHistory.count > Self.historyLimit { sample.cpuHistory.removeFirst() }
-        if sample.footprintHistory.count > Self.historyLimit { sample.footprintHistory.removeFirst() }
         sample.performance = diagnostics
     }
 
@@ -150,22 +141,7 @@ final class DiagnosticsMonitor: ObservableObject {
 
 /// Optional field diagnostics for performance reports from devices that are not
 /// attached to Xcode. The shared monitor publishes at most once per second.
-struct SlideshowDiagnostics {
-    var effect: String
-    var shuffle: Bool
-    var queuedImages: Int
-    var queuedAssets: Int
-    var minimumQueueDepth: Int
-    var batchSize: Int
-    var isLoadingImages: Bool
-    var isLoadingAssets: Bool
-    var hasMoreAssets: Bool
-    var visibleTiles: Int?
-    var tileLimit: Int?
-}
-
 struct DiagnosticsOverlay: View {
-    var slideshow: SlideshowDiagnostics? = nil
     @ObservedObject private var monitor = DiagnosticsMonitor.shared
 
     var body: some View {
@@ -174,26 +150,12 @@ struct DiagnosticsOverlay: View {
 
         VStack(alignment: .leading, spacing: 2) {
             Text("DIAGNOSTICS")
-            if let slideshow {
-                Text("slideshow \(slideshow.effect)  shuffle \(slideshow.shuffle ? "on" : "off")")
-                if let visibleTiles = slideshow.visibleTiles, let tileLimit = slideshow.tileLimit {
-                    Text("tiles \(visibleTiles)/\(tileLimit)")
-                }
-                Text("images ready \(slideshow.queuedImages)  refill below \(slideshow.minimumQueueDepth)")
-                Text("assets queued \(slideshow.queuedAssets)  batch up to \(slideshow.batchSize)")
-                Text("images \(slideshow.isLoadingImages ? "loading" : "idle")  assets \(slideshow.isLoadingAssets ? "loading" : "idle")  more \(slideshow.hasMoreAssets ? "yes" : "no")")
-            } else {
-                Text("timeline visible \(performance.visibleTimelineAssets)  loaded \(performance.loadedTimelineAssets)")
-                Text("months \(performance.loadedTimelineMonths)/\(performance.totalTimelineMonths)  largest \(performance.largestLoadedMonth)")
-                Text("paging \(performance.isTimelinePaging ? "loading" : "idle")")
-            }
+            Text("timeline visible \(performance.visibleTimelineAssets)  loaded \(performance.loadedTimelineAssets)")
+            Text("months \(performance.loadedTimelineMonths)/\(performance.totalTimelineMonths)  largest \(performance.largestLoadedMonth)")
+            Text("paging \(performance.isTimelinePaging ? "loading" : "idle")")
             Text("network \(performance.activeNetworkRequests) active  \(Self.byteRate(sample.networkBytesPerSecond))")
             Text("cpu \(sample.cpuPercent, specifier: "%.0f")%  UI delay \(sample.currentMainTimerDelay, specifier: "%.1f")s peak \(sample.peakMainTimerDelay, specifier: "%.1f")s")
             Text("footprint \(sample.footprintMB, specifier: "%.0f") MB  peak \(sample.peakFootprintMB, specifier: "%.0f") MB")
-            HStack(alignment: .top, spacing: 12) {
-                historyGraph("CPU", values: sample.cpuHistory, minimumScale: 100, color: .cyan)
-                historyGraph("Memory", values: sample.footprintHistory, minimumScale: 100, color: .green)
-            }
         }
         .font(.system(.caption, design: .monospaced))
         .foregroundColor(.white)
@@ -201,29 +163,6 @@ struct DiagnosticsOverlay: View {
         .background(Color.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
         .padding(40)
     }
-
-    private func historyGraph(_ title: String, values: [Double], minimumScale: Double, color: Color) -> some View {
-        let upperBound = max(minimumScale, values.max() ?? 0)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(title + " · 60s")
-            Canvas { context, size in
-                guard values.count > 1 else { return }
-                var path = Path()
-                for (index, value) in values.enumerated() {
-                    // Keep samples at a fixed one-second spacing as history fills.
-                    let x = size.width * CGFloat(Self.graphHistoryLimit - values.count + index) / CGFloat(Self.graphHistoryLimit - 1)
-                    let y = size.height * (1 - CGFloat(min(max(value / upperBound, 0), 1)))
-                    if index == 0 { path.move(to: CGPoint(x: x, y: y)) }
-                    else { path.addLine(to: CGPoint(x: x, y: y)) }
-                }
-                context.stroke(path, with: .color(color), lineWidth: 2)
-            }
-            .frame(width: 180, height: 42)
-            .background(Color.white.opacity(0.08))
-        }
-    }
-
-    private static let graphHistoryLimit = 60
 
     private static func byteRate(_ bytesPerSecond: Double) -> String {
         if bytesPerSecond >= 1_000_000 {
@@ -242,15 +181,13 @@ struct DiagnosticsOverlay: View {
 /// different view identities, so flipping the toggle would reset all state in
 /// the subtree it wraps — for ContentView, the entire main interface.
 private struct DiagnosticsOverlayModifier: ViewModifier {
-    var slideshow: SlideshowDiagnostics? = nil
-    var enabled = true
     @AppStorage(UserDefaultsKeys.showDiagnosticsOverlay) private var showDiagnosticsOverlay = false
     @ObservedObject private var monitor = DiagnosticsMonitor.shared
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topTrailing) {
-            if showDiagnosticsOverlay && enabled {
-                DiagnosticsOverlay(slideshow: slideshow)
+            if showDiagnosticsOverlay {
+                DiagnosticsOverlay()
                     // Must stay invisible to the focus engine it is measuring.
                     .allowsHitTesting(false)
                     .focusable(false)
@@ -264,7 +201,7 @@ private struct DiagnosticsOverlayModifier: ViewModifier {
 }
 
 extension View {
-    func diagnosticsOverlay(slideshow: SlideshowDiagnostics? = nil, enabled: Bool = true) -> some View {
-        modifier(DiagnosticsOverlayModifier(slideshow: slideshow, enabled: enabled))
+    func diagnosticsOverlay() -> some View {
+        modifier(DiagnosticsOverlayModifier())
     }
 }
