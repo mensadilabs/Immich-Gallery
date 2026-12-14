@@ -9,6 +9,8 @@ import SwiftUI
 
 @main
 struct Immich_GalleryApp: App {
+    @AppStorage(UserDefaultsKeys.appLanguage) private var appLanguage = AppLanguage.system.rawValue
+
     init() {
         UserDefaults.standard.migrateOverlaySettingsIfNeeded()
         // Listen for StoreKit updates even if the user never opens Settings.
@@ -18,6 +20,7 @@ struct Immich_GalleryApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .environment(\.locale, AppLanguage(rawValue: appLanguage)?.locale ?? .autoupdatingCurrent)
                 .onOpenURL { url in
                     handleURL(url)
                 }

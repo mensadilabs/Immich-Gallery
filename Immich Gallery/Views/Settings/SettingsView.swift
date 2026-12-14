@@ -13,7 +13,7 @@ import TVServices
 // MARK: - Reusable Components
 
 struct InformationalBanner: View {
-    let message: String
+    let message: LocalizedStringKey
     var tint: Color = .yellow
 
     var body: some View {
@@ -29,12 +29,12 @@ struct InformationalBanner: View {
 
 struct SettingsRow: View {
     let icon: String
-    let title: String
-    let subtitle: String
+    let title: LocalizedStringKey
+    let subtitle: LocalizedStringKey
     let content: AnyView
     let isOn: Bool
     
-    init(icon: String, title: String, subtitle: String, content: AnyView, isOn: Bool = false) {
+    init(icon: String, title: LocalizedStringKey, subtitle: LocalizedStringKey, content: AnyView, isOn: Bool = false) {
             self.icon = icon
             self.title = title
             self.subtitle = subtitle
@@ -92,6 +92,7 @@ struct SettingsView: View {
     private var slideshowConfigStore: SlideshowConfigStore? {
         userManager.currentUser.map { SlideshowConfigStore(userID: $0.id) }
     }
+    @AppStorage(UserDefaultsKeys.appLanguage) private var appLanguage = AppLanguage.system.rawValue
     @AppStorage(UserDefaultsKeys.showCurrentTimeWidget) private var showCurrentTimeWidget = true
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
     @AppStorage(UserDefaultsKeys.showLocationOverlay) private var showLocationOverlay = true
@@ -181,8 +182,8 @@ struct SettingsView: View {
         return tabs
     }
 
-    private var visibleTabsSummary: String {
-        "\(visibleTabs.count) visible"
+    private var visibleTabsSummary: Text {
+        Text("\(visibleTabs.count) visible")
     }
     
     private var serverInfoSection: some View {
@@ -403,13 +404,30 @@ struct SettingsView: View {
                         SettingsSection(title: "Interface") {
                             AnyView(VStack(spacing: 12) {
                                     SettingsRow(
+                                        icon: "globe",
+                                        title: "Language",
+                                        subtitle: "Choose the app language or follow the Apple TV setting.",
+                                        content: AnyView(
+                                            Picker("Language", selection: $appLanguage) {
+                                                Text("System").tag(AppLanguage.system.rawValue)
+                                                Text(verbatim: "English").tag(AppLanguage.english.rawValue)
+                                                Text(verbatim: "Deutsch").tag(AppLanguage.german.rawValue)
+                                            }
+                                            .onChange(of: appLanguage) { _, _ in
+                                                UserDefaults.standard.set(true, forKey: UserDefaultsKeys.languagePromptCompleted)
+                                            }
+                                            .pickerStyle(.menu)
+                                            .frame(width: 300, alignment: .trailing)
+                                        )
+                                    )
+                                    SettingsRow(
                                         icon: "rectangle.3.group",
                                         title: "Tabs",
                                         subtitle: "Choose visible tabs and the default startup tab",
                                         content: AnyView(
                                             Button(action: { showingVisibleTabs = true }) {
                                                 HStack(spacing: 8) {
-                                                    Text(visibleTabsSummary)
+                                                    visibleTabsSummary
                                                     Image(systemName: "chevron.right")
                                                 }
                                             }
@@ -437,7 +455,7 @@ struct SettingsView: View {
                                         content: AnyView(
                                             Picker("App Background", selection: $appBackgroundStyle) {
                                                 ForEach(AppBackgroundStyle.allCases, id: \.self) { style in
-                                                    Text(style.displayName).tag(style.rawValue)
+                                                    Text(LocalizedStringKey(style.displayName)).tag(style.rawValue)
                                                 }
                                             }
                                                 .pickerStyle(.menu)
@@ -455,7 +473,7 @@ struct SettingsView: View {
                                                 set: { navigationStyle = $0.rawValue }
                                             )) {
                                                 ForEach(NavigationStyle.allCases, id: \.self) { style in
-                                                    Text(style.displayName).tag(style)
+                                                    Text(LocalizedStringKey(style.displayName)).tag(style)
                                                 }
                                             }
                                                 .pickerStyle(.menu)
@@ -468,13 +486,15 @@ struct SettingsView: View {
                                         title: "Privacy Screen",
                                         subtitle: "Shows a PIN when you return to the app. It only hides the screen; it does not protect your data.",
                                         content: AnyView(
-                                            Button(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN") {
+                                            Button {
                                                 if privacyScreenEnabled {
                                                     privacyScreenEnabled = false
                                                     privacyScreenPIN = ""
                                                 } else {
                                                     showingPrivacyPINSetup = true
                                                 }
+                                            } label: {
+                                                Text(privacyScreenEnabled ? "Clear PIN and Turn Off" : "Set PIN")
                                             }
                                             .buttonStyle(.bordered)
                                             .sheet(isPresented: $showingPrivacyPINSetup) {
@@ -535,7 +555,7 @@ struct SettingsView: View {
                                             set: { videoPlaybackMode = $0.rawValue }
                                         )) {
                                             ForEach(VideoPlaybackMode.allCases, id: \.self) { mode in
-                                                Text(mode.displayName).tag(mode)
+                                                Text(LocalizedStringKey(mode.displayName)).tag(mode)
                                             }
                                         }
                                         .pickerStyle(.menu)
@@ -634,7 +654,11 @@ struct SettingsView: View {
                                             }
                                             // Keep the saved album selectable before the list loads (or if it's gone).
                                             if !topShelfAlbumId.isEmpty && !topShelfAlbums.contains(where: { $0.id == topShelfAlbumId }) {
-                                                Text(topShelfAlbumName.isEmpty ? "Saved Album" : topShelfAlbumName).tag(topShelfAlbumId)
+                                                if topShelfAlbumName.isEmpty {
+                                                    Text("Saved Album").tag(topShelfAlbumId)
+                                                } else {
+                                                    Text(verbatim: topShelfAlbumName).tag(topShelfAlbumId)
+                                                }
                                             }
                                             ForEach(topShelfAlbums) { album in
                                                 Text(album.albumName).tag(album.id)

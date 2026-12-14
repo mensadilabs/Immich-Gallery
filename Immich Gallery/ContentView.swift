@@ -20,7 +20,7 @@ enum TabName: Int, CaseIterable, Hashable {
     case fun = 8
     case memories = 9
     
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .photos: return "Photos"
         case .albums: return "Albums"
@@ -83,7 +83,7 @@ struct ContentView: View {
     @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
     @State private var isPrivacyScreenLocked = UserDefaults.standard.bool(forKey: "privacyScreenEnabled")
     @State private var privacyPINEntry = ""
-    @State private var privacyPINError: String?
+    @State private var privacyPINError: LocalizedStringKey?
     @State private var showingPrivacyResetConfirmation = false
     @State private var isResettingPrivacyScreen = false
     @FocusState private var isPrivacyPINFocused: Bool
@@ -104,6 +104,9 @@ struct ContentView: View {
     @State private var selectedTab = 0
     @State private var refreshTrigger = UUID()
     @State private var showWhatsNew = false
+    @State private var showingLanguagePrompt = false
+    @AppStorage(UserDefaultsKeys.appLanguage) private var appLanguage = AppLanguage.system.rawValue
+    @AppStorage(UserDefaultsKeys.languagePromptCompleted) private var languagePromptCompleted = false
     @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
     @AppStorage(UserDefaultsKeys.showAlbumsTab) private var showAlbumsTab = true
     @AppStorage(UserDefaultsKeys.showPeopleTab) private var showPeopleTab = true
@@ -267,9 +270,13 @@ struct ContentView: View {
                     .tabNavigationStyle(currentNavigationStyle)
                     .onAppear {
                         setDefaultTab()
-                        checkForAppUpdate()
+                        if AppLanguage.shouldPrompt(existingInstall: !lastSeenVersion.isEmpty || !userManager.savedUsers.isEmpty, completed: languagePromptCompleted) {
+                            showingLanguagePrompt = true
+                        } else {
+                            languagePromptCompleted = true
+                            beginStartupPresentations()
+                        }
                         recordUserActivity()
-                        startLaunchSlideshowIfNeeded()
                     }
                     .onChange(of: selectedTab) { oldValue, newValue in
                         searchTabHighlighted = false
@@ -372,6 +379,17 @@ struct ContentView: View {
         }
         .onDisappear {
             cancelIdleSlideshowTasks()
+        }
+        .fullScreenCover(isPresented: $showingLanguagePrompt, onDismiss: {
+            if languagePromptCompleted && !isPrivacyLockVisible {
+                beginStartupPresentations()
+                recordUserActivity()
+            }
+        }) {
+            LanguagePromptView(selection: $appLanguage) {
+                languagePromptCompleted = true
+                showingLanguagePrompt = false
+            }
         }
         .fullScreenCover(isPresented: $showWhatsNew) {
             WhatsNewView(onDismiss: {
@@ -504,7 +522,8 @@ struct ContentView: View {
             autoSlideshowTimeout > 0,
             authService.isAuthenticated,
             scenePhase == .active,
-            !isInactivityMonitoringPaused
+            !isInactivityMonitoringPaused,
+            !showingLanguagePrompt
         else { return }
 
         let timeout = autoSlideshowTimeout
@@ -557,6 +576,7 @@ struct ContentView: View {
             authService.isAuthenticated,
             scenePhase == .active,
             !isInactivityMonitoringPaused,
+            !showingLanguagePrompt,
             !showingAutoSlideshow
         else { return }
 
@@ -593,6 +613,11 @@ struct ContentView: View {
         }
     }
     
+    private func beginStartupPresentations() {
+        checkForAppUpdate()
+        startLaunchSlideshowIfNeeded()
+    }
+
     private func checkForAppUpdate() {
         let currentVersion = getCurrentAppVersion()
         
