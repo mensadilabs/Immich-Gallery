@@ -25,8 +25,6 @@ struct ExploreView: View {
     @State private var showcaseHeight: CGFloat = 0
     @State private var showcaseHighlightedItem: ExploreAsset?
     @State private var focusedItemID: String?
-    @State private var navigationDirection: BackgroundImageView.NavigationDirection = .none
-    @State private var previousFocusedItemID: String?
     @State private var randomizedFirstRowItems: [ExploreAsset] = []
     @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
@@ -44,40 +42,11 @@ struct ExploreView: View {
     
     var body: some View {
         ZStack {
-            // Background with gradient mask
-            GeometryReader { geometry in
-                BackgroundImageView(
-                    selectedItem: focusedExploreItem ?? exploreItems.first,
-                    assetService: assetService,
-                    navigationDirection: navigationDirection
-                )
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-                .overlay {
-                    Rectangle()
-                        .fill(.regularMaterial)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.25),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0.3),
-                                        location: 0.375
-                                    ),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0),
-                                        location: 0.5
-                                    ),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        }
-                        .allowsHitTesting(false)
-                }
-            }
-            .ignoresSafeArea()
+            ShowcaseBackground(
+                selectedItem: focusedExploreItem ?? exploreItems.first,
+                assetService: assetService,
+                isBlurred: isBackgroundBlurred
+            )
             .onAppear {
                 print("🎯 BackgroundImageView: Initial item - \((focusedExploreItem ?? exploreItems.first)?.primaryTitle ?? "nil")")
             }
@@ -224,31 +193,6 @@ struct ExploreView: View {
                 randomizeFirstRowItems()
             }
         }
-        .onChange(of: focusedItemID) { oldValue, newValue in
-            print("🎯 ExploreView: focusedItemID changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
-            
-            // Determine navigation direction based on index changes
-            if let oldValue = oldValue, let newValue = newValue,
-               let oldIndex = exploreItems.firstIndex(where: { $0.id == oldValue }),
-               let newIndex = exploreItems.firstIndex(where: { $0.id == newValue }) {
-                
-                if newIndex > oldIndex {
-                    navigationDirection = .forward
-                } else if newIndex < oldIndex {
-                    navigationDirection = .backward
-                } else {
-                    navigationDirection = .none
-                }
-            } else {
-                navigationDirection = .none
-            }
-            
-            if let newValue = newValue, let item = exploreItems.first(where: { $0.id == newValue }) {
-                print("🎯 ExploreView: Above-the-fold should update to: \(item.primaryTitle), direction: \(navigationDirection)")
-            }
-            
-            previousFocusedItemID = oldValue
-        }
     }
     
     private func loadExploreData() {
@@ -394,19 +338,7 @@ private struct ExploreCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Color.gray.opacity(0.35)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: cardSize.width, height: cardSize.height)
-                    .clipped()
-            } else {
-                Image(systemName: item.iconName)
-                    .font(.system(size: 38))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: cardSize.width, height: cardSize.height)
-            }
+            CollectionCardCover(image: image, fallbackIconName: item.iconName, cardSize: cardSize)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text((item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle).uppercased())

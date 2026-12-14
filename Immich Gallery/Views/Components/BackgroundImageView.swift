@@ -3,7 +3,6 @@ import SwiftUI
 struct BackgroundImageView: View {
     let selectedItem: ExploreAsset?
     let assetService: AssetService
-    let navigationDirection: NavigationDirection
     var searchLocationAlternatives = true
     var portraitCompanionAssets: [ImmichAsset] = []
     var selectionID: String? = nil
@@ -14,10 +13,6 @@ struct BackgroundImageView: View {
     @State private var incomingOpacity = 1.0
     @State private var pendingItem: ExploreAsset?
     @State private var animationTask: Task<Void, Never>?
-
-    enum NavigationDirection {
-        case none, forward, backward
-    }
 
     var body: some View {
         GeometryReader { geometry in

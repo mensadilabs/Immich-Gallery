@@ -484,19 +484,7 @@ private struct AlbumLockupCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Color.gray.opacity(0.35)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: cardSize.width, height: cardSize.height)
-                    .clipped()
-            } else {
-                Image(systemName: album.iconName)
-                    .font(.system(size: 38))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: cardSize.width, height: cardSize.height)
-            }
+            CollectionCardCover(image: image, fallbackIconName: album.iconName, cardSize: cardSize)
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
