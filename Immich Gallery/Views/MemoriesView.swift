@@ -21,42 +21,14 @@ struct MemoriesView: View {
 
     var body: some View {
         ZStack {
-            GeometryReader { geometry in
-                BackgroundImageView(
-                    selectedItem: focusedMemory?.coverAsset.map { ExploreAsset(asset: $0) },
-                    assetService: assetService,
-                    navigationDirection: .none,
-                    searchLocationAlternatives: false,
-                    portraitCompanionAssets: focusedMemory?.assets ?? [],
-                    selectionID: focusedMemory?.id
-                )
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-                .overlay {
-                    Rectangle()
-                        .fill(.regularMaterial)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.25),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0.3),
-                                        location: 0.375
-                                    ),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0),
-                                        location: 0.5
-                                    ),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        }
-                        .allowsHitTesting(false)
-                }
-            }
-            .ignoresSafeArea()
+            ShowcaseBackground(
+                selectedItem: focusedMemory?.coverAsset.map { ExploreAsset(asset: $0) },
+                assetService: assetService,
+                isBlurred: isBackgroundBlurred,
+                searchLocationAlternatives: false,
+                portraitCompanionAssets: focusedMemory?.assets ?? [],
+                selectionID: focusedMemory?.id
+            )
 
             if isLoading {
                 ProgressView("Loading memories...").scaleEffect(1.5)

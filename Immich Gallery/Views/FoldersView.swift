@@ -485,19 +485,9 @@ private struct FolderBrowserCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            Color.gray.opacity(0.35)
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: cardSize.width, height: cardSize.height)
-                    .clipped()
-            } else {
-                Image(systemName: isAllPhotos ? "photo.stack.fill" : "folder.fill")
-                    .font(.system(size: 38))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: cardSize.width, height: cardSize.height)
-            }
+            CollectionCardCover(
+                image: image, fallbackIconName: isAllPhotos ? "photo.stack.fill" : "folder.fill", cardSize: cardSize
+            )
 
             VStack(alignment: .leading, spacing: 3) {
                 Text((isAllPhotos ? "All Photos" : node.name).uppercased())

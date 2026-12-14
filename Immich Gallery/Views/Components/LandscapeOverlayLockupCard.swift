@@ -5,23 +5,6 @@
 
 import SwiftUI
 
-enum ThumbnailScrollLoadingPolicy {
-    /// Below this speed, thumbnail work is allowed to resume while the user
-    /// continues scrolling. Roughly two 300-point cards per second.
-    private static let fastScrollVelocityThreshold: CGFloat = 600
-
-    static func shouldPauseLoading(
-        during phase: ScrollPhase,
-        velocity: CGVector?
-    ) -> Bool {
-        guard phase.isScrolling else { return false }
-        guard let velocity else { return true }
-
-        let speed = max(abs(velocity.dx), abs(velocity.dy))
-        return speed >= fastScrollVelocityThreshold
-    }
-}
-
 private struct AsyncLandscapeImageTaskID<ID: Hashable>: Hashable {
     let imageId: ID
     let shouldLoad: Bool
@@ -78,75 +61,6 @@ struct AsyncLandscapeOverlayLockupCard<ID: Hashable>: View {
         await MainActor.run {
             image = loadedImage
             isLoadingImage = false
-        }
-    }
-}
-
-/// Flat artwork and native card chrome for collection grids, retaining their
-/// existing title and metadata font sizes.
-struct AsyncNativeCollectionCard<ID: Hashable>: View {
-    let taskId: ID
-    let title: String
-    let leadingIconName: String
-    let metadata: String?
-    let trailingStatusIconName: String?
-    let fallbackTint: Color
-    let cardSize: CGSize
-    let shouldLoadImage: Bool
-    let loadImage: () async -> UIImage?
-
-    @State private var image: UIImage?
-
-    var body: some View {
-        ZStack {
-            fallbackTint.opacity(0.35)
-
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: cardSize.width, height: cardSize.height)
-                    .clipped()
-            } else {
-                Image(systemName: leadingIconName)
-                    .font(.system(size: 38, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.6))
-            }
-
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title.uppercased())
-                        .font(.headline.bold().width(.condensed))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                    Spacer(minLength: 8)
-                }
-
-                Spacer(minLength: 0)
-
-                HStack(alignment: .bottom, spacing: 10) {
-                    if let metadata {
-                        Text(metadata)
-                            .font(.caption2.bold())
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if let trailingStatusIconName {
-                        Image(systemName: trailingStatusIconName)
-                            .font(.caption.bold())
-                    }
-                }
-            }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.85), radius: 3, x: 0, y: 1)
-            .padding(18)
-        }
-        .frame(width: cardSize.width, height: cardSize.height)
-        .task(id: AsyncLandscapeImageTaskID(imageId: taskId, shouldLoad: shouldLoadImage)) {
-            guard shouldLoadImage else { return }
-            let loadedImage = await loadImage()
-            guard !Task.isCancelled else { return }
-            image = loadedImage
         }
     }
 }

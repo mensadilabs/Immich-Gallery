@@ -31,17 +31,7 @@ struct ImmichMemory: Codable, Identifiable {
     }
 
     private var displayDate: String {
-        // memoryAt is a calendar date; preserve its date regardless of the TV's time zone.
-        let input = DateFormatter()
-        input.locale = Locale(identifier: "en_US_POSIX")
-        input.timeZone = TimeZone(secondsFromGMT: 0)
-        input.dateFormat = "yyyy-MM-dd"
-        guard let date = input.date(from: String(memoryAt.prefix(10))) else { return String(data.year) }
-        let output = DateFormatter()
-        output.locale = Locale(identifier: "en_US")
-        output.dateFormat = "MMMM d, yyyy"
-        output.timeZone = TimeZone(secondsFromGMT: 0)
-        return output.string(from: date)
+        DateFormatter.formatMemoryDate(memoryAt, fallbackYear: data.year)
     }
     var coverAsset: ImmichAsset? { assets.first(where: { $0.type == .image }) ?? assets.first }
 }
