@@ -115,7 +115,7 @@ struct WhatsNewView: View {
                 HStack(alignment: .top, spacing: 0) {
                     brandPanel
                         .frame(width: geo.size.width * 0.37)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                        .frame(maxHeight: .infinity, alignment: .center)
                         .overlay { HolidaySnowfallView() }
                         .clipped()
 
@@ -134,40 +134,15 @@ struct WhatsNewView: View {
 
 private extension WhatsNewView {
     var brandPanel: some View {
-        let latest = versions.first
-
-        return VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 36) {
             HolidayDecorationView {
                 Image("icon")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 28))
             }
-            .padding(.top, 60)
-
-            VStack(alignment: .leading, spacing: 20) {
-                Text("Immich Gallery")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundColor(.gray)
-
-                if let latest {
-                    HStack(spacing: 10) {
-                        Text("Version \(latest.version)")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(
-                                Capsule().fill(Color.white.opacity(0.12))
-                            )
-                    }
-                }
-            }
-            .padding(.leading, 10)
 
             HolidayGreetingView()
-                .padding(.leading, 10)
-                .padding(.top, 36)
 
             HStack(spacing: 16) {
                 Image("GitHubRepositoryQRCode")
@@ -184,7 +159,6 @@ private extension WhatsNewView {
                     .foregroundColor(.gray)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, 10)
         }
         .padding(.leading, 70)
         .padding(.trailing, 40)

@@ -1,5 +1,32 @@
 [
   {
+    "version": "2.1",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "Memories are here",
+        "items": [
+          "Browse On This Day and favorite memories in the new Memories tab, and play them as slideshows.",
+          "Try Immich Gallery in German (beta) and let us know what you think—we'd love your feedback.",
+          "Give your slideshow clock a handwritten look with the new clock style.",
+          "Press right on the remote to advance to the next slideshow photo."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "A better viewing experience",
+        "items": [
+          "Control people, photo date and location independently in the full-screen viewer. These settings are now separate from the slideshow clock.",
+          "Enjoy a nicer Photo Wall with a refreshed presentation, featured photos and animated captions.",
+          "Explore, albums, people, tags and folders have refreshed cards and navigation.",
+          "Photo Wall now loads thumbnails progressively and shows loading progress.",
+          "Shifting Tiles thumbnail loading and slideshow performance have improved.",
+          "Origami timing and memory slideshow playback have been refined."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.0",
     "changes": [
       {
