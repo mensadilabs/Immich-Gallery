@@ -243,39 +243,39 @@ private struct PersonLockupCard: View {
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack(alignment: .bottomLeading) {
             CollectionCardCover(image: image, fallbackIconName: "person.crop.rectangle", cardSize: cardSize)
 
-            HStack(spacing: 10) {
-                PersonThumbnailBadge(
-                    person: person,
-                    peopleService: peopleService,
-                    shouldLoadImage: shouldLoadImage
-                )
-                Text(PeopleMetadataFormatter.displayName(for: person).uppercased())
-                    .font(.system(size: 38, weight: .heavy).width(.condensed))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-
-            HStack(alignment: .bottom, spacing: 8) {
-                if let birthday = BirthdayProximity.details(for: person) {
-                    BirthdayCardBadge(birthday: birthday)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 10) {
+                    PersonThumbnailBadge(
+                        person: person,
+                        peopleService: peopleService,
+                        shouldLoadImage: shouldLoadImage
+                    )
+                    Text(PeopleMetadataFormatter.displayName(for: person).uppercased())
+                        .font(.system(size: 38, weight: .heavy).width(.condensed))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 8)
-                ForEach(trailingStatusIconNames, id: \.self) { icon in
-                    Image(systemName: icon)
-                        .font(.system(size: 20, weight: .bold))
+
+                if BirthdayProximity.details(for: person) != nil || !trailingStatusIconNames.isEmpty {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if let birthday = BirthdayProximity.details(for: person) {
+                            BirthdayCardBadge(birthday: birthday)
+                        }
+                        Spacer(minLength: 8)
+                        ForEach(trailingStatusIconNames, id: \.self) { icon in
+                            Image(systemName: icon)
+                                .font(.system(size: 20, weight: .bold))
+                        }
+                    }
                 }
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
             .padding(18)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
         .frame(width: cardSize.width, height: cardSize.height)
         .task(id: "\(coverTaskId)-\(shouldLoadImage)") {
