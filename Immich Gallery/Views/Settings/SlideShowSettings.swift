@@ -106,7 +106,7 @@ struct SlideshowSettings: View {
                         
                         Picker("Background Color", selection: $slideshowBackgroundColor) {
                             ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
-                                Text(color.capitalized).tag(color)
+                                Text(LocalizedStringKey(color.capitalized)).tag(color)
                             }
                         }
                         .pickerStyle(.menu)
@@ -169,7 +169,7 @@ struct SlideshowSettings: View {
                             }
                         )) {
                             ForEach(SlideshowClockFormat.allCases, id: \.self) { format in
-                                Text(format.displayName).tag(format)
+                                Text(LocalizedStringKey(format.displayName)).tag(format)
                             }
                         }
                         .pickerStyle(.menu)

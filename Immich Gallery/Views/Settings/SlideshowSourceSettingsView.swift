@@ -64,7 +64,7 @@ struct SlideshowSourceSettingsView: View {
                             .foregroundStyle(.yellow)
                     }
                     HStack(alignment: .top, spacing: 32) {
-                        sourceColumn(title: "Albums", empty: albums.isEmpty && unavailableAlbumIDs.isEmpty) {
+                        sourceColumn(title: "Albums", emptyMessage: "No albums found.", empty: albums.isEmpty && unavailableAlbumIDs.isEmpty) {
                             ForEach(unavailableAlbumIDs, id: \.self) { id in
                                 sourceButton("Unavailable album: \(id)", selected: albumIDs.contains(id), focus: .album(id)) {
                                     toggleAlbum(id)
@@ -76,7 +76,7 @@ struct SlideshowSourceSettingsView: View {
                                 }
                             }
                         }
-                        sourceColumn(title: "People", empty: people.isEmpty && unavailablePersonIDs.isEmpty) {
+                        sourceColumn(title: "People", emptyMessage: "No people found.", empty: people.isEmpty && unavailablePersonIDs.isEmpty) {
                             ForEach(unavailablePersonIDs, id: \.self) { id in
                                 sourceButton("Unavailable person: \(id)", selected: personIDs.contains(id), focus: .person(id)) {
                                     togglePerson(id)
@@ -97,13 +97,13 @@ struct SlideshowSourceSettingsView: View {
         .task { await loadSources() }
     }
 
-    private func sourceColumn<Content: View>(title: String, empty: Bool, @ViewBuilder content: () -> Content) -> some View {
+    private func sourceColumn<Content: View>(title: LocalizedStringKey, emptyMessage: LocalizedStringKey, empty: Bool, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.title2.bold()).padding(.horizontal, 24)
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if empty {
-                        Text("No \(title.lowercased()) found.")
+                        Text(emptyMessage)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

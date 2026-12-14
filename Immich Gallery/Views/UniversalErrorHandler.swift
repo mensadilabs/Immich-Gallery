@@ -65,7 +65,7 @@ struct UniversalErrorDisplayView: View {
                                 .scaleEffect(1.1)
 
                             
-                            Text("Report this error on reddit: https://www.reddit.com/user/iosDevAc. Please include a picture of this screen. Thanks!")
+                            Text("Report this error on GitHub: https://github.com/mensadilabs/Immich-Gallery/issues. Please include a picture of this screen. Thanks!")
                                 .lineLimit(4)
                                 .multilineTextAlignment(.center)
                         

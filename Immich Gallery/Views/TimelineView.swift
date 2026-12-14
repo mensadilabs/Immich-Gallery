@@ -60,6 +60,7 @@ struct TimelineView: View {
 
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
+    @Environment(\.locale) private var locale
     @AppStorage(UserDefaultsKeys.allPhotosSortOrder) private var allPhotosSortOrder = "desc"
 
     @State private var buckets: [TimelineBucket] = []
@@ -523,7 +524,7 @@ struct TimelineView: View {
 
     private func timelineHeader(for bucket: TimelineBucket) -> some View {
         HStack(spacing: 30) {
-            Text(Self.monthLabel(for: bucket.timeBucket))
+            Text(Self.monthLabel(for: bucket.timeBucket, locale: locale))
                 .font(.title2)
                 .fontWeight(.semibold)
                 .foregroundColor(.white)
@@ -539,7 +540,7 @@ struct TimelineView: View {
 
     /// Full-width month label (a Section header spans all columns).
     private func sectionHeader(for bucket: TimelineBucket) -> some View {
-        Text(Self.monthLabel(for: bucket.timeBucket))
+        Text(Self.monthLabel(for: bucket.timeBucket, locale: locale))
             .font(.title2)
             .fontWeight(.semibold)
             .foregroundColor(.white)
@@ -804,7 +805,7 @@ struct TimelineView: View {
         return "calendar"
     }
 
-    private var emptyStateTitle: String {
+    private var emptyStateTitle: LocalizedStringKey {
         if favoritesOnly && mediaFilter == .video {
             return "No Favorite Videos Found"
         }
@@ -817,7 +818,7 @@ struct TimelineView: View {
         return "No Media Found"
     }
 
-    private var emptyStateMessage: String {
+    private var emptyStateMessage: LocalizedStringKey {
         if filters.activeCount > 0 {
             return "Try changing the active filters"
         }
@@ -876,15 +877,9 @@ struct TimelineView: View {
         return result
     }
 
-    private static let monthNames: [String] = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        return formatter.monthSymbols
-    }()
-
     /// Treats the server's bucket as a month identifier, not an instant that
     /// should be shifted into the device's time zone.
-    static func monthLabel(for timeBucket: String) -> String {
+    static func monthLabel(for timeBucket: String, locale: Locale = .current) -> String {
         let prefix = String(timeBucket.prefix(7)) // "yyyy-MM"
         let components = prefix.split(separator: "-", omittingEmptySubsequences: false)
         guard components.count == 2,
@@ -894,6 +889,9 @@ struct TimelineView: View {
               (1...12).contains(month) else {
             return prefix
         }
-        return "\(monthNames[month - 1]) \(components[0])"
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = locale
+        return "\(formatter.monthSymbols[month - 1]) \(components[0])"
     }
 }
