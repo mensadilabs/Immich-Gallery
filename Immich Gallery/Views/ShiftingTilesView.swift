@@ -106,6 +106,7 @@ struct ShiftingTilesView: View {
     var manualAdvanceID = 0
     let nextImage: @MainActor () -> ShiftingTilePhoto?
     let loadPreview: (ImmichAsset) async throws -> UIImage?
+    var onTileCountChanged: (Int) -> Void = { _ in }
 
     @State private var tiles: [Tile] = []
     @State private var timer: Timer?
@@ -138,6 +139,7 @@ struct ShiftingTilesView: View {
                     scheduleInitialPackingRetry(for: size, attemptsRemaining: 8)
                 }
             }
+            .onChange(of: tiles.count) { _, count in onTileCountChanged(count) }
             .onChange(of: manualAdvanceID) { _, _ in
                 guard isActive else { return }
                 advance()
