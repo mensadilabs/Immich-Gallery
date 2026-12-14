@@ -109,12 +109,12 @@ struct PhotoWallSlideshowView: View {
             let captionHeight = featuredCaptionHeight(in: geometry.size)
             ZStack {
                 wallArt(in: geometry.size)
-                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .opacity(isWallDimmed ? 0.12 : 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
                 wallNames(in: geometry.size)
-                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .opacity(isWallDimmed ? 0.12 : 1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
 
@@ -138,7 +138,7 @@ struct PhotoWallSlideshowView: View {
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
                 .scaleEffect(1.018)
-                .opacity(isWallDimmed ? 0.28 : 1)
+                .opacity(isWallDimmed ? 0.12 : 1)
 
                 if let highlight = highlightedLayout {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -155,7 +155,7 @@ struct PhotoWallSlideshowView: View {
                 }
 
                 sourceLabel(in: geometry.size)
-                    .opacity(isWallDimmed ? 0.28 : 1)
+                    .opacity(isWallDimmed ? 0.12 : 1)
                     .zIndex(6)
                     .allowsHitTesting(false)
 
@@ -387,6 +387,7 @@ struct PhotoWallSlideshowView: View {
                 endRadius: 1_150
             )
         }
+        .overlay { Color.black.opacity(isWallDimmed ? 0.5 : 0) }
         .ignoresSafeArea()
     }
 

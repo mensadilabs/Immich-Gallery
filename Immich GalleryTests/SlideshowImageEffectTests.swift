@@ -3,6 +3,55 @@ import Testing
 @testable import Immich_Gallery
 
 struct SlideshowImageEffectTests {
+    @Test func shiftingTilesTargetsTwenty() {
+        #expect(ShiftingTilesView.cycleAction(tileCount: 20) == .remove)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 19) == .insert)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 15) == .insert)
+        #expect(ShiftingTilesView.cycleAction(tileCount: 9) == .insert)
+
+        let canvas = CGSize(width: 1920, height: 1080)
+        #expect(!ShiftingTilesView.packingHasRoom(tileCount: 19, canvas: canvas, occupied: .zero, minimumBand: 150))
+        #expect(!ShiftingTilesView.packingHasRoom(tileCount: 20, canvas: canvas, occupied: .zero, minimumBand: 150))
+    }
+
+    @Test func shiftingTilesLayoutMatchesExhaustiveSearch() {
+        let size = CGSize(width: 1920, height: 1080)
+        let samples: [[CGFloat]] = [
+            [1.5], [1, 1], [0.5, 1.8, 1.2, 0.8],
+            [1.6, 0.7, 1.3, 2.1, 0.9, 1.4, 0.6, 1.8, 1.1, 0.75]
+        ]
+        for aspects in samples {
+            let actual = ShiftingTilesView.layoutCandidates(aspects: aspects, size: size)
+            if aspects.count == 1 {
+                #expect(actual.count == 1)
+                #expect(actual[0].rows == [[0]])
+                continue
+            }
+
+            var expected: [String: CGFloat] = [:]
+            for mask in 0..<(1 << (aspects.count - 1)) {
+                var rows: [[Int]] = [[]]
+                for index in aspects.indices {
+                    rows[rows.count - 1].append(index)
+                    if index < aspects.count - 1, mask & (1 << index) != 0 { rows.append([]) }
+                }
+                guard rows.count == min(3, aspects.count) else { continue }
+                let heights = rows.map { row in size.width / row.reduce(CGFloat.zero) { $0 + aspects[$1] } }
+                let score = abs(heights.reduce(0, +) - size.height)
+                    + heights.reduce(CGFloat.zero) { $0 + max(0, 150 - $1) * 2 }
+                expected[rows.map { String($0.count) }.joined(separator: ",")] = score
+            }
+            #expect(actual.count == expected.count)
+            for candidate in actual {
+                let key = candidate.rows.map { String($0.count) }.joined(separator: ",")
+                #expect(expected[key].map { abs($0 - candidate.score) < 0.000001 } == true)
+            }
+            #expect(zip(actual, actual.dropFirst()).allSatisfy { $0.score <= $1.score })
+        }
+        #expect(ShiftingTilesView.layoutCandidates(aspects: [], size: size).isEmpty)
+        #expect(ShiftingTilesView.layoutCandidates(aspects: Array(repeating: 1, count: 20), size: size).count == 171)
+    }
+
     @Test func photoWallFillsFromCenterOutward() {
         let order = PhotoWallSlideshowView.slotOrder
         #expect(order.count == 15)
