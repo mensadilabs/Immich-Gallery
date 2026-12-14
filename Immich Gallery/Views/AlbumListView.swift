@@ -378,12 +378,15 @@ private struct AlbumLockupGridView: View {
                                     Button {
                                         sortOrder = order.rawValue
                                     } label: {
-                                        Text(order.title + (sortOrder == order.rawValue ? "  ✓" : ""))
+                                        HStack {
+                                            Text(LocalizedStringKey(order.title))
+                                            if sortOrder == order.rawValue { Image(systemName: "checkmark") }
+                                        }
                                     }
                                     .accessibilityAddTraits(sortOrder == order.rawValue ? .isSelected : [])
                                 }
                             } label: {
-                                Label(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title, systemImage: "arrow.up.arrow.down")
+                                Label(LocalizedStringKey(AlbumSortOrder(rawValue: sortOrder)?.title ?? AlbumSortOrder.createdNewest.title), systemImage: "arrow.up.arrow.down")
                                     .lineLimit(1)
                                     .fixedSize(horizontal: true, vertical: false)
                                     .frame(minWidth: 132)

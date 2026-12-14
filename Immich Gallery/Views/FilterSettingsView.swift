@@ -58,7 +58,7 @@ struct FilterSettingsView: View {
         case cameraModel
         case lensModel
 
-        var title: String {
+        var title: LocalizedStringKey {
             switch self {
             case .year: "Year"
             case .country: "Country"
@@ -184,7 +184,7 @@ struct FilterSettingsView: View {
 
                         Spacer(minLength: 12)
 
-                        Text(summary(for: category))
+                        summary(for: category)
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -224,10 +224,10 @@ struct FilterSettingsView: View {
             ZStack {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        valueButton(label: "All", value: nil)
+                        valueButton(label: Text("All"), value: nil)
 
                         ForEach(availableValues, id: \.self) { value in
-                            valueButton(label: displayName(for: value), value: value)
+                            valueButton(label: Text(verbatim: displayName(for: value)), value: value)
                         }
 
                         if availableValues.isEmpty {
@@ -270,13 +270,13 @@ struct FilterSettingsView: View {
         }
     }
 
-    private func valueButton(label: String, value: String?) -> some View {
+    private func valueButton(label: Text, value: String?) -> some View {
         let isSelected = selectedValue == value
         return Button {
             select(value)
         } label: {
             HStack {
-                Text(label)
+                label
                     .font(.headline)
                     .lineLimit(1)
 
@@ -335,15 +335,15 @@ struct FilterSettingsView: View {
         }
     }
 
-    private func summary(for category: FilterCategory) -> String {
+    private func summary(for category: FilterCategory) -> Text {
         switch category {
-        case .year: localSelection.year.map(String.init) ?? "All years"
-        case .country: localSelection.country.map { displayName(for: $0) } ?? "All countries"
-        case .state: localSelection.state.map { displayName(for: $0) } ?? "All states"
-        case .city: localSelection.city.map { displayName(for: $0) } ?? "All cities"
-        case .cameraMake: localSelection.cameraMake.map { displayName(for: $0) } ?? "All makes"
-        case .cameraModel: localSelection.cameraModel.map { displayName(for: $0) } ?? "All models"
-        case .lensModel: localSelection.lensModel.map { displayName(for: $0) } ?? "All lenses"
+        case .year: localSelection.year.map { Text(verbatim: String($0)) } ?? Text("All years")
+        case .country: localSelection.country.map { Text(verbatim: displayName(for: $0)) } ?? Text("All countries")
+        case .state: localSelection.state.map { Text(verbatim: displayName(for: $0)) } ?? Text("All states")
+        case .city: localSelection.city.map { Text(verbatim: displayName(for: $0)) } ?? Text("All cities")
+        case .cameraMake: localSelection.cameraMake.map { Text(verbatim: displayName(for: $0)) } ?? Text("All makes")
+        case .cameraModel: localSelection.cameraModel.map { Text(verbatim: displayName(for: $0)) } ?? Text("All models")
+        case .lensModel: localSelection.lensModel.map { Text(verbatim: displayName(for: $0)) } ?? Text("All lenses")
         }
     }
 
