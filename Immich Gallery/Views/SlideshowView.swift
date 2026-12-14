@@ -92,6 +92,8 @@ struct SlideshowView: View {
     @State private var featuredPreview: UIImage?
     @State private var coverFlowAdvanceCount = 0
     @State private var isLoading = true
+    @State private var initialImagesLoaded = 0
+    @State private var initialImagesTarget: Int?
     @State private var slideInterval: TimeInterval = UserDefaults.standard.slideshowInterval
     @State private var autoAdvanceTimer: Timer?
     @State private var isTransitioning = false
@@ -112,7 +114,7 @@ struct SlideshowView: View {
     @AppStorage(UserDefaultsKeys.immersiveClockStyle) private var immersiveClockStyle = ImmersiveClockStyle.immersive.rawValue
     @State private var imageEffect: SlideshowImageEffect = .none
     @ObservedObject private var purchaseManager = SlideshowPurchaseManager.shared
-    @State private var shiftingTileImages: [UIImage] = []
+    @State private var shiftingTileImages: [ShiftingTilePhoto] = []
     @State private var shiftingTileCount = 0
     @State private var origamiImages: [UIImage] = []
     @State private var origamiCompositionID = UUID()
@@ -170,8 +172,8 @@ struct SlideshowView: View {
     static func queuedImageQuality(for effect: SlideshowImageEffect, isEffectPreview: Bool) -> AssetImageQuality {
         if isEffectPreview { return .preview }
         switch effect {
-        case .photoWall: return .thumbnail
-        case .shiftingTiles, .coverFlow, .floating, .origami, .immersive: return .preview
+        case .photoWall, .shiftingTiles: return .thumbnail
+        case .coverFlow, .floating, .origami, .immersive: return .preview
         default: return .original
         }
     }
@@ -182,7 +184,7 @@ struct SlideshowView: View {
 
     private var initialImageTarget: Int {
         switch imageEffect {
-        case .shiftingTiles: 10
+        case .shiftingTiles: ShiftingTilesView.tileLimit
         case .photoWall: 16 // 15 wall photos plus the first featured tile's replacement
         case .coverFlow, .origami: 4
         case .floating: 6
@@ -364,15 +366,18 @@ struct SlideshowView: View {
             } else {
                 // Main image display
                 if isLoading {
-                    ProgressView("Starting slideshow...")
-                        .foregroundColor(.white)
-                        .scaleEffect(1.5)
+                    SlideshowLoadingProgressView(
+                        title: enableShiftingTiles && previewEffect == nil ? "Loading thumbnails…" : "Starting slideshow…",
+                        loaded: initialImagesLoaded,
+                        target: enableShiftingTiles ? initialImagesTarget : nil
+                    )
                 } else if enableShiftingTiles, currentImageData != nil {
                     ShiftingTilesView(
                         images: shiftingTileImages,
                         interval: slideInterval,
                         manualAdvanceID: manualAdvanceID,
                         nextImage: takeNextTileImage,
+                        loadPreview: { asset in try await assetService.image(for: asset, quality: .preview) },
                         onTileCountChanged: { shiftingTileCount = $0 }
                     )
                 } else if imageEffect == .coverFlow, let imageData = currentImageData {
@@ -719,6 +724,8 @@ struct SlideshowView: View {
             if previewEffect == nil { await purchaseManager.refreshEntitlements() }
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
             imageEffect = previewEffect ?? selectedEffect.availableForPlayback(hasSlideshowPack: purchaseManager.hasSlideshowPack)
+            initialImagesLoaded = 0
+            initialImagesTarget = Self.initialImageLoadTarget(for: imageEffect, compositionTarget: initialImageTarget)
             guard !Task.isCancelled, await fetchConfigAndUpdateProvider() else { return }
             await checkIfAlbumIsShared()
 
@@ -728,6 +735,9 @@ struct SlideshowView: View {
                 // the first frame is visible.
                 await MainActor.run { self.isLocatingStartingPosition = true }
                 let focusedImageLoaded = await loadImageIntoQueue(asset: launchContext.startingAsset)
+                if focusedImageLoaded {
+                    await MainActor.run { self.initialImagesLoaded = self.imageQueue.count }
+                }
 
                 if focusedImageLoaded {
                     if imageEffect == .photoWall {
@@ -957,6 +967,7 @@ struct SlideshowView: View {
         photoWallRecentIDs.removeAll()
         origamiImages.removeAll()
         floatingPhotos.removeAll()
+        shiftingTileImages.removeAll()
         imageQueue.removeAll()
         assetQueue.removeAll()
 
@@ -1029,6 +1040,9 @@ struct SlideshowView: View {
                 }
                 self.assetQueue = assetsToQueue
                 self.hasMoreAssets = hasMore
+                if self.enableShiftingTiles && !self.enableShuffle && !hasMore {
+                    self.initialImagesTarget = min(self.initialImagesTarget ?? assetsToQueue.count, self.imageQueue.count + assetsToQueue.count)
+                }
                 print("SlideshowView: Loaded \(imageAssets.count) assets, starting at index \(actualStartingIndex)")
             }
         } catch {
@@ -1064,6 +1078,7 @@ struct SlideshowView: View {
         // effects need a populated queue before composing their initial layout.
         let target = Self.initialImageLoadTarget(for: imageEffect, compositionTarget: initialImageTarget)
         var loadedCount = await MainActor.run { self.imageQueue.count }
+        await MainActor.run { self.initialImagesLoaded = loadedCount }
         var failedAssets: [ImmichAsset] = []
         var attempts = 0
         var fetchedPages = 0
@@ -1092,6 +1107,7 @@ struct SlideshowView: View {
 
             if loaded {
                 loadedCount += 1
+                await MainActor.run { self.initialImagesLoaded = loadedCount }
             } else {
                 failedAssets.append(asset)
             }
@@ -1240,8 +1256,9 @@ struct SlideshowView: View {
             }
 
             if self.enableShiftingTiles {
-                let additionalImages = self.imageQueue.prefix(8).map(\.image)
-                self.shiftingTileImages = [self.currentImageData!.image] + additionalImages
+                let additionalImages = self.imageQueue.prefix(ShiftingTilesView.tileLimit - 1).map { ShiftingTilePhoto(asset: $0.asset, thumbnail: $0.image) }
+                let current = self.currentImageData!
+                self.shiftingTileImages = [ShiftingTilePhoto(asset: current.asset, thumbnail: current.image)] + additionalImages
                 self.imageQueue.removeFirst(additionalImages.count)
             }
 
@@ -1739,14 +1756,14 @@ struct SlideshowView: View {
     }
 
     @MainActor
-    private func takeNextTileImage() -> UIImage? {
+    private func takeNextTileImage() -> ShiftingTilePhoto? {
         guard !imageQueue.isEmpty else {
             Task { await maintainImageQueue() }
             return nil
         }
-        let next = imageQueue.removeFirst().image
+        let next = imageQueue.removeFirst()
         Task { await maintainImageQueue() }
-        return next
+        return ShiftingTilePhoto(asset: next.asset, thumbnail: next.image)
     }
 
     private func startAutoAdvance() {

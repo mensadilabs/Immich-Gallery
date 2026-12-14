@@ -1,6 +1,49 @@
 import SwiftUI
 import UIKit
 
+struct ShiftingTilePhoto {
+    let asset: ImmichAsset
+    let thumbnail: UIImage
+}
+
+/// Keep the thumbnail visible during an upgrade and cancel it when a tile
+/// shrinks or leaves. The threshold uses actual rendered pixels, not points.
+struct ShiftingTileImage: View {
+    let photo: ShiftingTilePhoto
+    let frameSize: CGSize
+    let isPortrait: Bool
+    let loadPreview: (ImmichAsset) async throws -> UIImage?
+
+    @Environment(\.displayScale) private var displayScale
+    @State private var preview: UIImage?
+
+    static func needsPreview(frameSize: CGSize, displayScale: CGFloat, thumbnailPixels: CGSize) -> Bool {
+        guard frameSize.width > 0, frameSize.height > 0,
+              thumbnailPixels.width > 0, thumbnailPixels.height > 0 else { return false }
+        // 15% headroom avoids repeated upgrades for a negligible upscale.
+        return frameSize.width * displayScale > thumbnailPixels.width * 1.15
+            || frameSize.height * displayScale > thumbnailPixels.height * 1.15
+    }
+
+    var body: some View {
+        let pixels = CGSize(width: photo.thumbnail.size.width * photo.thumbnail.scale,
+                            height: photo.thumbnail.size.height * photo.thumbnail.scale)
+        let wantsPreview = Self.needsPreview(frameSize: frameSize, displayScale: displayScale, thumbnailPixels: pixels)
+        Image(uiImage: preview ?? photo.thumbnail)
+            .resizable()
+            .aspectRatio(contentMode: isPortrait ? .fill : .fit)
+            .task(id: wantsPreview) {
+                guard wantsPreview else {
+                    preview = nil
+                    return
+                }
+                let loaded = try? await loadPreview(photo.asset)
+                guard !Task.isCancelled else { return }
+                preview = loaded
+            }
+    }
+}
+
 /// A passive photo mosaic that continuously recomposes itself around the
 /// aspect ratios of the images currently on screen.
 struct ShiftingTilesView: View {
@@ -40,13 +83,13 @@ struct ShiftingTilesView: View {
     private struct Tile: Identifiable {
         let id = UUID()
         let addedAt = Date()
-        let image: UIImage
+        let photo: ShiftingTilePhoto
         var frame: CGRect = .zero
         var isVisible = true
         var entryEdge: EntryEdge?
 
         var aspectRatio: CGFloat {
-            max(0.2, min(5, image.size.width / max(1, image.size.height)))
+            max(0.2, min(5, photo.thumbnail.size.width / max(1, photo.thumbnail.size.height)))
         }
 
         var isPortrait: Bool { aspectRatio < 0.85 }
@@ -58,10 +101,11 @@ struct ShiftingTilesView: View {
         let score: CGFloat
     }
 
-    let images: [UIImage]
+    let images: [ShiftingTilePhoto]
     let interval: TimeInterval
     var manualAdvanceID = 0
-    let nextImage: @MainActor () -> UIImage?
+    let nextImage: @MainActor () -> ShiftingTilePhoto?
+    let loadPreview: (ImmichAsset) async throws -> UIImage?
     var onTileCountChanged: (Int) -> Void = { _ in }
 
     @State private var tiles: [Tile] = []
@@ -111,11 +155,12 @@ struct ShiftingTilesView: View {
 
     @ViewBuilder
     private func tileView(_ tile: Tile, in size: CGSize) -> some View {
-        Image(uiImage: tile.image)
-            .resizable()
-            // The generated frame matches the source ratio. Fit guarantees that
-            // landscape photos are never cropped; portraits may fill tiny rounding gaps.
-            .aspectRatio(contentMode: tile.isPortrait ? .fill : .fit)
+        ShiftingTileImage(
+            photo: tile.photo,
+            frameSize: tile.frame.size,
+            isPortrait: tile.isPortrait,
+            loadPreview: loadPreview
+        )
             .frame(width: max(1, tile.frame.width), height: max(1, tile.frame.height))
             .background(.black)
             .clipped()
@@ -134,7 +179,7 @@ struct ShiftingTilesView: View {
         isActive = true
         boardSize = size
         // Both photo order and row composition are randomized on first display.
-        tiles = Array(images.prefix(9)).shuffled().map { Tile(image: $0) }
+        tiles = Array(images.prefix(Self.tileLimit)).shuffled().map { Tile(photo: $0) }
         relayout(for: size, randomize: true)
         if tiles.count >= Self.refillThreshold {
             fillAvailableBand(for: size)
@@ -151,7 +196,7 @@ struct ShiftingTilesView: View {
         switch Self.cycleAction(tileCount: tiles.count) {
         case .insert:
             guard let image = nextImage() else { return }
-            tiles.insert(Tile(image: image, entryEdge: EntryEdge.allCases.randomElement() ?? .left), at: 0)
+            tiles.insert(Tile(photo: image, entryEdge: EntryEdge.allCases.randomElement() ?? .left), at: 0)
             relayout(for: boardSize, randomize: true)
             revealIncomingTiles()
             if tiles.count >= Self.refillThreshold {
@@ -285,7 +330,7 @@ struct ShiftingTilesView: View {
         while filled < target,
               tiles.count + pendingPackingTiles.count < packingLimit,
               let image = nextImage() {
-            var tile = Tile(image: image)
+            var tile = Tile(photo: image)
             tile.entryEdge = EntryEdge.allCases.randomElement() ?? (axis == .bottom ? .bottom : .left)
             filled += axis == .bottom ? tile.aspectRatio : 1 / tile.aspectRatio
             pendingPackingTiles.append(tile)

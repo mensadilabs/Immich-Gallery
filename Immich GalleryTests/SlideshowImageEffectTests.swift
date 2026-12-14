@@ -88,7 +88,7 @@ struct SlideshowImageEffectTests {
 
     @Test func photoWallStartsWithOneImageAndFillsWithoutDuplicates() {
         #expect(SlideshowView.initialImageLoadTarget(for: .photoWall, compositionTarget: 16) == 1)
-        #expect(SlideshowView.initialImageLoadTarget(for: .shiftingTiles, compositionTarget: 10) == 10)
+        #expect(SlideshowView.initialImageLoadTarget(for: .shiftingTiles, compositionTarget: ShiftingTilesView.tileLimit) == 20)
         #expect(SlideshowView.initialImageLoadTarget(for: .none, compositionTarget: 3) == 1)
         var occupied = [String?](repeating: nil, count: 15)
         occupied[7] = "first"
@@ -305,8 +305,17 @@ struct SlideshowImageEffectTests {
         #expect(panels(1).count == 1)
     }
 
+    @Test func shiftingTilesOnlyUpgradeWhenThumbnailIsTooSmall() {
+        let thumbnail = CGSize(width: 250, height: 200)
+        #expect(!ShiftingTileImage.needsPreview(frameSize: CGSize(width: 250, height: 200), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(!ShiftingTileImage.needsPreview(frameSize: CGSize(width: 280, height: 220), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(ShiftingTileImage.needsPreview(frameSize: CGSize(width: 300, height: 200), displayScale: 1, thumbnailPixels: thumbnail))
+        #expect(ShiftingTileImage.needsPreview(frameSize: CGSize(width: 200, height: 200), displayScale: 2, thumbnailPixels: thumbnail))
+        #expect(!ShiftingTileImage.needsPreview(frameSize: .zero, displayScale: 1, thumbnailPixels: thumbnail))
+    }
+
     @Test func slideshowEffectsRequestExpectedImageQuality() {
-        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: false) == .preview)
+        #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: false) == .thumbnail)
         #expect(SlideshowView.queuedImageQuality(for: .shiftingTiles, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .immersive, isEffectPreview: true) == .preview)
