@@ -35,6 +35,11 @@ struct MemoryTests {
         #expect(memory.subtitle == nil)
     }
 
+    @Test func memoryDatePreservesCalendarDateAndFallsBackToYear() {
+        #expect(DateFormatter.formatMemoryDate("2020-01-01T00:00:00+14:00", fallbackYear: 2020) == "January 1, 2020")
+        #expect(DateFormatter.formatMemoryDate("invalid", fallbackYear: 2020) == "2020")
+    }
+
     @Test func onThisDayCardShowsYearsAgo() throws {
         let json = """
         {"id":"memory-2","type":"on_this_day","data":{"year":2010},
