@@ -86,8 +86,8 @@ struct SlideshowImageEffectTests {
         #expect(replaced.map { $0?.id } == ["t", "s", nil])
     }
 
-    @Test func photoWallStartsWithOneImageAndFillsWithoutDuplicates() {
-        #expect(SlideshowView.initialImageLoadTarget(for: .photoWall, compositionTarget: 16) == 1)
+    @Test func photoWallStartsWithTenImagesAndAvoidsDuplicates() {
+        #expect(SlideshowView.initialImageLoadTarget(for: .photoWall, compositionTarget: 10) == 10)
         #expect(SlideshowView.initialImageLoadTarget(for: .shiftingTiles, compositionTarget: ShiftingTilesView.tileLimit) == 20)
         #expect(SlideshowView.initialImageLoadTarget(for: .none, compositionTarget: 3) == 1)
         var occupied = [String?](repeating: nil, count: 15)

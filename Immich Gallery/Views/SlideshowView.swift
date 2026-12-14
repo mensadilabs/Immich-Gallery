@@ -185,7 +185,7 @@ struct SlideshowView: View {
     private var initialImageTarget: Int {
         switch imageEffect {
         case .shiftingTiles: ShiftingTilesView.tileLimit
-        case .photoWall: 16 // 15 wall photos plus the first featured tile's replacement
+        case .photoWall: 10 // Start with ten thumbnails; fill remaining wall slots progressively
         case .coverFlow, .origami: 4
         case .floating: 6
         default: 3
@@ -202,7 +202,7 @@ struct SlideshowView: View {
     }
 
     static func initialImageLoadTarget(for effect: SlideshowImageEffect, compositionTarget: Int) -> Int {
-        effect == .photoWall ? 1 : (needsInitialCompositionQueue(effect) ? compositionTarget : 1)
+        needsInitialCompositionQueue(effect) ? compositionTarget : 1
     }
 
     /// A wall grows into empty slots without duplicating photos already visible.
@@ -367,9 +367,9 @@ struct SlideshowView: View {
                 // Main image display
                 if isLoading {
                     SlideshowLoadingProgressView(
-                        title: enableShiftingTiles && previewEffect == nil ? "Loading thumbnails…" : "Starting slideshow…",
+                        title: (enableShiftingTiles || imageEffect == .photoWall) && previewEffect == nil ? "Loading thumbnails…" : "Starting slideshow…",
                         loaded: initialImagesLoaded,
-                        target: enableShiftingTiles ? initialImagesTarget : nil
+                        target: (enableShiftingTiles || imageEffect == .photoWall) ? initialImagesTarget : nil
                     )
                 } else if enableShiftingTiles, currentImageData != nil {
                     ShiftingTilesView(
@@ -740,12 +740,7 @@ struct SlideshowView: View {
                 }
 
                 if focusedImageLoaded {
-                    if imageEffect == .photoWall {
-                        await showFirstImage()
-                        await loadInitialAssets(startingAssetAlreadyDisplayed: true)
-                        await MainActor.run { self.isLocatingStartingPosition = false }
-                        await maintainImageQueue()
-                    } else if Self.needsInitialCompositionQueue(imageEffect) {
+                    if Self.needsInitialCompositionQueue(imageEffect) {
                         // Keep the focused image at the front, then populate the
                         // wall/pair/tiles before their initial composition.
                         await loadInitialAssets(startingAssetAlreadyDisplayed: true)
@@ -1040,7 +1035,7 @@ struct SlideshowView: View {
                 }
                 self.assetQueue = assetsToQueue
                 self.hasMoreAssets = hasMore
-                if self.enableShiftingTiles && !self.enableShuffle && !hasMore {
+                if (self.enableShiftingTiles || self.imageEffect == .photoWall) && !self.enableShuffle && !hasMore {
                     self.initialImagesTarget = min(self.initialImagesTarget ?? assetsToQueue.count, self.imageQueue.count + assetsToQueue.count)
                 }
                 print("SlideshowView: Loaded \(imageAssets.count) assets, starting at index \(actualStartingIndex)")
@@ -1097,6 +1092,13 @@ struct SlideshowView: View {
             }
 
             guard let asset = await MainActor.run(body: { self.assetQueue.first }) else { break }
+            if imageEffect == .photoWall,
+               await MainActor.run(body: { self.imageQueue.contains { $0.asset.id == asset.id } }) {
+                await MainActor.run {
+                    if self.assetQueue.first?.id == asset.id { self.assetQueue.removeFirst() }
+                }
+                continue
+            }
             attempts += 1
             let loaded = await loadImageIntoQueue(asset: asset)
             await MainActor.run {
@@ -1932,9 +1934,16 @@ struct SlideshowView: View {
 
             await MainActor.run {
                 let imageAssets = searchResult.assets.filter { $0.type == .image }
-                self.assetQueue.append(contentsOf: imageAssets)
+                let assetsToAppend: [ImmichAsset]
+                if self.imageEffect == .photoWall && self.isLoading {
+                    var seen = Set(self.imageQueue.map { $0.asset.id } + self.assetQueue.map(\.id))
+                    assetsToAppend = imageAssets.filter { seen.insert($0.id).inserted }
+                } else {
+                    assetsToAppend = imageAssets
+                }
+                self.assetQueue.append(contentsOf: assetsToAppend)
                 self.nextCursor = searchResult.nextPage
-                self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum && !imageAssets.isEmpty)
+                self.hasMoreAssets = searchResult.nextPage != nil || (enableShuffle && !isSharedAlbum && !assetsToAppend.isEmpty)
                 self.isLoadingAssets = false
                 print("SlideshowView: Loaded \(imageAssets.count) more assets, total queue: \(self.assetQueue.count)")
             }
