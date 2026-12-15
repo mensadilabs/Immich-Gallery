@@ -82,7 +82,7 @@ Email me at [21.biscuits_lyre@icloud.com](mailto:21.biscuits_lyre@icloud.com) an
 
 **Shifting Tiles**
 
-https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3
+[Watch the Shifting Tiles preview on the website](https://mensadilabs.github.io/Immich-Gallery/#preview-shifting-tiles)
 
 **Album Covers**
 
