@@ -230,7 +230,7 @@ struct ContentView: View {
                         }
 
                         if showMemoriesTab {
-                            MemoriesView(networkService: networkService, assetService: assetService)
+                            MemoriesView(networkService: networkService, assetService: assetService, authService: authService)
                                 .errorBoundary(context: "Memories Tab")
                                 .tabItem {
                                     Image(systemName: TabName.memories.iconName)
