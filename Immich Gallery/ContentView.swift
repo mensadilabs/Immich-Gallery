@@ -160,7 +160,9 @@ struct ContentView: View {
                         if showPhotosTab {
                             TimelineView(
                                 assetService: assetService,
-                                authService: authService
+                                authService: authService,
+                                showYearReviewAnnouncement: showMemoriesTab,
+                                openMemories: { selectedTab = TabName.memories.rawValue }
                             )
                             .errorBoundary(context: "Photos Tab")
                             .tabItem {
@@ -230,7 +232,7 @@ struct ContentView: View {
                         }
 
                         if showMemoriesTab {
-                            MemoriesView(networkService: networkService, assetService: assetService)
+                            MemoriesView(networkService: networkService, assetService: assetService, authService: authService)
                                 .errorBoundary(context: "Memories Tab")
                                 .tabItem {
                                     Image(systemName: TabName.memories.iconName)

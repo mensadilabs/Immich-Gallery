@@ -3,6 +3,7 @@ import SwiftUI
 struct MemoriesView: View {
     let networkService: NetworkService
     let assetService: AssetService
+    let authService: AuthenticationService
 
     @State private var memories: [ImmichMemory] = []
     @State private var savedMemories: [ImmichMemory] = []
@@ -16,9 +17,12 @@ struct MemoriesView: View {
     @State private var loadedDateKey: String?
     @State private var errorMessage: String?
     @State private var selectedMemory: ImmichMemory?
+    @State private var showingYearReview = false
+    @State private var yearReviewCardPhotos: [ImmichAsset] = []
     @State private var focusedMemoryID: String?
     @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
+    @FocusState private var isYearReviewFocused: Bool
 
     private var focusedMemory: ImmichMemory? {
         (memories + savedMemories).first { $0.id == focusedMemoryID } ?? memories.first ?? savedMemories.first
@@ -39,82 +43,32 @@ struct MemoriesView: View {
                 selectionID: focusedLocalMemory?.id ?? focusedMemory?.id
             )
 
-            if isLoading {
-                ProgressView("Loading memories...").scaleEffect(1.5)
-            } else if let errorMessage, localMemories.isEmpty && !isLoadingLocalMemories && localMemoryError == nil {
-                VStack(spacing: 20) {
-                    Image(systemName: "exclamationmark.triangle").font(.system(size: 60)).foregroundStyle(.orange)
-                    Text("Could Not Load Memories").font(.title.bold())
-                    Text(errorMessage).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button("Retry") { loadMemories() }.buttonStyle(.borderedProminent)
-                }
-                .padding(60)
-            } else {
-                ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        showcase
-                        localMemoriesRow
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("On This Day").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
-                            if memories.isEmpty {
-                                Text("No memories for today.")
-                                    .font(.title3).foregroundStyle(.secondary)
-                                    .padding(.horizontal, 80)
-                                    .padding(.vertical, 25)
-                            } else {
-                                ScrollView(.horizontal) {
-                                    LazyHStack(spacing: 32) {
-                                        ForEach(memories) { memory in
-                                            MemoryCard(memory: memory, assetService: assetService,
-                                                       size: CGSize(width: 380, height: 260),
-                                                       showsYearsAgo: true,
-                                                       shouldLoadImage: !isScrolling,
-                                                       onFocus: { focusedMemoryID = memory.id },
-                                                       onSelect: { selectedMemory = memory })
-                                        }
-                                    }
-                                    .padding(.horizontal, 80)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 18)
-                                }
-                                .focusSection()
-                            }
-                        }
-                        .padding(.top, 44)
-
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Favorite Memories").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
-                            if savedMemories.isEmpty {
-                                Text("Save memories in Immich to see them here.")
-                                    .font(.title3).foregroundStyle(.secondary)
-                                    .padding(.horizontal, 80)
-                                    .padding(.vertical, 25)
-                            } else {
-                                ScrollView(.horizontal) {
-                                    LazyHStack(spacing: 50) {
-                                        ForEach(savedMemories) { memory in
-                                            MemoryCard(memory: memory, assetService: assetService,
-                                                       size: CGSize(width: 800, height: 450),
-                                                       shouldLoadImage: !isScrolling,
-                                                       onFocus: { focusedMemoryID = memory.id },
-                                                       onSelect: { selectedMemory = memory })
-                                        }
-                                    }
-                                    .padding(.horizontal, 80)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 30)
-                                }
-                                .focusSection()
-                            }
-                        }
-                        .padding(.top, 38)
-                        .padding(.bottom, 80)
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    showcase
+                    yearReviewRow
+                    if isLoading {
+                        ProgressView("Loading memories...").padding(.horizontal, 80).padding(.top, 40)
+                    } else if let errorMessage {
+                        HStack(spacing: 24) {
+                            Text("Could not load memories: \(errorMessage)").font(.title3)
+                            Button("Retry") { loadMemories() }.buttonStyle(SettingsActionButtonStyle())
+                        }.padding(.horizontal, 80).padding(.top, 40)
                     }
-                }
-                .onScrollPhaseChange { _, phase, context in
-                    isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(during: phase, velocity: context.velocity)
+                    localMemoriesRow
+                    if !isLoading && errorMessage == nil {
+                        serverMemoriesRows
+                    }
+                    Color.clear.frame(height: 80)
                 }
             }
+            .onScrollPhaseChange { _, phase, context in
+                isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(during: phase, velocity: context.velocity)
+            }
+        }
+        .toolbar(.visible, for: .tabBar)
+        .fullScreenCover(isPresented: $showingYearReview) {
+            YearReviewView(assetService: assetService, authService: authService)
         }
         .fullScreenCover(item: $selectedMemory) { memory in
             SlideshowView(memoryAssets: memory.assets, sourceTitle: memory.title)
@@ -125,9 +79,117 @@ struct MemoriesView: View {
         .onAppear {
             if (!hasLoaded || loadedDateKey != MemoryService.todayQuery()) && !isLoading { loadMemories() }
         }
+        .task {
+            guard yearReviewCardPhotos.isEmpty else { return }
+            let options = RandomAssetSearchOptions(assetType: .image, isAllPhotos: true, limit: 6)
+            if let result = try? await assetService.fetchRandomAssets(options: options), !Task.isCancelled {
+                yearReviewCardPhotos = YearReviewBuilder.collagePhotos(from: result.assets, limit: 6)
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if loadedDateKey != MemoryService.todayQuery() && !isLoading { loadMemories() }
         }
+    }
+
+    private var serverMemoriesRows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("On This Day").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
+                if memories.isEmpty {
+                    Text("No memories for today.")
+                        .font(.title3).foregroundStyle(.secondary)
+                        .padding(.horizontal, 80)
+                        .padding(.vertical, 25)
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 32) {
+                            ForEach(memories) { memory in
+                                MemoryCard(memory: memory, assetService: assetService,
+                                           size: CGSize(width: 380, height: 260),
+                                           showsYearsAgo: true,
+                                           shouldLoadImage: !isScrolling,
+                                           onFocus: { focusedMemoryID = memory.id },
+                                           onSelect: { selectedMemory = memory })
+                            }
+                        }
+                        .padding(.horizontal, 80)
+                        .padding(.top, 8)
+                        .padding(.bottom, 18)
+                    }
+                    .focusSection()
+                }
+            }
+            .padding(.top, 44)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Favorite Memories").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
+                if savedMemories.isEmpty {
+                    Text("Save memories in Immich to see them here.")
+                        .font(.title3).foregroundStyle(.secondary)
+                        .padding(.horizontal, 80)
+                        .padding(.vertical, 25)
+                } else {
+                    ScrollView(.horizontal) {
+                        LazyHStack(spacing: 50) {
+                            ForEach(savedMemories) { memory in
+                                MemoryCard(memory: memory, assetService: assetService,
+                                           size: CGSize(width: 800, height: 450),
+                                           shouldLoadImage: !isScrolling,
+                                           onFocus: { focusedMemoryID = memory.id },
+                                           onSelect: { selectedMemory = memory })
+                            }
+                        }
+                        .padding(.horizontal, 80)
+                        .padding(.top, 8)
+                        .padding(.bottom, 30)
+                    }
+                    .focusSection()
+                }
+            }
+            .padding(.top, 38)
+        }
+    }
+
+    private var yearReviewRow: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Your Year").font(.system(size: 36, weight: .semibold))
+            Button { focusedMemoryID = nil; showingYearReview = true } label: {
+                ZStack(alignment: .bottomLeading) {
+                    Color(red: 0.12, green: 0.18, blue: 0.16)
+                    HStack(spacing: 3) {
+                        ForEach(yearReviewCardPhotos) { asset in
+                            YearReviewCardPhoto(asset: asset, assetService: assetService)
+                        }
+                    }
+                    .frame(width: 560, height: 315)
+                    .clipped()
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.55),
+                        .init(color: .black.opacity(0.72), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your Year in Review").font(.system(size: 38, weight: .bold))
+                        Text("A little story, made from your memories")
+                            .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+                    }
+                    .foregroundStyle(.white)
+                    .shadow(radius: 4)
+                    .padding(22)
+                }
+                .frame(width: 560, height: 315)
+            }
+            .frame(width: 560, height: 315)
+            .buttonStyle(.card)
+            .accessibilityIdentifier("yearReviewCard")
+            .onChange(of: isYearReviewFocused) { _, focused in if focused { focusedMemoryID = nil } }
+            .focused($isYearReviewFocused)
+        }
+        .padding(.horizontal, 80)
+        .padding(.top, 36)
+        // Span the viewport so entering from any tab-bar position reaches this
+        // first section instead of a horizontally aligned card farther down.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusSection()
     }
 
     private var localMemoriesRow: some View {
@@ -164,7 +226,7 @@ struct MemoriesView: View {
     private var showcase: some View {
         Color.clear
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in length * 0.6 }
+            .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in length * 0.35 }
             .onScrollVisibilityChange { isVisible in
                 withAnimation(.easeInOut(duration: 0.35)) {
                     isBackgroundBlurred = !isVisible
@@ -216,6 +278,32 @@ struct MemoriesView: View {
                     isLoading = false
                 }
             }
+        }
+    }
+}
+
+private struct YearReviewCardPhoto: View {
+    let asset: ImmichAsset
+    let assetService: AssetService
+    @State private var image: UIImage?
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.white.opacity(0.08)
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                }
+            }
+        }
+        .task(id: asset.id) {
+            await ThumbnailLoadGate.shared.acquire()
+            if !Task.isCancelled {
+                let loaded = try? await assetService.loadImage(assetId: asset.id, size: "thumbnail")
+                if !Task.isCancelled { image = loaded }
+            }
+            await ThumbnailLoadGate.shared.release()
         }
     }
 }
