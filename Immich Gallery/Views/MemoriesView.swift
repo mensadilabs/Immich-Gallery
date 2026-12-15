@@ -19,6 +19,11 @@ struct MemoriesView: View {
     @State private var focusedMemoryID: String?
     @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
+    @Namespace private var memoryFocusScope
+
+    private var firstMemoryID: String? {
+        localMemories.first?.id ?? memories.first?.id ?? savedMemories.first?.id
+    }
 
     private var focusedMemory: ImmichMemory? {
         (memories + savedMemories).first { $0.id == focusedMemoryID } ?? memories.first ?? savedMemories.first
@@ -71,6 +76,7 @@ struct MemoriesView: View {
                                                        shouldLoadImage: !isScrolling,
                                                        onFocus: { focusedMemoryID = memory.id },
                                                        onSelect: { selectedMemory = memory })
+                                                .prefersDefaultFocus(focusedMemoryID == nil && firstMemoryID == memory.id, in: memoryFocusScope)
                                         }
                                     }
                                     .padding(.horizontal, 80)
@@ -98,6 +104,7 @@ struct MemoriesView: View {
                                                        shouldLoadImage: !isScrolling,
                                                        onFocus: { focusedMemoryID = memory.id },
                                                        onSelect: { selectedMemory = memory })
+                                                .prefersDefaultFocus(focusedMemoryID == nil && firstMemoryID == memory.id, in: memoryFocusScope)
                                         }
                                     }
                                     .padding(.horizontal, 80)
@@ -116,6 +123,8 @@ struct MemoriesView: View {
                 }
             }
         }
+        .focusScope(memoryFocusScope)
+        .toolbar(.visible, for: .tabBar)
         .fullScreenCover(item: $selectedMemory) { memory in
             SlideshowView(memoryAssets: memory.assets, sourceTitle: memory.title)
         }
@@ -151,6 +160,7 @@ struct MemoriesView: View {
                                             shouldLoadImage: !isScrolling,
                                             onFocus: { focusedMemoryID = memory.id },
                                             onSelect: { selectedLocalMemory = memory })
+                                .prefersDefaultFocus(focusedMemoryID == nil && firstMemoryID == memory.id, in: memoryFocusScope)
                         }
                     }
                     .padding(.horizontal, 80).padding(.top, 8).padding(.bottom, 18)
@@ -164,7 +174,7 @@ struct MemoriesView: View {
     private var showcase: some View {
         Color.clear
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in length * 0.6 }
+            .containerRelativeFrame(.vertical, alignment: .topLeading) { length, _ in length * 0.35 }
             .onScrollVisibilityChange { isVisible in
                 withAnimation(.easeInOut(duration: 0.35)) {
                     isBackgroundBlurred = !isVisible

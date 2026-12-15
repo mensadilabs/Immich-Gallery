@@ -128,7 +128,7 @@ struct ExploreView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .focusSection()
                         .containerRelativeFrame(.vertical, alignment: .topLeading) {
-                            length, _ in length * 0.6
+                            length, _ in length * 0.50
                         }
                         .onScrollVisibilityChange { isVisible in
                             withAnimation(.easeInOut(duration: 0.35)) {
@@ -179,6 +179,7 @@ struct ExploreView: View {
                 //                )
             }
         }
+        .toolbar(.visible, for: .tabBar)
         .fullScreenCover(isPresented: $showingStats) {
             StatsView(statsService: createStatsService())
         }
