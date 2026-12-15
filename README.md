@@ -76,17 +76,13 @@ Email me at [21.biscuits_lyre@icloud.com](mailto:21.biscuits_lyre@icloud.com) an
 
 ### What you get
 
-**Photo Wall**
+Watch the slideshow previews:
 
-https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3
-
-**Photo Shuffle**
-
-https://github.com/user-attachments/assets/98458d38-06c9-448c-8d5c-62eeb8f549d9
-
-**Album Covers**
-
-https://github.com/user-attachments/assets/10dc77c6-24d6-451a-b622-589aaa544229
+- [Photo Wall](videos/photo-wall.mov)
+- [Photo Shuffle](https://github.com/user-attachments/assets/98458d38-06c9-448c-8d5c-62eeb8f549d9)
+- [Album Covers](videos/album-covers.mov)
+- [Immersive](videos/immersive.mov)
+- [Origami](videos/origami.mov)
 
 
 ## Private by Design
