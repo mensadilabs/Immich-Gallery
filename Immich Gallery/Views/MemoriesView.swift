@@ -6,6 +6,11 @@ struct MemoriesView: View {
 
     @State private var memories: [ImmichMemory] = []
     @State private var savedMemories: [ImmichMemory] = []
+    @State private var localMemories: [LocalMemory] = []
+    @State private var localMemoryError: String?
+    @State private var isLoadingLocalMemories = false
+    @State private var localMemoryTask: Task<Void, Never>?
+    @State private var selectedLocalMemory: LocalMemory?
     @State private var isLoading = false
     @State private var hasLoaded = false
     @State private var loadedDateKey: String?
@@ -19,20 +24,24 @@ struct MemoriesView: View {
         (memories + savedMemories).first { $0.id == focusedMemoryID } ?? memories.first ?? savedMemories.first
     }
 
+    private var focusedLocalMemory: LocalMemory? {
+        localMemories.first { $0.id == focusedMemoryID }
+    }
+
     var body: some View {
         ZStack {
             ShowcaseBackground(
-                selectedItem: focusedMemory?.coverAsset.map { ExploreAsset(asset: $0) },
+                selectedItem: (focusedLocalMemory?.coverAsset ?? focusedMemory?.coverAsset).map { ExploreAsset(asset: $0) },
                 assetService: assetService,
                 isBlurred: isBackgroundBlurred,
                 searchLocationAlternatives: false,
-                portraitCompanionAssets: focusedMemory?.assets ?? [],
-                selectionID: focusedMemory?.id
+                portraitCompanionAssets: focusedLocalMemory?.assets ?? focusedMemory?.assets ?? [],
+                selectionID: focusedLocalMemory?.id ?? focusedMemory?.id
             )
 
             if isLoading {
                 ProgressView("Loading memories...").scaleEffect(1.5)
-            } else if let errorMessage {
+            } else if let errorMessage, localMemories.isEmpty && !isLoadingLocalMemories && localMemoryError == nil {
                 VStack(spacing: 20) {
                     Image(systemName: "exclamationmark.triangle").font(.system(size: 60)).foregroundStyle(.orange)
                     Text("Could Not Load Memories").font(.title.bold())
@@ -40,15 +49,11 @@ struct MemoriesView: View {
                     Button("Retry") { loadMemories() }.buttonStyle(.borderedProminent)
                 }
                 .padding(60)
-            } else if memories.isEmpty && savedMemories.isEmpty {
-                ReloadableEmptyStateView(
-                    icon: "sparkles.rectangle.stack", title: "No Memories Found",
-                    message: "Today's memories and saved memories will appear here", onReload: loadMemories
-                )
             } else {
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         showcase
+                        localMemoriesRow
                         VStack(alignment: .leading, spacing: 4) {
                             Text("On This Day").font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
                             if memories.isEmpty {
@@ -114,12 +119,46 @@ struct MemoriesView: View {
         .fullScreenCover(item: $selectedMemory) { memory in
             SlideshowView(memoryAssets: memory.assets, sourceTitle: memory.title)
         }
+        .fullScreenCover(item: $selectedLocalMemory) { memory in
+            SlideshowView(memoryAssets: memory.assets, sourceTitle: memory.title)
+        }
         .onAppear {
             if (!hasLoaded || loadedDateKey != MemoryService.todayQuery()) && !isLoading { loadMemories() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if loadedDateKey != MemoryService.todayQuery() && !isLoading { loadMemories() }
         }
+    }
+
+    private var localMemoriesRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Recent Moments · Experiment")
+                .font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
+            if isLoadingLocalMemories {
+                ProgressView("Finding moments from the last three months…")
+                    .padding(.horizontal, 80).padding(.vertical, 25)
+            } else if let localMemoryError {
+                Text("Could not find recent moments: \(localMemoryError)")
+                    .font(.title3).foregroundStyle(.secondary).padding(.horizontal, 80).padding(.vertical, 25)
+            } else if localMemories.isEmpty {
+                Text("No moments with five photos of the same person and place were found.")
+                    .font(.title3).foregroundStyle(.secondary).padding(.horizontal, 80).padding(.vertical, 25)
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 32) {
+                        ForEach(localMemories) { memory in
+                            LocalMemoryCard(memory: memory, assetService: assetService,
+                                            shouldLoadImage: !isScrolling,
+                                            onFocus: { focusedMemoryID = memory.id },
+                                            onSelect: { selectedLocalMemory = memory })
+                        }
+                    }
+                    .padding(.horizontal, 80).padding(.top, 8).padding(.bottom, 18)
+                }
+                .focusSection()
+            }
+        }
+        .padding(.top, 44)
     }
 
     private var showcase: some View {
@@ -139,6 +178,25 @@ struct MemoriesView: View {
         isLoading = true
         errorMessage = nil
         let dateKey = MemoryService.todayQuery()
+        localMemoryTask?.cancel()
+        isLoadingLocalMemories = true
+        localMemoryError = nil
+        localMemoryTask = Task {
+            do {
+                let result = try await LocalMemoryService(assetService: assetService).fetch()
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    localMemories = result
+                    isLoadingLocalMemories = false
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    localMemoryError = error.localizedDescription
+                    isLoadingLocalMemories = false
+                }
+            }
+        }
         Task {
             do {
                 let service = MemoryService(networkService: networkService)
@@ -159,6 +217,46 @@ struct MemoriesView: View {
                 }
             }
         }
+    }
+}
+
+private struct LocalMemoryCard: View {
+    let memory: LocalMemory
+    let assetService: AssetService
+    let shouldLoadImage: Bool
+    let onFocus: () -> Void
+    let onSelect: () -> Void
+    @FocusState private var isFocused: Bool
+    @State private var image: UIImage?
+    private let size = CGSize(width: 560, height: 315)
+
+    var body: some View {
+        Button(action: onSelect) {
+            ZStack(alignment: .bottomLeading) {
+                Color.gray.opacity(0.35)
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: size.width, height: size.height).clipped()
+                }
+                LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(memory.title).font(.system(size: 30, weight: .bold)).lineLimit(2)
+                    Text("\(memory.subtitle) · \(memory.assets.count) photos")
+                        .font(.system(size: 23, weight: .medium))
+                }
+                .foregroundStyle(.white).shadow(radius: 4).padding(22)
+            }
+            .frame(width: size.width, height: size.height)
+        }
+        .frame(width: size.width, height: size.height)
+        .buttonStyle(.card)
+        .focused($isFocused)
+        .onChange(of: isFocused) { _, focused in if focused { onFocus() } }
+        .task(id: "\(memory.id)-\(shouldLoadImage)") {
+            guard shouldLoadImage, image == nil, let cover = memory.coverAsset else { return }
+            image = try? await assetService.loadImage(assetId: cover.id, size: "preview")
+        }
+        .accessibilityLabel("\(memory.title), \(memory.subtitle), \(memory.assets.count) photos")
     }
 }
 
