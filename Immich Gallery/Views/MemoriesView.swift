@@ -161,27 +161,24 @@ struct MemoriesView: View {
                             YearReviewCardPhoto(asset: asset, assetService: assetService)
                         }
                     }
-                    .frame(width: 560, height: 260)
+                    .frame(width: 560, height: 315)
                     .clipped()
-                    LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.85)],
-                                   startPoint: .top, endPoint: .bottom)
-                    Rectangle()
-                        .fill(Color(red: 0.71, green: 0.61, blue: 0.43))
-                        .frame(width: 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0.55),
+                        .init(color: .black.opacity(0.72), location: 1)
+                    ], startPoint: .top, endPoint: .bottom)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("\(YearReviewBuilder.reviewCalendar().component(.year, from: Date()).formatted(.number.grouping(.never))) SO FAR")
-                            .font(.system(size: 23, weight: .bold)).tracking(3)
                         Text("Your Year in Review").font(.system(size: 38, weight: .bold))
                         Text("A little story, made from your memories")
                             .font(.system(size: 22, weight: .medium)).foregroundStyle(.white.opacity(0.85))
                     }
-                    .padding(28)
+                    .foregroundStyle(.white)
+                    .shadow(radius: 4)
+                    .padding(22)
                 }
-                .foregroundStyle(.white)
-                .frame(width: 560, height: 260)
+                .frame(width: 560, height: 315)
             }
-            .frame(width: 560, height: 260)
+            .frame(width: 560, height: 315)
             .buttonStyle(.card)
             .accessibilityIdentifier("yearReviewCard")
             .onChange(of: isYearReviewFocused) { _, focused in if focused { focusedMemoryID = nil } }

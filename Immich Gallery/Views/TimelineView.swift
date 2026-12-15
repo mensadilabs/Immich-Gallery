@@ -60,8 +60,11 @@ struct TimelineView: View {
 
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
+    var showYearReviewAnnouncement = false
+    var openMemories: () -> Void = {}
     @Environment(\.locale) private var locale
     @AppStorage(UserDefaultsKeys.allPhotosSortOrder) private var allPhotosSortOrder = "desc"
+    @AppStorage(UserDefaultsKeys.yearReviewAnnouncementDismissed) private var yearReviewAnnouncementDismissed = false
 
     @State private var buckets: [TimelineBucket] = []
     @State private var bucketAssets: [String: [ImmichAsset]] = [:]
@@ -99,6 +102,10 @@ struct TimelineView: View {
 
     private var columns: [GridItem] {
         Array(repeating: GridItem(.fixed(tileWidth), spacing: gridSpacing), count: columnCount)
+    }
+
+    private var shouldShowYearReviewAnnouncement: Bool {
+        showYearReviewAnnouncement && !yearReviewAnnouncementDismissed
     }
 
     private var hasMetadataFilter: Bool {
@@ -205,6 +212,9 @@ struct TimelineView: View {
                     VStack(spacing: 18) {
                         filterAndSortToolbar
                             .padding(.horizontal, 72)
+                        if shouldShowYearReviewAnnouncement {
+                            yearReviewAnnouncement.padding(.horizontal, 72)
+                        }
                         Spacer()
                         VStack {
                             Image(systemName: "exclamationmark.triangle")
@@ -227,6 +237,9 @@ struct TimelineView: View {
                     VStack(spacing: 18) {
                         filterAndSortToolbar
                             .padding(.horizontal, 72)
+                        if shouldShowYearReviewAnnouncement {
+                            yearReviewAnnouncement.padding(.horizontal, 72)
+                        }
                         Spacer()
                         VStack {
                             Image(systemName: emptyStateIconName)
@@ -451,6 +464,11 @@ struct TimelineView: View {
 
         return ScrollViewReader { proxy in
             ScrollView {
+                if shouldShowYearReviewAnnouncement {
+                    yearReviewAnnouncement
+                        .padding(.horizontal, 72)
+                        .padding(.top, 24)
+                }
                 if let firstSection = sections.first {
                     timelineHeader(for: firstSection.bucket)
                         .padding(.horizontal, 72)
@@ -520,6 +538,43 @@ struct TimelineView: View {
                 loadNextAssetPage()
             }
         }
+    }
+
+    private var yearReviewAnnouncement: some View {
+        HStack(spacing: 24) {
+            Image(systemName: "sparkles.rectangle.stack.fill")
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundStyle(Color(red: 0.88, green: 0.74, blue: 0.54))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Your year, in memories")
+                    .font(.system(size: 32, weight: .bold))
+                Text("See your Year in Review in the Memories tab.")
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer(minLength: 24)
+            Button("Open Memories") {
+                yearReviewAnnouncementDismissed = true
+                openMemories()
+            }
+            .accessibilityIdentifier("openYearReviewMemories")
+            Button("Dismiss") {
+                yearReviewAnnouncementDismissed = true
+            }
+            .accessibilityIdentifier("dismissYearReviewAnnouncement")
+        }
+        .font(.system(size: 25, weight: .semibold))
+        .foregroundStyle(.white)
+        .buttonStyle(SettingsActionButtonStyle())
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.15, green: 0.21, blue: 0.19), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12), lineWidth: 1)
+        }
+        .accessibilityIdentifier("yearReviewAnnouncement")
+        .focusSection()
     }
 
     private func timelineHeader(for bucket: TimelineBucket) -> some View {
