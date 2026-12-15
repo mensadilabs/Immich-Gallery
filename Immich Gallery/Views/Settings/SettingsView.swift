@@ -545,10 +545,10 @@ struct SettingsView: View {
                             AnyView(VStack(alignment: .leading, spacing: 12) {
                                 SettingsRow(
                                     icon: "play.rectangle",
-                                    title: "Original Video Only (Experimental)",
+                                    title: "Play Original Video Only",
                                     subtitle: "Play original videos only. When off, prefer transcoded video with original fallback.",
                                     content: AnyView(
-                                        Toggle("Original Video Only (Experimental)", isOn: Binding(
+                                        Toggle("Play Original Video Only", isOn: Binding(
                                             get: { videoPlaybackMode == VideoPlaybackMode.originalOnly.rawValue },
                                             set: { videoPlaybackMode = ($0 ? VideoPlaybackMode.originalOnly : .preferTranscoded).rawValue }
                                         ))
