@@ -78,7 +78,7 @@ Email me at [21.biscuits_lyre@icloud.com](mailto:21.biscuits_lyre@icloud.com) an
 
 **Photo Wall**
 
-[Watch the Photo Wall preview](videos/photo-wall.mov)
+[Watch the Photo Wall preview on the website](https://mensadilabs.github.io/Immich-Gallery/#preview-photo-wall)
 
 **Shifting Tiles**
 
@@ -86,15 +86,15 @@ https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3
 
 **Album Covers**
 
-[Watch the Album Covers preview](videos/album-covers.mov)
+[Watch the Album Covers preview on the website](https://mensadilabs.github.io/Immich-Gallery/#preview-album-covers)
 
 **Immersive**
 
-[Watch the Immersive preview](videos/immersive.mov)
+[Watch the Immersive preview on the website](https://mensadilabs.github.io/Immich-Gallery/#preview-immersive)
 
 **Origami**
 
-[Watch the Origami preview](videos/origami.mov)
+[Watch the Origami preview on the website](https://mensadilabs.github.io/Immich-Gallery/#preview-origami)
 
 
 ## Private by Design
