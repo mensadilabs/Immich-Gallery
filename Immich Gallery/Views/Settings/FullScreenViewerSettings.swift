@@ -32,11 +32,8 @@ struct FullScreenViewerSettings: View {
                 title: "People",
                 subtitle: "Show the names of people in the photo.",
                 content: AnyView(
-                    Picker("People", selection: $showPeopleOverlay) {
-                        Text("Show").tag(true)
-                        Text("Hide").tag(false)
-                    }
-                    .pickerStyle(.menu)
+                    Toggle("People", isOn: $showPeopleOverlay)
+                    .labelsHidden()
                     .frame(width: 300, alignment: .trailing)
                 ),
                 isOn: showPeopleOverlay
@@ -63,11 +60,8 @@ struct FullScreenViewerSettings: View {
                 title: "Location",
                 subtitle: "Show the photo's location (city, state, country).",
                 content: AnyView(
-                    Picker("Location", selection: $showLocationOverlay) {
-                        Text("Show").tag(true)
-                        Text("Hide").tag(false)
-                    }
-                    .pickerStyle(.menu)
+                    Toggle("Location", isOn: $showLocationOverlay)
+                    .labelsHidden()
                     .frame(width: 300, alignment: .trailing)
                 ),
                 isOn: showLocationOverlay
