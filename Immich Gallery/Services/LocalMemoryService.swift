@@ -27,12 +27,12 @@ enum LocalMemoryBuilder {
         let date: Date
         let localDate: Date
         let period: String
-        let location: String
+        let location: String?
         let people: [Person]
     }
 
     static func build(assets: [ImmichAsset], now: Date = Date(), calendar: Calendar = .current) -> [LocalMemory] {
-        guard let start = calendar.date(byAdding: .month, value: -3, to: now) else { return [] }
+        guard let start = calendar.date(byAdding: .month, value: -1, to: now) else { return [] }
         let iso = ISO8601DateFormatter()
         let localFormatter = DateFormatter()
         localFormatter.locale = Locale(identifier: "en_US_POSIX")
@@ -72,8 +72,8 @@ enum LocalMemoryBuilder {
         for asset in assets {
             guard asset.type == .image, !asset.isTrashed, seen.insert(asset.id).inserted,
                   let date = parseInstant(asset.fileCreatedAt), date >= start, date <= now,
-                  let localDate = parseLocal(asset.localDateTime),
-                  let location = clean(asset.exifInfo?.city) ?? clean(asset.exifInfo?.state) ?? clean(asset.exifInfo?.country) else { continue }
+                  let localDate = parseLocal(asset.localDateTime) else { continue }
+            let location = clean(asset.exifInfo?.city) ?? clean(asset.exifInfo?.state) ?? clean(asset.exifInfo?.country)
             let people = asset.people.filter { !$0.isHidden && clean($0.name) != nil }
                 .sorted { $0.id < $1.id }
             guard !people.isEmpty else { continue }
@@ -81,7 +81,7 @@ enum LocalMemoryBuilder {
             let day = String(asset.localDateTime.prefix(10))
             let candidate = Candidate(asset: asset, date: date, localDate: localDate, period: timeOfDay, location: location, people: people)
             for person in people {
-                let key = GroupKey(day: day, period: timeOfDay, location: location.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current), personID: person.id)
+                let key = GroupKey(day: day, period: timeOfDay, location: location?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) ?? "", personID: person.id)
                 groups[key, default: []].append(candidate)
             }
         }
@@ -124,7 +124,8 @@ enum LocalMemoryBuilder {
             }
             localFormatter.dateFormat = "EEEE"
             let weekday = localFormatter.string(from: first.localDate)
-            let title = "\(weekday) \(first.period) with \(person) in \(first.location)"
+            let locationSuffix = first.location.map { " in \($0)" } ?? ""
+            let title = "\(weekday) \(first.period) with \(person)\(locationSuffix)"
             let identifier = [key.day, key.period, key.location, key.personID].joined(separator: "|")
             result.append(LocalMemory(id: "local|\(identifier)", title: title, date: first.date, assets: candidates.map(\.asset)))
             used.formUnion(candidates.map { $0.asset.id })
@@ -137,7 +138,7 @@ struct LocalMemoryService {
     let assetService: AssetService
 
     func fetch(now: Date = Date(), calendar: Calendar = .current) async throws -> [LocalMemory] {
-        guard let start = calendar.date(byAdding: .month, value: -3, to: now) else { return [] }
+        guard let start = calendar.date(byAdding: .month, value: -1, to: now) else { return [] }
         var cursor: String?
         var seenCursors = Set<String>()
         var assets: [ImmichAsset] = []

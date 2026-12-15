@@ -47,13 +47,29 @@ struct LocalMemoryTests {
 
     @Test func excludesOutsideRangeAndIncompleteMetadata() throws {
         var photos = try (0..<4).map { try asset("valid-\($0)") }
-        photos += [try asset("old", date: "2026-03-15T11:59:59Z"),
+        photos += [try asset("old", date: "2026-05-15T11:59:59Z"),
                    try asset("future", date: "2026-06-16T14:00:00Z"),
                    try asset("no-place", city: nil), try asset("no-person", people: []),
                    try asset("hidden", people: [("p", "Alex", true)]),
                    try asset("video", type: "VIDEO"), try asset("other-city", city: "Rome"),
                    try asset("morning", date: "2026-06-12T10:00:00Z")]
         #expect(LocalMemoryBuilder.build(assets: photos, now: now, calendar: calendar).isEmpty)
+    }
+
+    @Test func createsLocationlessMomentWithoutInventingAPlace() throws {
+        let photos = try (0..<5).map { try asset("\($0)", city: nil) }
+        let memories = LocalMemoryBuilder.build(assets: photos, now: now, calendar: calendar)
+        #expect(memories.count == 1)
+        #expect(memories[0].title == "Friday afternoon with Alex")
+        #expect(memories[0].assets.count == 5)
+    }
+
+    @Test func oneMonthBoundaryIsInclusive() throws {
+        let inside = try (0..<5).map { try asset("inside-\($0)", date: "2026-05-15T12:00:00Z", city: nil) }
+        let outside = try (0..<5).map { try asset("outside-\($0)", date: "2026-05-15T11:59:59Z", city: nil) }
+        let memories = LocalMemoryBuilder.build(assets: inside + outside, now: now, calendar: calendar)
+        #expect(memories.count == 1)
+        #expect(Set(memories[0].assets.map(\.id)) == Set(inside.map(\.id)))
     }
 
     @Test func localTimeDeterminesDayAndPeriodAndCommonPeopleAreDeduplicated() throws {

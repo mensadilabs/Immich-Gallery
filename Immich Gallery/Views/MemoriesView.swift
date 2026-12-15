@@ -135,13 +135,13 @@ struct MemoriesView: View {
             Text("Recent Moments · Experiment")
                 .font(.system(size: 36, weight: .semibold)).padding(.horizontal, 80)
             if isLoadingLocalMemories {
-                ProgressView("Finding moments from the last three months…")
+                ProgressView("Finding moments from the last month…")
                     .padding(.horizontal, 80).padding(.vertical, 25)
             } else if let localMemoryError {
                 Text("Could not find recent moments: \(localMemoryError)")
                     .font(.title3).foregroundStyle(.secondary).padding(.horizontal, 80).padding(.vertical, 25)
             } else if localMemories.isEmpty {
-                Text("No moments with five photos of the same person and place were found.")
+                Text("No moments with five photos of the same person were found in the last month.")
                     .font(.title3).foregroundStyle(.secondary).padding(.horizontal, 80).padding(.vertical, 25)
             } else {
                 ScrollView(.horizontal) {
