@@ -2441,6 +2441,16 @@
         }
       }
     },
+    "Metallic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metallisch"
+          }
+        }
+      }
+    },
     "Midnight": {
       "localizations": {
         "de": {

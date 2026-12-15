@@ -13,6 +13,7 @@ enum AppBackgroundStyle: String, CaseIterable {
     case forest
     case sunset
     case graphite
+    case metallic
 
     var displayName: String {
         switch self {
@@ -21,6 +22,7 @@ enum AppBackgroundStyle: String, CaseIterable {
         case .forest: return "Forest"
         case .sunset: return "Sunset"
         case .graphite: return "Graphite"
+        case .metallic: return "Metallic"
         }
     }
 
@@ -56,6 +58,8 @@ enum AppBackgroundStyle: String, CaseIterable {
                 Color(red: 42/255, green: 47/255, blue: 54/255),
                 Color(red: 58/255, green: 64/255, blue: 72/255)
             ]
+        case .metallic:
+            return [.black, .black, .black]
         }
     }
 }
@@ -69,11 +73,28 @@ struct SharedGradientBackground: View {
     }
 
     var body: some View {
-        LinearGradient(
-            gradient: Gradient(colors: selectedStyle.gradientColors),
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        AppBackground(style: selectedStyle)
+    }
+}
+
+private struct AppBackground: View {
+    let style: AppBackgroundStyle
+
+    var body: some View {
+        Group {
+            if style == .metallic {
+                ZStack {
+                    Color.black
+                    PlusCardBackground(cornerRadius: 0, showsBorder: false)
+                }
+            } else {
+                LinearGradient(
+                    gradient: Gradient(colors: style.gradientColors),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            }
+        }
         .ignoresSafeArea()
     }
 }
@@ -125,19 +146,8 @@ struct ColorSelectionButtonStyle: ButtonStyle {
 }
 
 struct SharedOpaqueBackground: View {
-    @AppStorage(UserDefaultsKeys.appBackgroundStyle) private var appBackgroundStyle = AppBackgroundStyle.graphite.rawValue
-
-    private var selectedStyle: AppBackgroundStyle {
-        AppBackgroundStyle(rawValue: appBackgroundStyle) ?? .graphite
-    }
-
     var body: some View {
-        LinearGradient(
-            gradient: Gradient(colors: selectedStyle.gradientColors),
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .ignoresSafeArea()
+        SharedGradientBackground()
     }
 }
 
