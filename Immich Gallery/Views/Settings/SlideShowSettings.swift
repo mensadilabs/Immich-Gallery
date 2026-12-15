@@ -142,11 +142,8 @@ struct SlideshowSettings: View {
                 title: "Shuffle Images (beta)",
                 subtitle: "Randomly shuffle image order during slideshow (This uses `/search/random` endpoint. Does not work when viewing an album that is shared-in. To my knowledge, this is a limitation of Immich random endpoint. If you disagree, open a GH issue with details.) ",
                 content: AnyView(
-                    Picker("Shuffle Images", selection: $enableShuffle) {
-                        Text("Off").tag(false)
-                        Text("On").tag(true)
-                    }
-                    .pickerStyle(.menu)
+                    Toggle("Shuffle Images", isOn: $enableShuffle)
+                    .labelsHidden()
                     .frame(width: 300, alignment: .trailing)
                 ),
                 isOn: enableShuffle

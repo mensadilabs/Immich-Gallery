@@ -436,16 +436,17 @@ struct SettingsView: View {
                                     )
                                     SettingsRow(
                                         icon: "photo.on.rectangle",
-                                        title: "Lockup Thumbnails",
-                                        subtitle: "Choose whether album, people, tag, and folder cards use the current cover or a random matching asset.",
+                                        title: "Random Lockup Thumbnails",
+                                        subtitle: "Use a random matching asset instead of the current cover for album, people, tag, and folder cards.",
                                         content: AnyView(
-                                            Picker("Lockup Thumbnails", selection: $lockupThumbnailMode) {
-                                                Text("Current").tag(LockupThumbnailMode.current.rawValue)
-                                                Text("Random").tag(LockupThumbnailMode.random.rawValue)
-                                            }
-                                                .pickerStyle(.menu)
-                                                .frame(width: 300, alignment: .trailing)
-                                        )
+                                            Toggle("Random Lockup Thumbnails", isOn: Binding(
+                                                get: { lockupThumbnailMode == LockupThumbnailMode.random.rawValue },
+                                                set: { lockupThumbnailMode = ($0 ? LockupThumbnailMode.random : .current).rawValue }
+                                            ))
+                                            .labelsHidden()
+                                            .frame(width: 300, alignment: .trailing)
+                                        ),
+                                        isOn: lockupThumbnailMode == LockupThumbnailMode.random.rawValue
                                     )
 
                                     SettingsRow(
@@ -525,11 +526,8 @@ struct SettingsView: View {
                                         title: "Reverse Fullscreen Left/Right",
                                         subtitle: "Flip horizontal navigation in the fullscreen image viewer.",
                                         content: AnyView(
-                                            Picker("Reverse Fullscreen Left/Right", selection: $reverseFullscreenHorizontalNavigation) {
-                                                Text("Off").tag(false)
-                                                Text("On").tag(true)
-                                            }
-                                            .pickerStyle(.menu)
+                                            Toggle("Reverse Fullscreen Left/Right", isOn: $reverseFullscreenHorizontalNavigation)
+                                            .labelsHidden()
                                             .frame(width: 300, alignment: .trailing)
                                         ),
                                         isOn: reverseFullscreenHorizontalNavigation
@@ -547,20 +545,17 @@ struct SettingsView: View {
                             AnyView(VStack(alignment: .leading, spacing: 12) {
                                 SettingsRow(
                                     icon: "play.rectangle",
-                                    title: "Video Source",
-                                    subtitle: "Prefer transcoded uses the original when no transcode is available.",
+                                    title: "Play Original Video Only",
+                                    subtitle: "Play original videos only. When off, prefer transcoded video with original fallback.",
                                     content: AnyView(
-                                        Picker("Video Source", selection: Binding(
-                                            get: { VideoPlaybackMode(rawValue: videoPlaybackMode) ?? .preferTranscoded },
-                                            set: { videoPlaybackMode = $0.rawValue }
-                                        )) {
-                                            ForEach(VideoPlaybackMode.allCases, id: \.self) { mode in
-                                                Text(LocalizedStringKey(mode.displayName)).tag(mode)
-                                            }
-                                        }
-                                        .pickerStyle(.menu)
-                                        .frame(width: 350, alignment: .trailing)
-                                    )
+                                        Toggle("Play Original Video Only", isOn: Binding(
+                                            get: { videoPlaybackMode == VideoPlaybackMode.originalOnly.rawValue },
+                                            set: { videoPlaybackMode = ($0 ? VideoPlaybackMode.originalOnly : .preferTranscoded).rawValue }
+                                        ))
+                                        .labelsHidden()
+                                        .frame(width: 300, alignment: .trailing)
+                                    ),
+                                    isOn: videoPlaybackMode == VideoPlaybackMode.originalOnly.rawValue
                                 )
                                 if VideoPlaybackMode(rawValue: videoPlaybackMode) == .originalOnly {
                                     InformationalBanner(
@@ -573,11 +568,8 @@ struct SettingsView: View {
                                     title: "Loop Videos",
                                     subtitle: "Restart videos from the beginning when they finish.",
                                     content: AnyView(
-                                        Picker("Loop Videos", selection: $loopVideos) {
-                                            Text("Off").tag(false)
-                                            Text("On").tag(true)
-                                        }
-                                        .pickerStyle(.menu)
+                                        Toggle("Loop Videos", isOn: $loopVideos)
+                                        .labelsHidden()
                                         .frame(width: 300, alignment: .trailing)
                                     ),
                                     isOn: loopVideos
@@ -680,11 +672,8 @@ struct SettingsView: View {
                                     title: "Launch Into Slideshow",
                                     subtitle: "Start the slideshow automatically when the app opens using your configured sources, or all photos.",
                                     content: AnyView(
-                                        Picker("Launch Into Slideshow", selection: $launchIntoSlideshow) {
-                                            Text("On").tag(true)
-                                            Text("Off").tag(false)
-                                        }
-                                            .pickerStyle(.menu)
+                                        Toggle("Launch Into Slideshow", isOn: $launchIntoSlideshow)
+                                            .labelsHidden()
                                             .frame(width: 300, alignment: .trailing)
                                     ),
                                     isOn: launchIntoSlideshow
@@ -740,16 +729,13 @@ struct SettingsView: View {
                                     title: "Time-Based Dimming",
                                     subtitle: "Use separate dim levels for day and night.",
                                     content: AnyView(
-                                        Picker("Time-Based Dimming", selection: Binding(
+                                        Toggle("Time-Based Dimming", isOn: Binding(
                                             get: { artModeLevel == "automatic" },
                                             set: { enabled in
                                                 artModeLevel = enabled ? "automatic" : (artModeDimPercentage == 0 ? "off" : "custom")
                                             }
-                                        )) {
-                                            Text("Off").tag(false)
-                                            Text("On").tag(true)
-                                        }
-                                        .pickerStyle(.menu)
+                                        ))
+                                        .labelsHidden()
                                         .frame(width: 300, alignment: .trailing)
                                     ),
                                     isOn: artModeLevel == "automatic"
@@ -944,11 +930,8 @@ struct SettingsView: View {
                                     title: "Show Diagnostics Overlay",
                                     subtitle: "Display live Timeline, network, CPU, UI-delay, and memory-footprint measurements.",
                                     content: AnyView(
-                                        Picker("Show Diagnostics Overlay", selection: $showDiagnosticsOverlay) {
-                                            Text("Off").tag(false)
-                                            Text("On").tag(true)
-                                        }
-                                        .pickerStyle(.menu)
+                                        Toggle("Show Diagnostics Overlay", isOn: $showDiagnosticsOverlay)
+                                        .labelsHidden()
                                         .frame(width: 300, alignment: .trailing)
                                     ),
                                     isOn: showDiagnosticsOverlay

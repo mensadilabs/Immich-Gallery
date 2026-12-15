@@ -342,7 +342,8 @@ struct SlideshowEffectBrowser: View {
             }
 
             settingCard(title: "SHUFFLE", symbol: "shuffle") {
-                twoStateSwitch(isOn: $enableSlideshowShuffle, offTitle: "Off", onTitle: "On", symbol: "shuffle")
+                Toggle("Shuffle", isOn: $enableSlideshowShuffle)
+                    .labelsHidden()
                     .onChange(of: enableSlideshowShuffle) { _, value in
                         UserDefaults.standard.enableSlideshowShuffle = value
                     }
@@ -429,25 +430,6 @@ struct SlideshowEffectBrowser: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .accessibilityLabel("Background: \(title), not adjustable")
-    }
-
-    private func twoStateSwitch(
-        isOn: Binding<Bool>,
-        offTitle: String,
-        onTitle: String,
-        symbol: String
-    ) -> some View {
-        Button {
-            isOn.wrappedValue.toggle()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                Text(LocalizedStringKey(isOn.wrappedValue ? onTitle : offTitle))
-            }
-            .font(.system(size: 22, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 46)
-        }
-        .buttonStyle(SettingsActionButtonStyle())
     }
 
     private func backgroundColor(for name: String) -> Color {
