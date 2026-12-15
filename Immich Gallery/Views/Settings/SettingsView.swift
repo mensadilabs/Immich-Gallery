@@ -466,17 +466,20 @@ struct SettingsView: View {
 
                                     SettingsRow(
                                         icon: "rectangle.split.3x1",
-                                        title: "Sidebar Navigation",
-                                        subtitle: "Use the adaptive sidebar instead of the classic tab bar.",
+                                        title: "Navigation Style",
+                                        subtitle: "Choose between a classic tab bar or the adaptive sidebar layout",
                                         content: AnyView(
-                                            Toggle("Sidebar Navigation", isOn: Binding(
-                                                get: { navigationStyle == NavigationStyle.sidebar.rawValue },
-                                                set: { navigationStyle = ($0 ? NavigationStyle.sidebar : .tabs).rawValue }
-                                            ))
-                                            .labelsHidden()
-                                            .frame(width: 300, alignment: .trailing)
-                                        ),
-                                        isOn: navigationStyle == NavigationStyle.sidebar.rawValue
+                                            Picker("Navigation Style", selection: Binding(
+                                                get: { NavigationStyle(rawValue: navigationStyle) ?? .tabs },
+                                                set: { navigationStyle = $0.rawValue }
+                                            )) {
+                                                ForEach(NavigationStyle.allCases, id: \.self) { style in
+                                                    Text(LocalizedStringKey(style.displayName)).tag(style)
+                                                }
+                                            }
+                                                .pickerStyle(.menu)
+                                                .frame(width: 300, alignment: .trailing)
+                                        )
                                     )
 
                                     SettingsRow(
