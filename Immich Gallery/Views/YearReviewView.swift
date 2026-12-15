@@ -38,6 +38,7 @@ struct YearReviewView: View {
     @State private var showingFavorites = false
     @State private var reviewScenes: [ReviewScene] = []
     @FocusState private var playbackFocused: Bool
+    @FocusState private var sceneActionFocused: Bool
     @State private var wasIdleTimerDisabled = false
     @State private var hasStarted = false
 
@@ -194,6 +195,7 @@ struct YearReviewView: View {
                                 isPlaying = false
                                 showingFavorites = true
                             }
+                            .focused($sceneActionFocused)
                         }
                         if sceneIndex == scenes.count - 1 {
                             Button("Watch Again") {
@@ -201,6 +203,7 @@ struct YearReviewView: View {
                                 animationCycle += 1
                                 isPlaying = true
                             }
+                            .focused($sceneActionFocused)
                         }
                         Spacer()
                         Text("\(sceneIndex + 1) / \(scenes.count)")
@@ -262,8 +265,7 @@ struct YearReviewView: View {
         }
         .onPlayPauseCommand { if !scenes.isEmpty && !showingFavorites { isPlaying.toggle() } }
         .onChange(of: sceneIndex) { _, _ in
-            // Action slides retain normal button focus; all others focus playback.
-            playbackFocused = !hasSceneAction && !showingFavorites
+            updateSceneFocus()
         }
         .onExitCommand { dismiss() }
         .onChange(of: scenePhase) { _, phase in
@@ -295,12 +297,30 @@ struct YearReviewView: View {
                 UIApplication.shared.isIdleTimerDisabled = true
                 NotificationCenter.default.post(
                     name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
-                playbackFocused = !hasSceneAction && !scenes.isEmpty
+                updateSceneFocus()
             }
         ) {
             if let review {
                 YearReviewFavoritesView(
                     assets: review.favorites, assetService: assetService, authService: authService)
+            }
+        }
+    }
+
+    private func updateSceneFocus() {
+        guard !scenes.isEmpty, !showingFavorites else { return }
+        let targetIndex = sceneIndex
+        playbackFocused = false
+        sceneActionFocused = false
+        // Wait until SwiftUI inserts the new scene's action button before
+        // handing it focus; disabling the old target alone can leave no focus.
+        Task { @MainActor in
+            await Task.yield()
+            guard sceneIndex == targetIndex, !showingFavorites else { return }
+            if hasSceneAction {
+                sceneActionFocused = true
+            } else {
+                playbackFocused = true
             }
         }
     }
