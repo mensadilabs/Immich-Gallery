@@ -79,7 +79,7 @@ Email me at [21.biscuits_lyre@icloud.com](mailto:21.biscuits_lyre@icloud.com) an
 Watch the slideshow previews:
 
 - [Photo Wall](videos/photo-wall.mov)
-- [Photo Shuffle](https://github.com/user-attachments/assets/98458d38-06c9-448c-8d5c-62eeb8f549d9)
+- [Shifting Tiles](https://github.com/user-attachments/assets/8e163b5d-0d62-45d4-930e-256b28dc6ba3)
 - [Album Covers](videos/album-covers.mov)
 - [Immersive](videos/immersive.mov)
 - [Origami](videos/origami.mov)
