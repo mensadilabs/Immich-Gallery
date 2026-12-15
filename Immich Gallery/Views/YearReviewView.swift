@@ -34,19 +34,20 @@ struct YearReviewView: View {
     @State private var loadID = UUID()
     @State private var sceneIndex = 0
     @State private var isPlaying = true
+    @State private var animationCycle = 0
     @State private var showingFavorites = false
+    @State private var reviewScenes: [ReviewScene] = []
     @FocusState private var playbackFocused: Bool
     @State private var wasIdleTimerDisabled = false
     @State private var hasStarted = false
 
-    private var scenes: [ReviewScene] {
-        guard let review else { return [] }
+    private func makeScenes(for review: YearReview) -> [ReviewScene] {
         let year = String(review.year)
         var result = [
             ReviewScene(
                 id: "intro", eyebrow: "YOUR YEAR IN REVIEW", title: "\(year) so far",
                 detail: "A little story, made from your memories.", symbol: "sparkles",
-                images: review.highlights, isYearSoFarReveal: true),
+                images: review.introPhotos, isYearSoFarReveal: true),
             ReviewScene(
                 id: "total", eyebrow: "EVERY PICTURE TELLS A STORY", title: "moments captured",
                 detail: "", symbol: "camera.fill", images: review.pilePhotos, count: review.total,
@@ -63,14 +64,14 @@ struct YearReviewView: View {
                 ReviewScene(
                     id: "star", eyebrow: "YOUR STAR OF THE YEAR", title: person.name,
                     detail: "The person appearing in the most photos.", symbol: "star.fill",
-                    images: person.photos, count: person.photoCount, suffix: " photos"))
+                    images: person.photos.shuffled(), count: person.photoCount, suffix: " photos"))
         }
         if let person = review.mostDaysPerson {
             result.append(
                 ReviewScene(
                     id: "days", eyebrow: "SO MANY DAYS TO REMEMBER", title: person.name,
-                    detail: "Different days photographed, not time spent together.",
-                    symbol: "person.2.fill", images: person.photos, count: person.dayCount, suffix: " days"))
+                    detail: "So many moments, side by side.",
+                    symbol: "person.2.fill", images: person.photos.shuffled(), count: person.dayCount, suffix: " days"))
         }
         if let date = review.busiestDay {
             var utc = Calendar(identifier: .gregorian)
@@ -99,20 +100,24 @@ struct YearReviewView: View {
         result.append(
             ReviewScene(
                 id: "months", eyebrow: "MONTH BY MONTH", title: "A year in moments",
-                detail: "Every bar is a chapter in your story.", symbol: "chart.bar.fill",
+                detail: "A glimpse of the moments that made your year.", symbol: "chart.bar.fill",
                 images: review.monthlyHighlights, monthlyCounts: review.monthlyCounts,
                 monthlyPhotos: review.monthlyPhotoHighlights))
         result.append(
             ReviewScene(
                 id: "summary", eyebrow: "THE STORY SO FAR", title: "\(year) in review",
                 detail: "", symbol: "photo.stack",
-                images: Array(review.highlights.reversed()), summary: review))
+                images: review.closingPhotos, summary: review))
         var usedPhotoIDs = Set<String>()
         for index in result.indices {
-            if result[index].isPhotoPile {
-                // A 50-photo pile is decorative; don't exhaust the pool for later scenes.
-                var excluded = usedPhotoIDs
-                result[index].images = YearReviewBuilder.scenePhotos(from: result[index].images, excluding: &excluded, limit: 100)
+            if result[index].isPhotoPile || result[index].isYearSoFarReveal {
+                // Decorative walls should not exhaust the pool for later scenes.
+                var excluded = Set<String>()
+                let limit = result[index].isYearSoFarReveal ? 100 : 50
+                result[index].images = YearReviewBuilder.scenePhotos(from: result[index].images, excluding: &excluded, limit: limit)
+            } else if result[index].summary != nil {
+                // Preserve the favorites-first selection, even if it appeared earlier.
+                continue
             } else if result[index].isFavoritesWall {
                 // Keep the complete favorites collection, in order, for the scrolling wall.
                 continue
@@ -121,6 +126,13 @@ struct YearReviewView: View {
             }
         }
         return result
+    }
+
+    private var scenes: [ReviewScene] { reviewScenes }
+    private var hasSceneAction: Bool {
+        guard scenes.indices.contains(sceneIndex) else { return false }
+        return (scenes[sceneIndex].id == "favorites" && !(review?.favorites.isEmpty ?? true))
+            || sceneIndex == scenes.count - 1
     }
 
     var body: some View {
@@ -152,9 +164,17 @@ struct YearReviewView: View {
                 }
             } else if !scenes.isEmpty {
                 let scene = scenes[min(sceneIndex, scenes.count - 1)]
-                ReviewSceneView(scene: scene, assetService: assetService, isPlaying: isPlaying)
-                    .id(scene.id)
+                ReviewSceneView(scene: scene, assetService: assetService)
+                    .id("\(scene.id)-\(animationCycle)")
                     .transition(.opacity)
+                // Like the full-screen slideshow, playback needs a focus target
+                // to receive directional commands when no action button exists.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .focusable(!hasSceneAction && !showingFavorites)
+                    .focused($playbackFocused)
+                    .accessibilityLabel("Year in Review playback")
+                    .accessibilityIdentifier("yearReviewPlayback")
                 VStack {
                     HStack(spacing: 8) {
                         ForEach(scenes.indices, id: \.self) { index in
@@ -164,26 +184,11 @@ struct YearReviewView: View {
                     }
                     Spacer()
                     HStack(spacing: 24) {
-                        HStack(spacing: 24) {
-                            Button {
-                                moveScene(-1)
-                            } label: {
-                                Label("Previous", systemImage: "backward.fill")
-                            }
-                            Button {
-                                isPlaying.toggle()
-                            } label: {
-                                Label(
-                                    isPlaying ? "Pause" : "Play", systemImage: isPlaying ? "pause.fill" : "play.fill")
-                            }
-                            .focused($playbackFocused)
-                            Button {
-                                moveScene(1)
-                            } label: {
-                                Label("Next", systemImage: "forward.fill")
-                            }
-                        }
-                        .focusSection()
+                        Text(isPlaying ? "← →  Previous / Next    ⏯  Hold slide" : "← →  Previous / Next    ⏯  Resume")
+                            .font(.system(size: 23, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .shadow(color: .black.opacity(0.8), radius: 5)
+                            .allowsHitTesting(false)
                         if scene.id == "favorites", let review, !review.favorites.isEmpty {
                             Button("View Favorites") {
                                 isPlaying = false
@@ -193,6 +198,7 @@ struct YearReviewView: View {
                         if sceneIndex == scenes.count - 1 {
                             Button("Watch Again") {
                                 sceneIndex = 0
+                                animationCycle += 1
                                 isPlaying = true
                             }
                         }
@@ -221,32 +227,44 @@ struct YearReviewView: View {
                 }
                 guard !Task.isCancelled else { return }
                 review = result
-                playbackFocused = true
+                reviewScenes = makeScenes(for: result)
+                playbackFocused = !reviewScenes.isEmpty
             } catch {
                 guard !Task.isCancelled else { return }
                 errorMessage = error.localizedDescription
             }
         }
-        .task(id: "\(sceneIndex)-\(isPlaying)-\(showingFavorites)-\(review != nil)") {
-            guard isPlaying, !showingFavorites, !scenes.isEmpty else { return }
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
-            guard !Task.isCancelled else { return }
-            if sceneIndex < scenes.count - 1 {
-                withAnimation(.easeInOut(duration: 0.7)) { sceneIndex += 1 }
-            } else {
-                isPlaying = false
+        .task(id: "\(sceneIndex)-\(isPlaying)-\(showingFavorites)-\(review != nil)-\(scenePhase)") {
+            guard !showingFavorites, !scenes.isEmpty, scenePhase == .active else { return }
+            // A held slide keeps animating and restarts its visual sequence at
+            // the end of each cycle; only automatic navigation is paused.
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                guard !Task.isCancelled else { return }
+                if !isPlaying {
+                    animationCycle += 1
+                } else if sceneIndex < scenes.count - 1 {
+                    withAnimation(.easeInOut(duration: 0.7)) { sceneIndex += 1 }
+                    return
+                } else {
+                    isPlaying = false
+                    return
+                }
             }
         }
         .onMoveCommand { direction in
             switch direction {
             case .left: moveScene(-1)
             case .right: moveScene(1)
-            case .up: isPlaying = false
-            case .down: isPlaying = true
+            case .up, .down: break
             @unknown default: break
             }
         }
-        .onPlayPauseCommand { if !scenes.isEmpty { isPlaying.toggle() } }
+        .onPlayPauseCommand { if !scenes.isEmpty && !showingFavorites { isPlaying.toggle() } }
+        .onChange(of: sceneIndex) { _, _ in
+            // Action slides retain normal button focus; all others focus playback.
+            playbackFocused = !hasSceneAction && !showingFavorites
+        }
         .onExitCommand { dismiss() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -277,7 +295,7 @@ struct YearReviewView: View {
                 UIApplication.shared.isIdleTimerDisabled = true
                 NotificationCenter.default.post(
                     name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
-                playbackFocused = true
+                playbackFocused = !hasSceneAction && !scenes.isEmpty
             }
         ) {
             if let review {
@@ -288,6 +306,7 @@ struct YearReviewView: View {
     }
 
     private func moveScene(_ offset: Int) {
+        guard !scenes.isEmpty, !showingFavorites else { return }
         withAnimation(.easeInOut(duration: 0.5)) {
             sceneIndex = min(max(0, sceneIndex + offset), scenes.count - 1)
         }
@@ -297,7 +316,6 @@ struct YearReviewView: View {
 private struct ReviewSceneView: View {
     let scene: ReviewScene
     let assetService: AssetService
-    let isPlaying: Bool
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -306,6 +324,24 @@ private struct ReviewSceneView: View {
         GeometryReader { geometry in
             ZStack {
                 backgroundColor
+                if scene.isFavoritesWall {
+                    // Dancing Script has no heart glyph, so a soft outline supplies
+                    // the handwritten motif without falling back to an emoji font.
+                    ReviewSketchHeart()
+                        .stroke(
+                            Color(red: 0.87, green: 0.55, blue: 0.52).opacity(0.22),
+                            style: StrokeStyle(lineWidth: 11, lineCap: .round, lineJoin: .round))
+                        .frame(width: geometry.size.width * 0.43, height: geometry.size.height * 0.72)
+                        .rotationEffect(.degrees(-11))
+                        .position(x: geometry.size.width * 0.25, y: geometry.size.height * 0.5)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+                if scene.isYearSoFarReveal {
+                    ReviewYearSoFarReveal(
+                        assets: scene.images, assetService: assetService, appeared: appeared,
+                        eyebrow: scene.eyebrow, title: scene.title, detail: scene.detail)
+                } else {
                 HStack(spacing: 60) {
                     VStack(alignment: .leading, spacing: 20) {
                         HStack(spacing: 16) {
@@ -321,8 +357,8 @@ private struct ReviewSceneView: View {
                                 .foregroundStyle(.white)
                         }
                         Text(scene.title)
-                            .font(.system(size: scene.count == nil ? 76 : 58, weight: .bold))
-                            .lineLimit(2).minimumScaleFactor(0.6)
+                            .font(titleFont)
+                            .lineLimit(2).minimumScaleFactor(0.65)
                         if let summary = scene.summary {
                             summaryDetails(summary)
                         } else {
@@ -334,13 +370,13 @@ private struct ReviewSceneView: View {
                     .offset(y: appeared ? 0 : 20).opacity(appeared ? 1 : 0)
                     Group {
                         if let monthlyPhotos = scene.monthlyPhotos {
-                            ReviewMonthlyPhotoGrid(photos: monthlyPhotos, assetService: assetService, appeared: appeared, locale: locale)
-                        } else if scene.isYearSoFarReveal {
-                            ReviewYearSoFarReveal(assets: scene.images, assetService: assetService, appeared: appeared, isPlaying: isPlaying)
+                            ReviewMonthlyPhotoGrid(photos: monthlyPhotos, assetService: assetService, appeared: appeared)
+                        } else if scene.summary != nil {
+                            ReviewMonthlyPhotoGrid(photos: scene.images.map(Optional.some), assetService: assetService, appeared: appeared)
                         } else if scene.isPhotoPile {
-                            ReviewPhotoPile(assets: scene.images, assetService: assetService, appeared: appeared, isPlaying: isPlaying)
+                            ReviewPhotoPile(assets: scene.images, assetService: assetService, appeared: appeared)
                         } else if scene.isFavoritesWall {
-                            ReviewFavoritesWall(assets: scene.images, assetService: assetService, appeared: appeared, isPlaying: isPlaying)
+                            ReviewFavoritesWall(assets: scene.images, assetService: assetService, appeared: appeared)
                         } else {
                             ReviewPhotoCollage(assets: scene.images, assetService: assetService, appeared: appeared)
                         }
@@ -348,6 +384,7 @@ private struct ReviewSceneView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .padding(.horizontal, 100).padding(.vertical, 145)
+                }
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
@@ -366,19 +403,18 @@ private struct ReviewSceneView: View {
                 .foregroundStyle(.white.opacity(0.8))
         } else if let places = scene.places {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Most photographed:").foregroundStyle(.white.opacity(0.75))
                 ForEach(Array(places.prefix(3).enumerated()), id: \.offset) { _, place in
-                    Text("\(place.displayName) · \((appeared ? place.assetCount : 0).formatted()) moments")
+                    Text("\(place.city) · \((appeared ? place.assetCount : 0).formatted()) moments")
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .contentTransition(.numericText())
                 }
-                if !scene.countryNames.isEmpty {
-                    Text("Countries (\(scene.countryNames.count)): \(scene.countryNames.prefix(3).joined(separator: ", "))")
-                        .lineLimit(2).minimumScaleFactor(0.7)
-                }
-                if !scene.stateNames.isEmpty {
-                    Text("States / regions (\(scene.stateNames.count)): \(scene.stateNames.prefix(3).joined(separator: ", "))")
-                        .lineLimit(2).minimumScaleFactor(0.7)
+                if scene.countryNames.count > 1 {
+                    Label("\(scene.countryNames.count.formatted()) countries", systemImage: "globe.americas.fill")
+                        .font(.system(size: 25, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(accentColor.opacity(0.22), in: Capsule())
+                        .padding(.top, 8)
                 }
             }
             .font(.system(size: 28, weight: .medium))
@@ -402,6 +438,14 @@ private struct ReviewSceneView: View {
         case "places": return Color(red: 0.13, green: 0.18, blue: 0.20)
         case "summary": return Color(red: 0.18, green: 0.17, blue: 0.15)
         default: return Color(red: 0.10, green: 0.13, blue: 0.12)
+        }
+    }
+
+    private var titleFont: Font {
+        switch scene.id {
+        case "favorites", "star", "days": return .custom("DancingScript-Bold", size: 82)
+        case "months", "summary": return .custom("DancingScript-Bold", size: 80)
+        default: return .system(size: scene.count == nil ? 76 : 58, weight: .bold)
         }
     }
 
@@ -456,11 +500,26 @@ private struct ReviewSceneView: View {
     }
 }
 
+/// A loose brush-like outline that complements the review's script lettering.
+private struct ReviewSketchHeart: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * rect.width, y: rect.minY + y * rect.height)
+        }
+        path.move(to: point(0.5, 0.89))
+        path.addCurve(to: point(0.08, 0.31), control1: point(0.34, 0.78), control2: point(0.02, 0.57))
+        path.addCurve(to: point(0.5, 0.25), control1: point(0.13, 0.02), control2: point(0.39, 0.03))
+        path.addCurve(to: point(0.92, 0.30), control1: point(0.66, -0.02), control2: point(0.91, 0.06))
+        path.addCurve(to: point(0.5, 0.89), control1: point(0.97, 0.56), control2: point(0.68, 0.79))
+        return path
+    }
+}
+
 private struct ReviewFavoritesWall: View {
     let assets: [ImmichAsset]
     let assetService: AssetService
     let appeared: Bool
-    let isPlaying: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var elapsed = 0.0
 
@@ -510,8 +569,8 @@ private struct ReviewFavoritesWall: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .opacity(appeared ? 1 : 0)
         }
-        .task(id: "\(appeared)-\(isPlaying)-\(reduceMotion)") {
-            guard appeared, isPlaying, !reduceMotion, elapsed < travelDuration else { return }
+        .task(id: "\(appeared)-\(reduceMotion)") {
+            guard appeared, !reduceMotion, elapsed < travelDuration else { return }
             var lastTick = Date()
             while elapsed < travelDuration {
                 do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
@@ -528,53 +587,65 @@ private struct ReviewYearSoFarReveal: View {
     let assets: [ImmichAsset]
     let assetService: AssetService
     let appeared: Bool
-    let isPlaying: Bool
+    let eyebrow: String
+    let title: String
+    let detail: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var visibleCount = 0
-    @State private var pushedAside = false
+    @State private var startedAt = Date()
 
     var body: some View {
         GeometryReader { geometry in
             let photos = YearReviewBuilder.collagePhotos(from: assets, limit: 100)
-            let columns = 10
-            let rows = max(1, (photos.count + columns - 1) / columns)
-            let width = min(geometry.size.width * 0.17, 118)
-            let height = width * 0.76
+            let columns = 5
+            let gap: CGFloat = 10
+            let width = (geometry.size.width - gap * 4) / 5
+            let height = width * 0.65
+            let stride = height + gap
+            let rows = (photos.count + columns - 1) / columns
+            let travel = max(0, CGFloat(rows) * stride - geometry.size.height)
             ZStack {
-                ForEach(Array(photos.enumerated()), id: \.element.id) { index, asset in
-                    let column = index % columns
-                    let row = index / columns
-                    let x = (CGFloat(column) / CGFloat(columns - 1) - 0.5) * (geometry.size.width - width)
-                    let y = (CGFloat(row) / CGFloat(max(rows - 1, 1)) - 0.5) * (geometry.size.height * 0.76 - height)
-                    ReviewPhoto(asset: asset, assetService: assetService, size: "thumbnail")
-                        .frame(width: width, height: height)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .padding(3).background(Color.white.opacity(0.9))
-                        .shadow(color: .black.opacity(0.35), radius: 5, y: 3)
-                        .rotationEffect(.degrees(Double((index * 29) % 15 - 7)))
-                        .offset(x: x + (pushedAside ? geometry.size.width * 0.92 : 0),
-                                y: y + (index < visibleCount ? (pushedAside ? 0 : 0) : geometry.size.height * 0.8))
-                        .opacity(index < visibleCount && !pushedAside ? 1 : 0)
-                        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.8), value: visibleCount)
-                        .animation(reduceMotion ? nil : .spring(response: 1.0, dampingFraction: 0.78), value: pushedAside)
+                SwiftUI.TimelineView(.animation(paused: reduceMotion || !appeared)) { timeline in
+                    let elapsed = max(0, timeline.date.timeIntervalSince(startedAt))
+                    let progress = reduceMotion ? 0 : min(elapsed / 12, 1)
+                    let offset = travel * progress
+                    // Preload two rows on either side without constructing all 100
+                    // thumbnails on every display frame.
+                    let firstRow = max(0, Int(floor(offset / stride)) - 2)
+                    let lastRow = min(rows, Int(ceil((offset + geometry.size.height) / stride)) + 2)
+                    let startIndex = min(photos.count, firstRow * columns)
+                    let endIndex = min(photos.count, lastRow * columns)
+                    ZStack(alignment: .topLeading) {
+                        ForEach(startIndex..<max(startIndex, endIndex), id: \.self) { index in
+                            let column = index % columns
+                            let row = index / columns
+                            ReviewPhoto(asset: photos[index], assetService: assetService, size: "thumbnail")
+                                .frame(width: width, height: height)
+                                .clipShape(RoundedRectangle(cornerRadius: 5))
+                                .position(x: CGFloat(column) * (width + gap) + width / 2,
+                                          y: CGFloat(row) * stride + height / 2 - offset)
+                        }
+                    }
                 }
+                Color.black.opacity(0.38)
+                    .allowsHitTesting(false)
+                VStack(spacing: 18) {
+                    Text(eyebrow).font(.system(size: 27, weight: .bold)).tracking(3)
+                        .foregroundStyle(.white.opacity(0.85))
+                    Text(title).font(.custom("DancingScript-Bold", size: 112))
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    Text(detail).font(.system(size: 31, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                }
+                .multilineTextAlignment(.center)
+                .shadow(color: .black.opacity(0.85), radius: 14, y: 4)
+                .offset(y: appeared ? 0 : 40)
+                .opacity(appeared ? 1 : 0)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
-        .task(id: "\(appeared)-\(isPlaying)-\(reduceMotion)") {
-            guard appeared else { return }
-            let count = YearReviewBuilder.collagePhotos(from: assets, limit: 100).count
-            if reduceMotion { visibleCount = count; pushedAside = true; return }
-            guard isPlaying else { return }
-            for index in visibleCount..<count {
-                do { try await Task.sleep(for: .seconds(max(0.035, 0.32 * pow(0.94, Double(index))))) } catch { return }
-                guard !Task.isCancelled else { return }
-                visibleCount = index + 1
-            }
-            do { try await Task.sleep(for: .seconds(2.0)) } catch { return }
-            guard !Task.isCancelled else { return }
-            withAnimation { pushedAside = true }
+        .onChange(of: appeared) { _, isVisible in
+            if isVisible { startedAt = Date() }
         }
     }
 }
@@ -583,7 +654,6 @@ private struct ReviewPhotoPile: View {
     let assets: [ImmichAsset]
     let assetService: AssetService
     let appeared: Bool
-    let isPlaying: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visibleCount = 0
 
@@ -619,11 +689,11 @@ private struct ReviewPhotoPile: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
-        .task(id: "\(appeared)-\(isPlaying)") {
+        .task(id: "\(appeared)-\(reduceMotion)") {
             guard appeared else { visibleCount = 0; return }
             let count = YearReviewBuilder.collagePhotos(from: assets, limit: 100).count
             if reduceMotion { visibleCount = count; return }
-            guard isPlaying, visibleCount < count else { return }
+            guard visibleCount < count else { return }
             for index in visibleCount..<count {
                 do {
                     // Begin as individual prints, then quickly build into a flurry.
@@ -692,46 +762,39 @@ private struct ReviewMonthlyPhotoGrid: View {
     let photos: [ImmichAsset?]
     let assetService: AssetService
     let appeared: Bool
-    let locale: Locale
-
-    private var monthLabels: [String] {
-        var calendar = YearReviewBuilder.reviewCalendar()
-        calendar.locale = locale
-        return calendar.shortMonthSymbols
-    }
 
     var body: some View {
         GeometryReader { geometry in
-            let columns = 4
-            let gap: CGFloat = 12
-            let width = (geometry.size.width - gap * CGFloat(columns - 1)) / CGFloat(columns)
-            let height = (geometry.size.height * 0.82 - gap * 2) / 3
-            let labels = monthLabels
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns), spacing: gap) {
-                ForEach(0..<12, id: \.self) { index in
-                    ZStack(alignment: .bottomLeading) {
-                        RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.10))
-                        if index < photos.count, let photo = photos[index] {
-                            ReviewPhoto(asset: photo, assetService: assetService, fit: true)
-                                .padding(5)
-                        } else {
-                            Image(systemName: "photo")
-                                .font(.system(size: 34)).foregroundStyle(.white.opacity(0.25))
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
-                        Text(labels[index])
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(.black.opacity(0.55), in: Capsule())
-                            .padding(9)
-                    }
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .opacity(appeared ? 1 : 0)
+            let images = YearReviewBuilder.collagePhotos(from: photos.compactMap { $0 }, limit: 12)
+            let width = geometry.size.width
+            let height = geometry.size.height * 0.82
+            // A loose, varied mosaic rather than empty month slots or a rigid calendar.
+            let positions: [(CGFloat, CGFloat, CGFloat, CGFloat, Double)] = [
+                (0.18, 0.28, 0.34, 0.46, -3), (0.51, 0.20, 0.27, 0.32, 2),
+                (0.80, 0.27, 0.27, 0.43, -2), (0.22, 0.72, 0.30, 0.34, 2),
+                (0.52, 0.67, 0.28, 0.49, -2), (0.82, 0.72, 0.28, 0.37, 3),
+                (0.36, 0.46, 0.18, 0.23, 4), (0.67, 0.47, 0.19, 0.22, -4),
+                (0.09, 0.51, 0.15, 0.21, -3), (0.94, 0.50, 0.14, 0.20, 3),
+                (0.37, 0.91, 0.17, 0.17, -2), (0.68, 0.92, 0.17, 0.16, 2),
+            ]
+            ZStack(alignment: .topLeading) {
+                if images.isEmpty {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 100)).foregroundStyle(.white.opacity(0.2))
+                        .frame(width: width, height: height)
+                }
+                ForEach(Array(images.enumerated()), id: \.element.id) { index, asset in
+                    let layout = positions[index]
+                    ReviewPhoto(asset: asset, assetService: assetService, size: "thumbnail")
+                        .frame(width: width * layout.2, height: height * layout.3)
+                        .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
+                        .rotationEffect(.degrees(layout.4))
+                        .position(x: width * layout.0, y: height * layout.1)
                 }
             }
-            .frame(width: geometry.size.width, height: geometry.size.height * 0.82)
+            .frame(width: width, height: height)
+            .frame(height: geometry.size.height)
             .offset(y: appeared ? 0 : 15).opacity(appeared ? 1 : 0)
         }
     }

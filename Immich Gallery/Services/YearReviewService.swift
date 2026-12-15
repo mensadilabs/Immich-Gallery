@@ -26,6 +26,8 @@ struct YearReview {
     let favorites: [ImmichAsset]
     let highlights: [ImmichAsset]
     let pilePhotos: [ImmichAsset]
+    let introPhotos: [ImmichAsset]
+    let closingPhotos: [ImmichAsset]
     let places: [YearReviewPlace]
     let placeCount: Int
     let countryNames: [String]
@@ -174,7 +176,13 @@ enum YearReviewBuilder {
                 var entry = people[person.id] ?? PersonAccumulator(name: name)
                 entry.count += 1
                 entry.days.insert(day)
-                if entry.photos.count < 12 { entry.photos.append(asset) }
+                // Reservoir sampling keeps a random, bounded selection across the entire year.
+                if entry.photos.count < 12 {
+                    entry.photos.append(asset)
+                } else {
+                    let index = Int.random(in: 0..<entry.count)
+                    if index < entry.photos.count { entry.photos[index] = asset }
+                }
                 people[person.id] = entry
             }
         }
@@ -246,20 +254,24 @@ enum YearReviewBuilder {
         let monthlyPilePhotos = months.map { $0.filter { $0.type == .image }.shuffled() }
         var pilePhotos: [ImmichAsset] = []
         var pileIndex = 0
-        while pilePhotos.count < 50 {
+        while pilePhotos.count < 100 {
             var added = false
             for month in monthlyPilePhotos where pileIndex < month.count {
                 pilePhotos.append(month[pileIndex])
                 added = true
-                if pilePhotos.count == 50 { break }
+                if pilePhotos.count == 100 { break }
             }
             if !added { break }
             pileIndex += 1
         }
+        let favoritePhotos = favorites.filter { $0.type == .image }.shuffled()
+        let otherPhotos = items.filter { $0.type == .image && !$0.isFavorite }.shuffled()
+        let closingPhotos = Array((favoritePhotos + otherPhotos).prefix(12))
         return YearReview(
             year: year, photoCount: items.filter { $0.type == .image }.count,
             videoCount: items.filter { $0.type == .video }.count,
-            favorites: favorites, highlights: highlights, pilePhotos: pilePhotos,
+            favorites: favorites, highlights: highlights, pilePhotos: Array(pilePhotos.prefix(50)),
+            introPhotos: pilePhotos, closingPhotos: closingPhotos,
             places: Array(rankedPlaces.prefix(5)), placeCount: rankedPlaces.count,
             countryNames: countryNames, stateNames: stateNames,
             topPerson: person(sortedByDays: false),

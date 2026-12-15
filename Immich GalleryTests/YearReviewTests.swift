@@ -65,15 +65,44 @@ struct YearReviewTests {
         #expect(review.stateNames.count == 5)
     }
 
-    @Test func photoPileUsesAtMostFiftyUniquePhotosSpreadAcrossMonths() throws {
-        let photos = try (0..<70).map { index in
-            try asset("\(index)", local: index < 65 ? "2026-01-01T00:00:00Z" : "2026-05-01T00:00:00Z")
+    @Test func introAndPhotoPileUseBoundedUniquePhotosSpreadAcrossMonths() throws {
+        let photos = try (0..<140).map { index in
+            try asset("\(index)", local: index < 135 ? "2026-01-01T00:00:00Z" : "2026-05-01T00:00:00Z")
         }
         let review = YearReviewBuilder.build(assets: photos + [photos[0]], now: now, calendar: calendar)
         #expect(review.pilePhotos.count == 50)
         #expect(Set(review.pilePhotos.map(\.id)).count == 50)
-        #expect(review.pilePhotos.filter { $0.localDateTime.hasPrefix("2026-05") }.count == 5)
-        #expect(YearReviewBuilder.build(assets: Array(photos.prefix(3)), now: now, calendar: calendar).pilePhotos.count == 3)
+        #expect(review.introPhotos.count == 100)
+        #expect(Set(review.introPhotos.map(\.id)).count == 100)
+        #expect(review.introPhotos.filter { $0.localDateTime.hasPrefix("2026-05") }.count == 5)
+        let small = YearReviewBuilder.build(assets: Array(photos.prefix(3)), now: now, calendar: calendar)
+        #expect(small.pilePhotos.count == 3)
+        #expect(small.introPhotos.count == 3)
+    }
+
+    @Test func closingPhotosPreferFavoritesAndFillFromOtherPhotos() throws {
+        let photos = try (0..<18).map { index in
+            try asset("\(index)", favorite: index < 3)
+        }
+        let video = try asset("video", type: "VIDEO", favorite: true)
+        let review = YearReviewBuilder.build(assets: photos + [video, photos[0]], now: now, calendar: calendar)
+        #expect(review.closingPhotos.count == 12)
+        #expect(Set(review.closingPhotos.prefix(3).map(\.id)) == ["0", "1", "2"])
+        #expect(review.closingPhotos.allSatisfy { $0.type == .image })
+        #expect(Set(review.closingPhotos.map(\.id)).count == 12)
+        let noFavorites = YearReviewBuilder.build(assets: Array(photos.dropFirst(3)), now: now, calendar: calendar)
+        #expect(noFavorites.closingPhotos.count == 12)
+        let onlyVideo = YearReviewBuilder.build(assets: [video], now: now, calendar: calendar)
+        #expect(onlyVideo.closingPhotos.isEmpty)
+    }
+
+    @Test func personPhotoPoolSamplesBeyondFirstTwelve() throws {
+        let person = ("person", "Alex", false)
+        let photos = try (0..<80).map { try asset("\($0)", people: [person]) }
+        let review = YearReviewBuilder.build(assets: photos, now: now, calendar: calendar)
+        #expect(review.topPerson?.photos.count == 12)
+        #expect(review.topPerson?.photos.allSatisfy { photo in photos.contains { $0.id == photo.id } } == true)
+        #expect(Set(review.topPerson?.photos.map(\.id) ?? []).count == 12)
     }
 
     @Test func queryRequestsVisibleAssetsOfAllTypesWithMetadata() {

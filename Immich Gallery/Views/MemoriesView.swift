@@ -18,11 +18,11 @@ struct MemoriesView: View {
     @State private var errorMessage: String?
     @State private var selectedMemory: ImmichMemory?
     @State private var showingYearReview = false
+    @State private var yearReviewCardPhotos: [ImmichAsset] = []
     @State private var focusedMemoryID: String?
     @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
     @FocusState private var isYearReviewFocused: Bool
-    @Namespace private var memoryFocusScope
 
     private var focusedMemory: ImmichMemory? {
         (memories + savedMemories).first { $0.id == focusedMemoryID } ?? memories.first ?? savedMemories.first
@@ -66,7 +66,6 @@ struct MemoriesView: View {
                 isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(during: phase, velocity: context.velocity)
             }
         }
-        .focusScope(memoryFocusScope)
         .toolbar(.visible, for: .tabBar)
         .fullScreenCover(isPresented: $showingYearReview) {
             YearReviewView(assetService: assetService, authService: authService)
@@ -79,6 +78,13 @@ struct MemoriesView: View {
         }
         .onAppear {
             if (!hasLoaded || loadedDateKey != MemoryService.todayQuery()) && !isLoading { loadMemories() }
+        }
+        .task {
+            guard yearReviewCardPhotos.isEmpty else { return }
+            let options = RandomAssetSearchOptions(assetType: .image, isAllPhotos: true, limit: 6)
+            if let result = try? await assetService.fetchRandomAssets(options: options), !Task.isCancelled {
+                yearReviewCardPhotos = YearReviewBuilder.collagePhotos(from: result.assets, limit: 6)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             if loadedDateKey != MemoryService.todayQuery() && !isLoading { loadMemories() }
@@ -104,7 +110,6 @@ struct MemoriesView: View {
                                            shouldLoadImage: !isScrolling,
                                            onFocus: { focusedMemoryID = memory.id },
                                            onSelect: { selectedMemory = memory })
-                                    .prefersDefaultFocus(focusedMemoryID == memory.id, in: memoryFocusScope)
                             }
                         }
                         .padding(.horizontal, 80)
@@ -132,7 +137,6 @@ struct MemoriesView: View {
                                            shouldLoadImage: !isScrolling,
                                            onFocus: { focusedMemoryID = memory.id },
                                            onSelect: { selectedMemory = memory })
-                                    .prefersDefaultFocus(focusedMemoryID == memory.id, in: memoryFocusScope)
                             }
                         }
                         .padding(.horizontal, 80)
@@ -152,15 +156,19 @@ struct MemoriesView: View {
             Button { focusedMemoryID = nil; showingYearReview = true } label: {
                 ZStack(alignment: .bottomLeading) {
                     Color(red: 0.12, green: 0.18, blue: 0.16)
+                    HStack(spacing: 3) {
+                        ForEach(yearReviewCardPhotos) { asset in
+                            YearReviewCardPhoto(asset: asset, assetService: assetService)
+                        }
+                    }
+                    .frame(width: 560, height: 260)
+                    .clipped()
+                    LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.85)],
+                                   startPoint: .top, endPoint: .bottom)
                     Rectangle()
                         .fill(Color(red: 0.71, green: 0.61, blue: 0.43))
                         .frame(width: 5)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 90, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.13))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                        .padding(28)
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(YearReviewBuilder.reviewCalendar().component(.year, from: Date()).formatted(.number.grouping(.never))) SO FAR")
                             .font(.system(size: 23, weight: .bold)).tracking(3)
@@ -175,12 +183,15 @@ struct MemoriesView: View {
             }
             .frame(width: 560, height: 260)
             .buttonStyle(.card)
+            .accessibilityIdentifier("yearReviewCard")
             .onChange(of: isYearReviewFocused) { _, focused in if focused { focusedMemoryID = nil } }
             .focused($isYearReviewFocused)
-            .prefersDefaultFocus(focusedMemoryID == nil, in: memoryFocusScope)
         }
         .padding(.horizontal, 80)
         .padding(.top, 36)
+        // Span the viewport so entering from any tab-bar position reaches this
+        // first section instead of a horizontally aligned card farther down.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 
@@ -205,7 +216,6 @@ struct MemoriesView: View {
                                             shouldLoadImage: !isScrolling,
                                             onFocus: { focusedMemoryID = memory.id },
                                             onSelect: { selectedLocalMemory = memory })
-                                .prefersDefaultFocus(focusedMemoryID == memory.id, in: memoryFocusScope)
                         }
                     }
                     .padding(.horizontal, 80).padding(.top, 8).padding(.bottom, 18)
@@ -271,6 +281,32 @@ struct MemoriesView: View {
                     isLoading = false
                 }
             }
+        }
+    }
+}
+
+private struct YearReviewCardPhoto: View {
+    let asset: ImmichAsset
+    let assetService: AssetService
+    @State private var image: UIImage?
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.white.opacity(0.08)
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                }
+            }
+        }
+        .task(id: asset.id) {
+            await ThumbnailLoadGate.shared.acquire()
+            if !Task.isCancelled {
+                let loaded = try? await assetService.loadImage(assetId: asset.id, size: "thumbnail")
+                if !Task.isCancelled { image = loaded }
+            }
+            await ThumbnailLoadGate.shared.release()
         }
     }
 }
