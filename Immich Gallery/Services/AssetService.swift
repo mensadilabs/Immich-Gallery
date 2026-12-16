@@ -449,6 +449,11 @@ class AssetService: ObservableObject {
         }
     }
 
+    /// Fetch the unedited original bytes for formats whose animation must be preserved.
+    func loadOriginalData(assetId: String) async throws -> Data {
+        try await networkService.makeDataRequest(endpoint: "/api/assets/\(assetId)/original")
+    }
+
     func loadFullImage(asset: ImmichAsset) async throws -> UIImage? {
         guard asset.type == .image else {
             print("AssetService: Skipping full image load for non-image asset \(asset.id)")
