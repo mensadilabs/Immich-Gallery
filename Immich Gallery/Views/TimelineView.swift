@@ -520,6 +520,22 @@ struct TimelineView: View {
                         .padding(.bottom, 40)
                 }
             }
+            .onChange(of: showingFullScreen) { _, isShowing in
+                guard !isShowing, loadedAssetsInOrder.indices.contains(currentAssetIndex) else { return }
+                let assetId = loadedAssetsInOrder[currentAssetIndex].id
+                // Fullscreen can navigate beyond the timeline's rendered-cell limit.
+                guard renderedSections.contains(where: { $0.assets.contains(where: { $0.id == assetId }) }) else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !showingFullScreen else { return }
+                    withAnimation(.easeInOut(duration: 0.5)) {
+                        proxy.scrollTo(assetId, anchor: .center)
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    guard !showingFullScreen else { return }
+                    focusedAssetId = assetId
+                }
+            }
             .onScrollPhaseChange { _, newPhase, context in
                 isScrolling = ThumbnailScrollLoadingPolicy.shouldPauseLoading(
                     during: newPhase,
