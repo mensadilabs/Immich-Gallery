@@ -194,7 +194,7 @@ private struct PeopleLockupGridView: View {
                                 )
                             }
                             .frame(width: cardWidth, height: cardHeight)
-                            .buttonStyle(CardButtonStyle())
+                            .buttonStyle(.card)
                             .accessibilityLabel(accessibilityLabel(for: person))
                             .onAppear {
                                 onPersonAppear(person)
@@ -240,38 +240,50 @@ private struct PersonLockupCard: View {
     let cardSize: CGSize
     let shouldLoadImage: Bool
     @AppStorage(UserDefaultsKeys.lockupThumbnailMode) private var lockupThumbnailMode = LockupThumbnailMode.current.rawValue
+    @State private var image: UIImage?
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            AsyncLandscapeOverlayLockupCard(
-                taskId: coverTaskId,
-                title: PeopleMetadataFormatter.displayName(for: person),
-                subtitle: nil,
-                leadingIconName: nil,
-                primaryMetadata: nil,
-                secondaryMetadata: nil,
-                trailingStatusIconNames: trailingStatusIconNames,
-                fallbackIconName: "person.crop.rectangle",
-                fallbackTint: person.gridColor ?? .secondary,
-                cardSize: cardSize,
-                topContentLeadingInset: 68,
-                shouldLoadImage: shouldLoadImage
-            ) {
-                await thumbnailProvider.loadCoverThumbnail(for: person)
-            }
+        ZStack(alignment: .bottomLeading) {
+            CollectionCardCover(image: image, fallbackIconName: "person.crop.rectangle", cardSize: cardSize)
 
-            PersonThumbnailBadge(
-                person: person,
-                peopleService: peopleService,
-                shouldLoadImage: shouldLoadImage
-            )
-                .padding(16)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 10) {
+                    PersonThumbnailBadge(
+                        person: person,
+                        peopleService: peopleService,
+                        shouldLoadImage: shouldLoadImage
+                    )
+                    Text(PeopleMetadataFormatter.displayName(for: person).uppercased())
+                        .font(.system(size: 38, weight: .heavy).width(.condensed))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
 
-            if let birthday = BirthdayProximity.details(for: person) {
-                BirthdayCardBadge(birthday: birthday)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                    .padding(16)
+                if BirthdayProximity.details(for: person) != nil || !trailingStatusIconNames.isEmpty {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if let birthday = BirthdayProximity.details(for: person) {
+                            BirthdayCardBadge(birthday: birthday)
+                        }
+                        Spacer(minLength: 8)
+                        ForEach(trailingStatusIconNames, id: \.self) { icon in
+                            Image(systemName: icon)
+                                .font(.system(size: 20, weight: .bold))
+                        }
+                    }
+                }
             }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(coverTaskId)-\(shouldLoadImage)") {
+            guard shouldLoadImage else { return }
+            image = nil
+            let loaded = await thumbnailProvider.loadCoverThumbnail(for: person)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 
@@ -333,11 +345,13 @@ private struct PersonThumbnailBadge: View {
         }
         .frame(width: 58, height: 58)
         .clipShape(Circle())
+        .padding(3)
+        .background(Circle().fill(Color.black.opacity(0.8)))
         .overlay {
             Circle()
-                .stroke(Color.white.opacity(0.72), lineWidth: 2)
+                .strokeBorder(.white, lineWidth: 3)
         }
-        .shadow(color: .black.opacity(0.7), radius: 4, x: 0, y: 2)
+        .shadow(color: .black.opacity(0.85), radius: 6, x: 0, y: 3)
         .task(id: "\(person.id)-\(shouldLoadImage)") {
             guard shouldLoadImage else { return }
             await loadThumbnail()
@@ -455,7 +469,8 @@ struct PersonPhotosView: View {
                     isFavorite: false,
                     onAssetsLoaded: { loadedAssets in
                         self.personAssets = loadedAssets
-                    }
+                    },
+                    sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name
                 )
             }
             .navigationTitle(person.name.isEmpty ? "Unknown Person" : person.name)
@@ -483,6 +498,7 @@ struct PersonPhotosView: View {
                     set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
                 ),
                 personId: person.id,
+                sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name,
                 onStart: {
                     NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                 }

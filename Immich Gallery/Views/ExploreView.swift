@@ -25,8 +25,6 @@ struct ExploreView: View {
     @State private var showcaseHeight: CGFloat = 0
     @State private var showcaseHighlightedItem: ExploreAsset?
     @State private var focusedItemID: String?
-    @State private var navigationDirection: BackgroundImageView.NavigationDirection = .none
-    @State private var previousFocusedItemID: String?
     @State private var randomizedFirstRowItems: [ExploreAsset] = []
     @State private var isBackgroundBlurred = false
     @State private var isScrolling = false
@@ -44,40 +42,11 @@ struct ExploreView: View {
     
     var body: some View {
         ZStack {
-            // Background with gradient mask
-            GeometryReader { geometry in
-                BackgroundImageView(
-                    selectedItem: focusedExploreItem ?? exploreItems.first,
-                    assetService: assetService,
-                    navigationDirection: navigationDirection
-                )
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-                .overlay {
-                    Rectangle()
-                        .fill(.regularMaterial)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .mask {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.25),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0.3),
-                                        location: 0.375
-                                    ),
-                                    .init(
-                                        color: .black.opacity(isBackgroundBlurred ? 1 : 0),
-                                        location: 0.5
-                                    ),
-                                ],
-                                startPoint: .bottom,
-                                endPoint: .top
-                            )
-                        }
-                        .allowsHitTesting(false)
-                }
-            }
-            .ignoresSafeArea()
+            ShowcaseBackground(
+                selectedItem: focusedExploreItem ?? exploreItems.first,
+                assetService: assetService,
+                isBlurred: isBackgroundBlurred
+            )
             .onAppear {
                 print("🎯 BackgroundImageView: Initial item - \((focusedExploreItem ?? exploreItems.first)?.primaryTitle ?? "nil")")
             }
@@ -159,7 +128,7 @@ struct ExploreView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .focusSection()
                         .containerRelativeFrame(.vertical, alignment: .topLeading) {
-                            length, _ in length * 0.6
+                            length, _ in length * 0.50
                         }
                         .onScrollVisibilityChange { isVisible in
                             withAnimation(.easeInOut(duration: 0.35)) {
@@ -191,7 +160,8 @@ struct ExploreView: View {
                                     selectedExploreItem = item
                                 }
                             )
-                            .padding(.vertical)
+                            .padding(.top, 56)
+                            .padding(.bottom)
                         }
                     }
                 }
@@ -209,6 +179,7 @@ struct ExploreView: View {
                 //                )
             }
         }
+        .toolbar(.visible, for: .tabBar)
         .fullScreenCover(isPresented: $showingStats) {
             StatsView(statsService: createStatsService())
         }
@@ -222,31 +193,6 @@ struct ExploreView: View {
                 // If data is already loaded but first row items aren't randomized yet
                 randomizeFirstRowItems()
             }
-        }
-        .onChange(of: focusedItemID) { oldValue, newValue in
-            print("🎯 ExploreView: focusedItemID changed from \(oldValue ?? "nil") to \(newValue ?? "nil")")
-            
-            // Determine navigation direction based on index changes
-            if let oldValue = oldValue, let newValue = newValue,
-               let oldIndex = exploreItems.firstIndex(where: { $0.id == oldValue }),
-               let newIndex = exploreItems.firstIndex(where: { $0.id == newValue }) {
-                
-                if newIndex > oldIndex {
-                    navigationDirection = .forward
-                } else if newIndex < oldIndex {
-                    navigationDirection = .backward
-                } else {
-                    navigationDirection = .none
-                }
-            } else {
-                navigationDirection = .none
-            }
-            
-            if let newValue = newValue, let item = exploreItems.first(where: { $0.id == newValue }) {
-                print("🎯 ExploreView: Above-the-fold should update to: \(item.primaryTitle), direction: \(navigationDirection)")
-            }
-            
-            previousFocusedItemID = oldValue
         }
     }
     
@@ -368,7 +314,7 @@ struct FirstRowItem: View {
         Button(action: {
             onItemSelected(item)
         }) {
-            ExploreLockupCard(
+            ExploreCard(
                 item: item,
                 assetService: assetService,
                 cardSize: cardSize,
@@ -376,10 +322,54 @@ struct FirstRowItem: View {
             )
         }
         .frame(width: cardSize.width, height: cardSize.height)
+        .buttonStyle(.card)
         .padding(.top, 100)
-        .buttonStyle(CardButtonStyle())
         .onAppear {
             print("🎯 FirstRowItem (\(item.primaryTitle)): onAppear")
+        }
+    }
+}
+
+private struct ExploreCard: View {
+    let item: ExploreAsset
+    let assetService: AssetService
+    let cardSize: CGSize
+    let shouldLoadImage: Bool
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            CollectionCardCover(image: image, fallbackIconName: item.iconName, cardSize: cardSize)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text((item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle).uppercased())
+                    .font(.system(size: 38, weight: .heavy).width(.condensed))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let subtitle = item.secondaryTitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                }
+                HStack(alignment: .bottom) {
+                    Text(ExploreMetadataFormatter.createdDate(for: item))
+                        .font(.system(size: 20, weight: .semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    if item.asset.isFavorite {
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.8), radius: 3, y: 1)
+            .padding(18)
+        }
+        .frame(width: cardSize.width, height: cardSize.height)
+        .task(id: "\(item.id)-\(shouldLoadImage)") {
+            guard shouldLoadImage, image == nil else { return }
+            image = try? await assetService.loadImage(assetId: item.asset.id, size: "thumbnail")
         }
     }
 }
@@ -479,7 +469,7 @@ struct FocusableGridItem: View {
         Button(action: {
             onItemSelected(item)
         }) {
-            ExploreLockupCard(
+            ExploreCard(
                 item: item,
                 assetService: assetService,
                 cardSize: cardSize,
@@ -487,8 +477,7 @@ struct FocusableGridItem: View {
             )
         }
         .frame(width: cardSize.width, height: cardSize.height)
-        .padding(10)
-        .buttonStyle(CardButtonStyle())
+        .buttonStyle(.card)
         .onChange(of: isFocused) { _, newValue in
             print("🎯 FocusableGridItem (\(item.primaryTitle)): isFocused changed from environment - newValue: \(newValue)")
             onFocusChange(newValue)
@@ -499,44 +488,6 @@ struct FocusableGridItem: View {
     }
 }
 
-private struct ExploreLockupCard: View {
-    let item: ExploreAsset
-    let assetService: AssetService
-    let cardSize: CGSize
-    let shouldLoadImage: Bool
-
-    var body: some View {
-        AsyncLandscapeOverlayLockupCard(
-            taskId: item.id,
-            title: title,
-            subtitle: item.secondaryTitle,
-            leadingIconName: nil,
-            primaryMetadata: ExploreMetadataFormatter.createdDate(for: item),
-            secondaryMetadata: nil,
-            trailingStatusIconNames: trailingStatusIconNames,
-            fallbackIconName: item.iconName,
-            fallbackTint: item.gridColor ?? .secondary,
-            cardSize: cardSize,
-            shouldLoadImage: shouldLoadImage
-        ) {
-            do {
-                return try await assetService.loadImage(assetId: item.asset.id, size: "thumbnail")
-            } catch {
-                print("Failed to load thumbnail for explore item: \(error)")
-                return nil
-            }
-        }
-    }
-
-    private var title: String {
-        item.primaryTitle.isEmpty ? "Unknown City" : item.primaryTitle
-    }
-
-    private var trailingStatusIconNames: [String] {
-        item.asset.isFavorite ? ["heart.fill"] : []
-    }
-}
-
 private enum ExploreMetadataFormatter {
     static func createdDate(for item: ExploreAsset) -> String {
         DateFormatter.formatSpecificISO8601(item.asset.fileCreatedAt, includeTime: false)
@@ -544,298 +495,6 @@ private enum ExploreMetadataFormatter {
 }
 
 // MARK: - Background Image View
-struct BackgroundImageView: View {
-    let selectedItem: ExploreAsset?
-    let assetService: AssetService
-    let navigationDirection: NavigationDirection
-    @State private var backgroundImage: UIImage?
-    @State private var mosaicImages: [UIImage] = []
-    @State private var outgoingBackgroundImage: UIImage?
-    @State private var outgoingMosaicImages: [UIImage] = []
-    @State private var incomingOpacity = 1.0
-    @State private var pendingItem: ExploreAsset?
-    @State private var animationTask: Task<Void, Never>?
-    
-    enum NavigationDirection {
-        case none, forward, backward
-    }
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                SharedGradientBackground()
-
-                if let outgoingBackgroundImage {
-                    backgroundLayer(
-                        image: outgoingBackgroundImage,
-                        mosaicImages: outgoingMosaicImages,
-                        geometry: geometry
-                    )
-                    .opacity(1 - incomingOpacity)
-                }
-
-                if let backgroundImage {
-                    backgroundLayer(
-                        image: backgroundImage,
-                        mosaicImages: mosaicImages,
-                        geometry: geometry
-                    )
-                    .opacity(incomingOpacity)
-                }
-            }
-        }
-        .ignoresSafeArea()
-        .task(id: selectedItem?.id) {
-            await scheduleBackgroundImageUpdate()
-        }
-        .onDisappear {
-            animationTask?.cancel()
-        }
-    }
-
-    @ViewBuilder
-    private func backgroundLayer(
-        image: UIImage,
-        mosaicImages: [UIImage],
-        geometry: GeometryProxy
-    ) -> some View {
-        let imageAspectRatio = image.size.width / image.size.height
-        let isPortrait = imageAspectRatio < 1.0
-
-        if isPortrait {
-            let images = [image] + mosaicImages.prefix(2)
-            let spacing: CGFloat = 18
-            let availableWidth = geometry.size.width - 120 - spacing * CGFloat(images.count - 1)
-            let totalAspectRatio = images.reduce(CGFloat.zero) {
-                $0 + ($1.size.width / $1.size.height)
-            }
-            let tileHeight = min(
-                geometry.size.height * 0.9,
-                availableWidth / max(totalAspectRatio, 0.01)
-            )
-
-            ZStack {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .scaleEffect(1.08)
-                    .blur(radius: 42)
-                    .clipped()
-
-                Color.black.opacity(0.24)
-
-                HStack(spacing: spacing) {
-                    ForEach(Array(images.enumerated()), id: \.offset) { _, image in
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(
-                                width: tileHeight * image.size.width / image.size.height,
-                                height: tileHeight
-                            )
-                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .stroke(.white.opacity(0.16), lineWidth: 2)
-                            }
-                            .shadow(color: .black.opacity(0.35), radius: 20, y: 10)
-                    }
-                }
-                .frame(maxWidth: geometry.size.width - 120)
-
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.82), location: 0),
-                        .init(color: .black.opacity(0.48), location: 0.38),
-                        .init(color: .clear, location: 0.78),
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.52)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-            }
-            .ignoresSafeArea()
-        } else {
-            Image(uiImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .clipped()
-                .ignoresSafeArea()
-        }
-    }
-    
-    private func scheduleBackgroundImageUpdate() async {
-        // Cancel any existing animation task
-        animationTask?.cancel()
-        
-        guard let selectedItem = selectedItem else {
-            print("🖼️ BackgroundImageView: No selected item to load")
-            return
-        }
-        
-        // Store the pending item
-        pendingItem = selectedItem
-        
-        // Create a new task with a half-second focus debounce.
-        animationTask = Task {
-            do {
-                try await Task.sleep(nanoseconds: 500_000_000)
-                
-                // Check if this is still the current pending item and task wasn't cancelled
-                guard !Task.isCancelled, pendingItem?.id == selectedItem.id else {
-                    print("🖼️ BackgroundImageView: Animation cancelled or focus changed")
-                    return
-                }
-
-                // Keep the current background visible until its replacement is ready.
-                guard let loadedBackground = await loadBackgroundImage(for: selectedItem),
-                      !Task.isCancelled,
-                      pendingItem?.id == selectedItem.id else {
-                    print("🖼️ BackgroundImageView: Animation cancelled after loading")
-                    return
-                }
-
-                let hasCurrentBackground = await MainActor.run {
-                    backgroundImage != nil
-                }
-
-                guard hasCurrentBackground else {
-                    await MainActor.run {
-                        backgroundImage = loadedBackground.image
-                        mosaicImages = loadedBackground.mosaicImages
-                        incomingOpacity = 1
-                    }
-                    return
-                }
-
-                await MainActor.run {
-                    outgoingBackgroundImage = backgroundImage
-                    outgoingMosaicImages = mosaicImages
-                    backgroundImage = loadedBackground.image
-                    mosaicImages = loadedBackground.mosaicImages
-                    incomingOpacity = 0
-                }
-
-                // Give SwiftUI one render pass with both layers before crossfading.
-                await Task.yield()
-                try Task.checkCancellation()
-
-                await MainActor.run {
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        incomingOpacity = 1
-                    }
-                }
-
-                try await Task.sleep(nanoseconds: 300_000_000)
-
-                guard !Task.isCancelled, pendingItem?.id == selectedItem.id else {
-                    return
-                }
-
-                await MainActor.run {
-                    outgoingBackgroundImage = nil
-                    outgoingMosaicImages = []
-                }
-                
-            } catch is CancellationError {
-                print("🖼️ BackgroundImageView: Animation task was cancelled")
-                await MainActor.run {
-                    incomingOpacity = 1
-                    outgoingBackgroundImage = nil
-                    outgoingMosaicImages = []
-                }
-            } catch {
-                print("🖼️ BackgroundImageView: Unexpected error in animation task: \(error)")
-                await MainActor.run {
-                    incomingOpacity = 1
-                    outgoingBackgroundImage = nil
-                    outgoingMosaicImages = []
-                }
-            }
-        }
-    }
-
-    private func loadBackgroundImage(
-        for selectedItem: ExploreAsset
-    ) async -> (image: UIImage, mosaicImages: [UIImage])? {
-        
-        print("🖼️ BackgroundImageView: Loading background for \(selectedItem.primaryTitle) (ID: \(selectedItem.id))")
-        
-        do {
-            guard let image = try await assetService.loadImage(assetId: selectedItem.asset.id, size: "preview") else {
-                print("🖼️ BackgroundImageView: No image returned for \(selectedItem.primaryTitle)")
-                return nil
-            }
-            
-            // Prefer a landscape image from the same location when available.
-            let imageAspectRatio = image.size.width / image.size.height
-            let isPortrait = imageAspectRatio < 1.0
-            
-            var finalImage = image
-            var additionalPortraitImages: [UIImage] = []
-            if isPortrait {
-                print("🖼️ BackgroundImageView: Portrait detected, loading two alternatives from same location")
-                
-                do {
-                    // Request three because the selected asset may be included,
-                    // then load at most two other images.
-                    let cityAssets = try await assetService.fetchAssets(
-                        limit: 3,
-                        city: selectedItem.primaryTitle
-                    )
-                    let candidateAssets = cityAssets.assets
-                        .filter { $0.id != selectedItem.asset.id }
-                        .prefix(2)
-                    var loadedCandidates: [UIImage] = []
-
-                    for asset in candidateAssets {
-                        do {
-                            if let candidate = try await assetService.loadImage(assetId: asset.id, size: "preview") {
-                                loadedCandidates.append(candidate)
-                            }
-                        } catch {
-                            print("🖼️ BackgroundImageView: Failed to load image from \(selectedItem.primaryTitle): \(error)")
-                        }
-                    }
-
-                    if let landscapeImage = loadedCandidates.first(where: {
-                        $0.size.width / $0.size.height >= 1.0
-                    }) {
-                        print("🖼️ BackgroundImageView: Found landscape alternative")
-                        finalImage = landscapeImage
-                    } else {
-                        print("🖼️ BackgroundImageView: No landscape alternative found, building portrait mosaic")
-                        additionalPortraitImages = loadedCandidates.filter {
-                            $0.size.width / $0.size.height < 1.0
-                        }
-                        print("🖼️ BackgroundImageView: Added \(additionalPortraitImages.count) supporting portraits")
-                    }
-                    
-                } catch {
-                    print("🖼️ BackgroundImageView: Failed to fetch additional assets for \(selectedItem.primaryTitle): \(error)")
-                    print("🖼️ BackgroundImageView: Using single-image portrait mosaic")
-                }
-            }
-            
-            print("🖼️ BackgroundImageView: Successfully loaded background for \(selectedItem.primaryTitle)")
-            return (
-                image: finalImage,
-                mosaicImages: finalImage === image ? additionalPortraitImages : []
-            )
-        } catch {
-            print("🖼️ BackgroundImageView: Failed to load background for \(selectedItem.primaryTitle): \(error)")
-            return nil
-        }
-    }
-}
-
 // MARK: - Fold Snapping Scroll Behavior
 struct FoldSnappingScrollTargetBehavior: ScrollTargetBehavior {
     var aboveFold: Bool

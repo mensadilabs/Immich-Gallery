@@ -74,6 +74,31 @@ class AssetService: ObservableObject {
         return try await fetchMetadataSearch(filter: filter, cursor: cursor, limit: limit, order: sortOrder, withPeople: true)
     }
 
+    /// Recent local-memory candidates, independent of the user's timeline filters.
+    func fetchRecentMemoryAssets(from start: Date, to end: Date, cursor: String? = nil, limit: Int = 200) async throws -> SearchResult {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let filter = Self.recentMemoryFilter(from: formatter.string(from: start), to: formatter.string(from: end))
+        return try await fetchMetadataSearch(filter: filter, cursor: cursor, limit: limit, order: "desc", withPeople: true)
+    }
+
+    /// Current-year review candidates, independent of the user's timeline filters.
+    func fetchYearReviewAssets(from start: Date, to end: Date, cursor: String? = nil, limit: Int = 200) async throws -> SearchResult {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let filter = Self.yearReviewFilter(from: formatter.string(from: start), to: formatter.string(from: end))
+        return try await fetchMetadataSearch(filter: filter, cursor: cursor, limit: limit, order: "desc", withPeople: true)
+    }
+
+    static func yearReviewFilter(from start: String, to end: String) -> [String: Any] {
+        ["visibility": ["eq": "timeline"], "takenAt": ["gte": start, "lt": end]]
+    }
+
+    static func recentMemoryFilter(from start: String, to end: String) -> [String: Any] {
+        ["visibility": ["eq": "timeline"], "type": ["eq": AssetType.image.rawValue],
+         "takenAt": ["gte": start, "lt": end]]
+    }
+
     static func metadataSearchRequest(filter: [String: Any], cursor: String?, limit: Int?, order: String, withPeople: Bool = false) -> [String: Any] {
         var request: [String: Any] = [
             "filter": filter,

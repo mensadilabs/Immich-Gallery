@@ -31,7 +31,15 @@ struct LockScreenStyleOverlay: View {
     }
 
     private var showLocationOverlay: Bool {
-        UserDefaults.standard.showLocationOverlay
+        !isSlideshowMode && UserDefaults.standard.showLocationOverlay
+    }
+
+    private var showPeopleOverlay: Bool {
+        !isSlideshowMode && UserDefaults.standard.showPeopleOverlay
+    }
+
+    private var showsPhotoDate: Bool {
+        !isSlideshowMode && photoDateDisplayMode != "none"
     }
     
     init(asset: ImmichAsset, isSlideshowMode: Bool = false, responsiveTo: CGSize? = nil) {
@@ -76,13 +84,13 @@ struct LockScreenStyleOverlay: View {
             }
             
             Spacer() // Pushes content to the top (or bottom if this is the only spacer)
+            let nonEmptyNames = asset.people.map(\.name).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            if (showPeopleOverlay && !nonEmptyNames.isEmpty) || (showLocationOverlay && getLocationString() != nil) || showsPhotoDate {
             VStack(alignment: .trailing, spacing: 0) { // This VStack will get the single background and shadow
                 // MARK: - Group for internal padding (all text/HStacks inside this will share the padding)
                 Group {
                     // MARK: - People names with elegant styling
-                    let nonEmptyNames = asset.people.map(\.name).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                    
-                    if !nonEmptyNames.isEmpty {
+                    if showPeopleOverlay && !nonEmptyNames.isEmpty {
                         Text(nonEmptyNames.joined(separator: ", "))
                             .font(.system(size: overlayFontSize(24), weight: .medium, design: .rounded))
                             .foregroundColor(.white)
@@ -101,7 +109,7 @@ struct LockScreenStyleOverlay: View {
                     }
 
                     // MARK: - Date with elegant styling
-                    if photoDateDisplayMode != "none" {
+                    if showsPhotoDate {
                         HStack(spacing: 0) {
                             Image(systemName: "calendar")
                                 .font(.system(size: overlayFontSize(20)))
@@ -116,6 +124,7 @@ struct LockScreenStyleOverlay: View {
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
             .lockScreenOverlayBackground()
+            }
         }
         //        .padding(40) // Overall padding for the entire overlay to push it in from edges
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) // Align content to top right

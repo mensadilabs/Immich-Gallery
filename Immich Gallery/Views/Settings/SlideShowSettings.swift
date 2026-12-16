@@ -15,15 +15,12 @@ struct SlideshowSettings: View {
     @Binding var slideshowInterval: Double
     @Binding var slideshowBackgroundColor: String
     @Binding var use24HourClock: Bool
-    @Binding var hideOverlay: Bool
     @Binding var showCurrentTimeWidget: Bool
-    @Binding var photoDateDisplayMode: String
-    @Binding var showLocationOverlay: Bool
     @Binding var imageEffect: String
     @Binding var enableShuffle: Bool
     var showsEffectPicker = true
     var showsInlineControls = true
-    var showsOverlayControls = true
+    var showsClockControl = true
     @FocusState.Binding var isMinusFocused: Bool
     @FocusState.Binding var isPlusFocused: Bool
     @FocusState.Binding var focusedColor: String?
@@ -109,7 +106,7 @@ struct SlideshowSettings: View {
                         
                         Picker("Background Color", selection: $slideshowBackgroundColor) {
                             ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
-                                Text(color.capitalized).tag(color)
+                                Text(LocalizedStringKey(color.capitalized)).tag(color)
                             }
                         }
                         .pickerStyle(.menu)
@@ -121,21 +118,6 @@ struct SlideshowSettings: View {
                     }
                 )
             )
-            
-            // Clock Format Setting
-             SettingsRow(
-                 icon: "clock",
-                 title: "Clock Format",
-                 subtitle: "Time format for slideshow overlay.",
-                 content: AnyView(
-                     Picker("Clock Format", selection: $use24HourClock) {
-                         Text("12 Hour").tag(false)
-                         Text("24 Hour").tag(true)
-                     }
-                         .pickerStyle(.menu)
-                         .frame(width: 300, alignment: .trailing)
-                 )
-             )
             
             }
 
@@ -160,11 +142,8 @@ struct SlideshowSettings: View {
                 title: "Shuffle Images (beta)",
                 subtitle: "Randomly shuffle image order during slideshow (This uses `/search/random` endpoint. Does not work when viewing an album that is shared-in. To my knowledge, this is a limitation of Immich random endpoint. If you disagree, open a GH issue with details.) ",
                 content: AnyView(
-                    Picker("Shuffle Images", selection: $enableShuffle) {
-                        Text("Off").tag(false)
-                        Text("On").tag(true)
-                    }
-                    .pickerStyle(.menu)
+                    Toggle("Shuffle Images", isOn: $enableShuffle)
+                    .labelsHidden()
                     .frame(width: 300, alignment: .trailing)
                 ),
                 isOn: enableShuffle
@@ -172,44 +151,23 @@ struct SlideshowSettings: View {
 
             }
 
-            if showsOverlayControls {
-            // MARK: - Image Overlay group
-            HStack {
-                Text("Image Overlay")
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                Spacer()
-            }
-            .padding(.top, 8)
-            .padding(.horizontal, 4)
-
-            SettingsRow(
-                icon: "eye",
-                title: "Show Image Overlays",
-                subtitle: "Master switch for the clock, photo date, and location overlays. Applies to slideshow and fullscreen view.",
-                content: AnyView(
-                    Picker("Show Image Overlays", selection: Binding(
-                        get: { !hideOverlay },
-                        set: { hideOverlay = !$0 }
-                    )) {
-                        Text("Show").tag(true)
-                        Text("Hide").tag(false)
-                    }
-                    .pickerStyle(.menu)
-                    .frame(width: 300, alignment: .trailing)
-                ),
-                isOn: !hideOverlay
-            )
-
+            if showsClockControl {
             VStack(spacing: 12) {
                 SettingsRow(
                     icon: "clock.badge",
-                    title: "Current Time Widget",
-                    subtitle: "Show the large current time and today's date in the slideshow overlay.",
+                    title: "Clock",
+                    subtitle: "Choose the slideshow clock format or turn it off.",
                     content: AnyView(
-                        Picker("Current Time Widget", selection: $showCurrentTimeWidget) {
-                            Text("Show").tag(true)
-                            Text("Hide").tag(false)
+                        Picker("Clock", selection: Binding(
+                            get: { SlideshowClockFormat(showClock: showCurrentTimeWidget, use24HourClock: use24HourClock) },
+                            set: { format in
+                                if format != .off { use24HourClock = format == .twentyFourHour }
+                                showCurrentTimeWidget = format != .off
+                            }
+                        )) {
+                            ForEach(SlideshowClockFormat.allCases, id: \.self) { format in
+                                Text(LocalizedStringKey(format.displayName)).tag(format)
+                            }
                         }
                         .pickerStyle(.menu)
                         .frame(width: 300, alignment: .trailing)
@@ -217,39 +175,8 @@ struct SlideshowSettings: View {
                     isOn: showCurrentTimeWidget
                 )
 
-                SettingsRow(
-                    icon: "calendar",
-                    title: "Photo Date",
-                    subtitle: "What to show for the photo's taken date in the overlay.",
-                    content: AnyView(
-                        Picker("Photo Date", selection: $photoDateDisplayMode) {
-                            Text("Date & Time").tag("dateAndTime")
-                            Text("Date Only").tag("dateOnly")
-                            Text("Hidden").tag("none")
-                        }
-                        .pickerStyle(.menu)
-                        .frame(width: 300, alignment: .trailing)
-                    ),
-                    isOn: photoDateDisplayMode != "none"
-                )
 
-                SettingsRow(
-                    icon: "location",
-                    title: "Location",
-                    subtitle: "Show the photo's location (city, state, country) in the overlay.",
-                    content: AnyView(
-                        Picker("Location", selection: $showLocationOverlay) {
-                            Text("Show").tag(true)
-                            Text("Hide").tag(false)
-                        }
-                        .pickerStyle(.menu)
-                        .frame(width: 300, alignment: .trailing)
-                    ),
-                    isOn: showLocationOverlay
-                )
             }
-            .opacity(hideOverlay ? 0.4 : 1.0)
-            .disabled(hideOverlay)
             }
         }
         .fullScreenCover(isPresented: $showEffectBrowser) {
@@ -283,10 +210,7 @@ struct SlideshowSettings: View {
     @State var slideshowInterval: Double = 8.0
     @State var slideshowBackgroundColor = "white"
     @State var use24HourClock = true
-    @State var hideOverlay = true
     @State var showCurrentTimeWidget = true
-    @State var photoDateDisplayMode = "dateAndTime"
-    @State var showLocationOverlay = true
     @State var imageEffect = SlideshowImageEffect.reflections.rawValue
     @State var enableShuffle = false
     @FocusState var isMinusFocused: Bool
@@ -297,10 +221,7 @@ struct SlideshowSettings: View {
         slideshowInterval: $slideshowInterval,
         slideshowBackgroundColor: $slideshowBackgroundColor,
         use24HourClock: $use24HourClock,
-        hideOverlay: $hideOverlay,
         showCurrentTimeWidget: $showCurrentTimeWidget,
-        photoDateDisplayMode: $photoDateDisplayMode,
-        showLocationOverlay: $showLocationOverlay,
         imageEffect: $imageEffect,
         enableShuffle: $enableShuffle,
         showsEffectPicker: true,

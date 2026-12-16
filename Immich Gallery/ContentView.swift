@@ -18,8 +18,9 @@ enum TabName: Int, CaseIterable, Hashable {
     case search = 6
     case settings = 7
     case fun = 8
+    case memories = 9
     
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .photos: return "Photos"
         case .albums: return "Albums"
@@ -27,6 +28,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "Tags"
         case .folders: return "Folders"
         case .explore: return "Explore"
+        case .memories: return "Memories"
         case .search: return "Search"
         case .fun: return "Fun"
         case .settings: return "Settings"
@@ -41,6 +43,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "tag"
         case .folders: return "folder.fill"
         case .explore: return "globe"
+        case .memories: return "sparkles.rectangle.stack"
         case .search: return "magnifyingglass"
         case .fun: return "puzzlepiece"
         case .settings: return "gear"
@@ -55,6 +58,7 @@ enum TabName: Int, CaseIterable, Hashable {
         case .tags: return "tags"
         case .folders: return "folders"
         case .explore: return "explore"
+        case .memories: return "memories"
         case .search: return "search"
         case .fun: return "fun"
         case .settings: return "settings"
@@ -79,7 +83,7 @@ struct ContentView: View {
     @AppStorage("privacyScreenPIN") private var privacyScreenPIN = ""
     @State private var isPrivacyScreenLocked = UserDefaults.standard.bool(forKey: "privacyScreenEnabled")
     @State private var privacyPINEntry = ""
-    @State private var privacyPINError: String?
+    @State private var privacyPINError: LocalizedStringKey?
     @State private var showingPrivacyResetConfirmation = false
     @State private var isResettingPrivacyScreen = false
     @FocusState private var isPrivacyPINFocused: Bool
@@ -100,12 +104,16 @@ struct ContentView: View {
     @State private var selectedTab = 0
     @State private var refreshTrigger = UUID()
     @State private var showWhatsNew = false
+    @State private var showingLanguagePrompt = false
+    @AppStorage(UserDefaultsKeys.appLanguage) private var appLanguage = AppLanguage.system.rawValue
+    @AppStorage(UserDefaultsKeys.languagePromptCompleted) private var languagePromptCompleted = false
     @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
     @AppStorage(UserDefaultsKeys.showAlbumsTab) private var showAlbumsTab = true
     @AppStorage(UserDefaultsKeys.showPeopleTab) private var showPeopleTab = true
     @AppStorage(UserDefaultsKeys.showTagsTab) private var showTagsTab = false
     @AppStorage(UserDefaultsKeys.showFoldersTab) private var showFoldersTab = false
     @AppStorage(UserDefaultsKeys.showExploreTab) private var showExploreTab = true
+    @AppStorage(UserDefaultsKeys.showMemoriesTab) private var showMemoriesTab = true
     @AppStorage(UserDefaultsKeys.showSearchTab) private var showSearchTab = true
     @AppStorage(UserDefaultsKeys.showFunTab) private var showFunTab = true
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
@@ -152,7 +160,9 @@ struct ContentView: View {
                         if showPhotosTab {
                             TimelineView(
                                 assetService: assetService,
-                                authService: authService
+                                authService: authService,
+                                showYearReviewAnnouncement: showMemoriesTab,
+                                openMemories: { selectedTab = TabName.memories.rawValue }
                             )
                             .errorBoundary(context: "Photos Tab")
                             .tabItem {
@@ -221,6 +231,16 @@ struct ContentView: View {
                                 .tag(TabName.explore.rawValue)
                         }
 
+                        if showMemoriesTab {
+                            MemoriesView(networkService: networkService, assetService: assetService, authService: authService)
+                                .errorBoundary(context: "Memories Tab")
+                                .tabItem {
+                                    Image(systemName: TabName.memories.iconName)
+                                    Text(TabName.memories.title)
+                                }
+                                .tag(TabName.memories.rawValue)
+                        }
+
                         if showSearchTab {
                             SearchView(searchService: searchService, assetService: assetService, authService: authService)
                                 .errorBoundary(context: "Search Tab")
@@ -252,9 +272,13 @@ struct ContentView: View {
                     .tabNavigationStyle(currentNavigationStyle)
                     .onAppear {
                         setDefaultTab()
-                        checkForAppUpdate()
+                        if AppLanguage.shouldPrompt(existingInstall: !lastSeenVersion.isEmpty || !userManager.savedUsers.isEmpty, completed: languagePromptCompleted) {
+                            showingLanguagePrompt = true
+                        } else {
+                            languagePromptCompleted = true
+                            beginStartupPresentations()
+                        }
                         recordUserActivity()
-                        startLaunchSlideshowIfNeeded()
                     }
                     .onChange(of: selectedTab) { oldValue, newValue in
                         searchTabHighlighted = false
@@ -357,6 +381,17 @@ struct ContentView: View {
         }
         .onDisappear {
             cancelIdleSlideshowTasks()
+        }
+        .fullScreenCover(isPresented: $showingLanguagePrompt, onDismiss: {
+            if languagePromptCompleted && !isPrivacyLockVisible {
+                beginStartupPresentations()
+                recordUserActivity()
+            }
+        }) {
+            LanguagePromptView(selection: $appLanguage) {
+                languagePromptCompleted = true
+                showingLanguagePrompt = false
+            }
         }
         .fullScreenCover(isPresented: $showWhatsNew) {
             WhatsNewView(onDismiss: {
@@ -489,7 +524,8 @@ struct ContentView: View {
             autoSlideshowTimeout > 0,
             authService.isAuthenticated,
             scenePhase == .active,
-            !isInactivityMonitoringPaused
+            !isInactivityMonitoringPaused,
+            !showingLanguagePrompt
         else { return }
 
         let timeout = autoSlideshowTimeout
@@ -541,6 +577,8 @@ struct ContentView: View {
         guard
             authService.isAuthenticated,
             scenePhase == .active,
+            !isInactivityMonitoringPaused,
+            !showingLanguagePrompt,
             !showingAutoSlideshow
         else { return }
 
@@ -570,12 +608,18 @@ struct ContentView: View {
         case .tags: return showTagsTab
         case .folders: return showFoldersTab
         case .explore: return showExploreTab
+        case .memories: return showMemoriesTab
         case .search: return showSearchTab
         case .fun: return showFunTab
         case .settings: return true
         }
     }
     
+    private func beginStartupPresentations() {
+        checkForAppUpdate()
+        startLaunchSlideshowIfNeeded()
+    }
+
     private func checkForAppUpdate() {
         let currentVersion = getCurrentAppVersion()
         

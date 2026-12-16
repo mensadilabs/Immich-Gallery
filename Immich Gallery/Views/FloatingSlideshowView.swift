@@ -9,6 +9,7 @@ struct FloatingSlideshowView: View {
     let entersFromRight: Bool
     var paused = false
     var maximumPhotos = 6
+    var manualAdvanceID = 0
     var nextPhoto: ((Set<String>) -> CoverFlowPhoto?)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -25,11 +26,14 @@ struct FloatingSlideshowView: View {
                         .animation(.easeInOut(duration: 0.4), value: photo.id)
                 }
             } else {
-                FloatingCanvas(photos: photos, entersFromRight: entersFromRight, paused: paused, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
+                FloatingCanvas(photos: photos, entersFromRight: entersFromRight, paused: paused, maximumPhotos: maximumPhotos, manualAdvanceID: manualAdvanceID, nextPhoto: nextPhoto)
             }
         }
         .clipped()
         .ignoresSafeArea()
+        .onChange(of: manualAdvanceID) { _, _ in
+            if reduceMotion { _ = nextPhoto?([]) }
+        }
         .accessibilityLabel("Floating photo slideshow")
     }
 }
@@ -216,6 +220,7 @@ private struct FloatingCanvas: UIViewRepresentable {
     let entersFromRight: Bool
     let paused: Bool
     let maximumPhotos: Int
+    let manualAdvanceID: Int
     let nextPhoto: ((Set<String>) -> CoverFlowPhoto?)?
 
     func makeUIView(context: Context) -> FloatingAnimationView {
@@ -225,6 +230,7 @@ private struct FloatingCanvas: UIViewRepresentable {
     func updateUIView(_ view: FloatingAnimationView, context: Context) {
         view.configure(photos: photos, maximumPhotos: maximumPhotos, nextPhoto: nextPhoto)
         view.setPaused(paused)
+        view.advanceIfRequested(manualAdvanceID)
     }
 
     static func dismantleUIView(_ view: FloatingAnimationView, coordinator: ()) {
@@ -310,6 +316,7 @@ final class FloatingAnimationView: UIView {
     private var lastGlobalEntry: CFTimeInterval?
     private var generation = 0
     private var displaySize = CGSize.zero
+    private var lastManualAdvanceID = 0
 
     init(entersFromRight: Bool) {
         self.entersFromRight = entersFromRight
@@ -364,6 +371,19 @@ final class FloatingAnimationView: UIView {
             layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - time
             scheduleNextEntry()
         }
+    }
+
+    func advanceIfRequested(_ id: Int) {
+        guard id != lastManualAdvanceID else { return }
+        lastManualAdvanceID = id
+        guard started, !isPaused, !stopped, let key = active.keys.first,
+              let outgoing = active.removeValue(forKey: key) else { return }
+        outgoing.layer.removeAllAnimations()
+        outgoing.layer.removeFromSuperlayer()
+        requestPhoto()
+        lastEntry[outgoing.lane] = nil
+        lastGlobalEntry = nil
+        scheduleNextEntry()
     }
 
     func stop() {

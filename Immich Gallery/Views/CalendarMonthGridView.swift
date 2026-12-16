@@ -33,6 +33,7 @@ struct CalendarMonthGridView: View {
     let order: String
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var buckets: [TimelineBucket] = []
     @State private var selectedBucket: TimelineBucket?
     @State private var isLoading = false
@@ -129,7 +130,7 @@ struct CalendarMonthGridView: View {
                         }
                     }
                     .accessibilityLabel(
-                        "\(TimelineView.monthLabel(for: bucket.timeBucket)), \(photoCount(bucket.count))"
+                        "\(TimelineView.monthLabel(for: bucket.timeBucket, locale: locale)), \(photoCount(bucket.count))"
                     )
                 }
             }
@@ -195,11 +196,12 @@ private struct CalendarMonthCard: View {
     let assetCache: TimelineMonthAssetCache
     let cardSize: CGSize
     let shouldLoadThumbnail: Bool
+    @Environment(\.locale) private var locale
 
     var body: some View {
         AsyncLandscapeOverlayLockupCard(
             taskId: "\(order):\(bucket.timeBucket)",
-            title: TimelineView.monthLabel(for: bucket.timeBucket),
+            title: TimelineView.monthLabel(for: bucket.timeBucket, locale: locale),
             subtitle: nil,
             leadingIconName: nil,
             primaryMetadata: photoCount,
@@ -238,6 +240,7 @@ private struct CalendarMonthCard: View {
 }
 
 private struct CalendarMonthDetailView: View {
+    @Environment(\.locale) private var locale
     let bucket: TimelineBucket
     let assetService: AssetService
     let authService: AuthenticationService
@@ -265,7 +268,7 @@ private struct CalendarMonthDetailView: View {
                 onAssetsLoaded: nil,
                 allowsSlideshow: false
             )
-            .navigationTitle(TimelineView.monthLabel(for: bucket.timeBucket))
+            .navigationTitle(TimelineView.monthLabel(for: bucket.timeBucket, locale: locale))
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button(action: { dismiss() }) {

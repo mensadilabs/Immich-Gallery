@@ -311,11 +311,6 @@
                             >Stats</a
                         >
                         <a
-                            href="#finances"
-                            class="hover:text-white transition-colors"
-                            >Finances</a
-                        >
-                        <a
                             href="./releases/"
                             class="hover:text-white transition-colors"
                             >Releases</a
@@ -359,11 +354,6 @@
                         >Stats</a
                     >
                     <a
-                        href="#finances"
-                        class="shrink-0 hover:text-white transition-colors"
-                        >Finances</a
-                    >
-                    <a
                         href="./releases/"
                         class="shrink-0 hover:text-white transition-colors"
                         >Releases</a
@@ -378,27 +368,6 @@
         </header>
 
         <main id="main-content">
-        <aside
-            aria-label="Support this project"
-            class="border-b border-amber-300/20 bg-amber-300/[0.07]"
-        >
-            <div
-                class="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-            >
-                <div class="flex items-start gap-3">
-                    <p class="text-sm text-gray-200 leading-relaxed">
-                        <strong class="text-white">This project needs your help.</strong>
-                        Immich Gallery is built and maintained in my spare time. Your support helps cover ongoing development and App Store costs.
-                    </p>
-                </div>
-                <a
-                    href="#finances"
-                    class="shrink-0 inline-flex items-center justify-center rounded-full bg-amber-300 px-5 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-amber-200"
-                >
-                    See project finances
-                </a>
-            </div>
-        </aside>
         <!-- Hero Section -->
         <section id="top" class="relative pt-10 md:pt-12 pb-24 md:pb-32">
             <div class="max-w-7xl mx-auto px-4 text-center">
@@ -869,138 +838,40 @@
                     </div>
                 </div>
                 <h3 class="text-2xl font-bold text-center mt-16 mb-8">What you get</h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
-                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/photo-wall.mp4" controls muted playsinline preload="metadata" aria-label="Photo Wall preview"></video>
+                        <video id="preview-photo-wall" class="w-full aspect-video rounded-2xl bg-black object-contain scroll-mt-24" src="./videos/photo-wall.mov" controls muted playsinline preload="metadata" aria-label="Photo Wall preview"></video>
                         <h3 class="text-lg font-semibold mt-4">Photo Wall</h3>
                     </article>
                     <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
-                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/photo-shuffle-trimmed.mp4" controls muted playsinline preload="metadata" aria-label="Photo Shuffle preview"></video>
-                        <h3 class="text-lg font-semibold mt-4">Photo Shuffle</h3>
+                        <video id="preview-shifting-tiles" class="w-full aspect-video rounded-2xl bg-black object-contain scroll-mt-24" src="./coming-soon/photo-shuffle-trimmed.mp4" controls muted playsinline preload="metadata" aria-label="Shifting Tiles preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Shifting Tiles</h3>
                     </article>
                     <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
-                        <video class="w-full aspect-video rounded-2xl bg-black object-contain" src="./coming-soon/album-cover.mp4" controls muted playsinline preload="metadata" aria-label="Album Covers preview"></video>
+                        <video id="preview-album-covers" class="w-full aspect-video rounded-2xl bg-black object-contain scroll-mt-24" src="./videos/album-covers.mov" controls muted playsinline preload="metadata" aria-label="Album Covers preview"></video>
                         <h3 class="text-lg font-semibold mt-4">Album Covers</h3>
+                    </article>
+                    <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
+                        <video id="preview-immersive" class="w-full aspect-video rounded-2xl bg-black object-contain scroll-mt-24" src="./videos/immersive.mov" controls muted playsinline preload="metadata" aria-label="Immersive preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Immersive</h3>
+                    </article>
+                    <article class="overflow-hidden bg-white/5 border border-white/10 rounded-3xl p-4">
+                        <video id="preview-origami" class="w-full aspect-video rounded-2xl bg-black object-contain scroll-mt-24" src="./videos/origami.mov" controls muted playsinline preload="metadata" aria-label="Origami preview"></video>
+                        <h3 class="text-lg font-semibold mt-4">Origami</h3>
                     </article>
                 </div>
             </div>
         </section>
 
-        <!-- Financial Transparency Section -->
-        <section id="finances" class="py-20 scroll-mt-24">
-            <div class="max-w-7xl mx-auto px-4">
-                <div class="text-center mb-10">
-                    <h2 class="text-3xl md:text-4xl font-bold">
-                        Financial Transparency
-                    </h2>
-                </div>
-
-                <article
-                    class="max-w-4xl mx-auto bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 md:p-10 shadow-2xl"
-                >
-                    <div>
-                        <div
-                            class="flex flex-col md:flex-row md:items-end md:justify-between gap-5"
-                        >
-                            <div>
-                                <p
-                                    class="text-sm font-semibold uppercase tracking-[0.18em] text-gray-400 mb-3"
-                                >
-                                    Overall loss
-                                </p>
-                                <div
-                                    class="flex flex-wrap items-end gap-x-3 gap-y-1"
-                                >
-                                    <p
-                                        class="text-4xl md:text-5xl font-extrabold tracking-tight text-coral tabular-nums"
-                                    >
-                                        &minus;$167.69
-                                    </p>
-                                    <p class="text-gray-400 pb-1">CAD</p>
-                                </div>
-                            </div>
-                            <p class="text-sm text-gray-400">
-                                As of November 18, 2026
-                            </p>
-                        </div>
-
-                        <dl class="mt-10">
-                            <div
-                                class="flex items-center justify-between text-sm mb-3"
-                            >
-                                <dt class="text-gray-400">Income</dt>
-                                <dd
-                                    class="font-semibold text-teal tabular-nums"
-                                >
-                                    $98.87 CAD
-                                </dd>
-                            </div>
-                            <div
-                                class="h-2 rounded-full bg-white/10 overflow-hidden"
-                                aria-hidden="true"
-                            >
-                                <div
-                                    class="h-full w-[37%] rounded-full bg-teal"
-                                ></div>
-                            </div>
-
-                            <div
-                                class="flex items-center justify-between text-sm mt-6 mb-3"
-                            >
-                                <dt class="text-gray-400">
-                                    Developer account cost
-                                </dt>
-                                <dd
-                                    class="font-semibold text-coral-light tabular-nums"
-                                >
-                                    $266.56 CAD
-                                </dd>
-                            </div>
-                            <div
-                                class="h-2 rounded-full bg-white/10 overflow-hidden"
-                                aria-hidden="true"
-                            >
-                                <div
-                                    class="h-full w-full rounded-full bg-coral"
-                                ></div>
-                            </div>
-                        </dl>
-
-                        <div
-                            class="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-5"
-                        >
-                            <p
-                                class="text-sm text-gray-400 leading-relaxed max-w-xl"
-                            >
-                                Income reflects Buy Me a Coffee support.
-                                Developer account costs reflect two charges of
-                                $133.28 CAD.
-                            </p>
-                            <a
-                                href="https://www.buymeacoffee.com/zzpr69dnqtr"
-                                class="shrink-0 inline-flex items-center justify-center gap-2 bg-white/5 border border-white/10 hover:bg-white/10 text-white px-5 py-3 rounded-full font-semibold transition-all duration-300 hover:scale-105"
-                            >
-                                Make the chart less red
-                            </a>
-                        </div>
-                    </div>
-                </article>
-
-                <div
-                    id="supporters"
-                    class="hidden max-w-4xl mx-auto mt-6 text-center"
-                >
-                    <p
-                        class="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 mb-3"
-                    >
-                        Supporters
-                    </p>
-                    <ul
-                        id="supporter-pills"
-                        class="flex flex-wrap justify-center gap-2"
-                        aria-label="Project supporters"
-                    ></ul>
-                </div>
+        <!-- Supporters Section -->
+        <section id="supporters" class="hidden py-20 scroll-mt-24">
+            <div class="max-w-4xl mx-auto px-4 text-center">
+                <h2 class="text-3xl md:text-4xl font-bold mb-8">Supporters</h2>
+                <ul
+                    id="supporter-pills"
+                    class="flex flex-wrap justify-center gap-2"
+                    aria-label="Project supporters"
+                ></ul>
             </div>
         </section>
 
@@ -1061,8 +932,7 @@
 
         <script>
             document.addEventListener("DOMContentLoaded", function () {
-                // Supporter names are kept in JSON so this list can be updated
-                // without changing the finance section's markup.
+                // Supporter names are kept in JSON for easy updates.
                 const supportersSection =
                     document.getElementById("supporters");
                 const supporterPills =

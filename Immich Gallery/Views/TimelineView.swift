@@ -60,7 +60,11 @@ struct TimelineView: View {
 
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
+    var showYearReviewAnnouncement = false
+    var openMemories: () -> Void = {}
+    @Environment(\.locale) private var locale
     @AppStorage(UserDefaultsKeys.allPhotosSortOrder) private var allPhotosSortOrder = "desc"
+    @AppStorage(UserDefaultsKeys.yearReviewAnnouncementDismissed) private var yearReviewAnnouncementDismissed = false
 
     @State private var buckets: [TimelineBucket] = []
     @State private var bucketAssets: [String: [ImmichAsset]] = [:]
@@ -98,6 +102,10 @@ struct TimelineView: View {
 
     private var columns: [GridItem] {
         Array(repeating: GridItem(.fixed(tileWidth), spacing: gridSpacing), count: columnCount)
+    }
+
+    private var shouldShowYearReviewAnnouncement: Bool {
+        showYearReviewAnnouncement && !yearReviewAnnouncementDismissed
     }
 
     private var hasMetadataFilter: Bool {
@@ -204,6 +212,9 @@ struct TimelineView: View {
                     VStack(spacing: 18) {
                         filterAndSortToolbar
                             .padding(.horizontal, 72)
+                        if shouldShowYearReviewAnnouncement {
+                            yearReviewAnnouncement.padding(.horizontal, 72)
+                        }
                         Spacer()
                         VStack {
                             Image(systemName: "exclamationmark.triangle")
@@ -226,6 +237,9 @@ struct TimelineView: View {
                     VStack(spacing: 18) {
                         filterAndSortToolbar
                             .padding(.horizontal, 72)
+                        if shouldShowYearReviewAnnouncement {
+                            yearReviewAnnouncement.padding(.horizontal, 72)
+                        }
                         Spacer()
                         VStack {
                             Image(systemName: emptyStateIconName)
@@ -450,6 +464,11 @@ struct TimelineView: View {
 
         return ScrollViewReader { proxy in
             ScrollView {
+                if shouldShowYearReviewAnnouncement {
+                    yearReviewAnnouncement
+                        .padding(.horizontal, 72)
+                        .padding(.top, 24)
+                }
                 if let firstSection = sections.first {
                     timelineHeader(for: firstSection.bucket)
                         .padding(.horizontal, 72)
@@ -521,9 +540,46 @@ struct TimelineView: View {
         }
     }
 
+    private var yearReviewAnnouncement: some View {
+        HStack(spacing: 24) {
+            Image(systemName: "sparkles.rectangle.stack.fill")
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundStyle(Color(red: 0.88, green: 0.74, blue: 0.54))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Your year, in memories")
+                    .font(.system(size: 32, weight: .bold))
+                Text("See your Year in Review in the Memories tab.")
+                    .font(.system(size: 25, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            Spacer(minLength: 24)
+            Button("Open Memories") {
+                yearReviewAnnouncementDismissed = true
+                openMemories()
+            }
+            .accessibilityIdentifier("openYearReviewMemories")
+            Button("Dismiss") {
+                yearReviewAnnouncementDismissed = true
+            }
+            .accessibilityIdentifier("dismissYearReviewAnnouncement")
+        }
+        .font(.system(size: 25, weight: .semibold))
+        .foregroundStyle(.white)
+        .buttonStyle(SettingsActionButtonStyle())
+        .padding(.horizontal, 28).padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.15, green: 0.21, blue: 0.19), in: RoundedRectangle(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.12), lineWidth: 1)
+        }
+        .accessibilityIdentifier("yearReviewAnnouncement")
+        .focusSection()
+    }
+
     private func timelineHeader(for bucket: TimelineBucket) -> some View {
         HStack(spacing: 30) {
-            Text(Self.monthLabel(for: bucket.timeBucket))
+            Text(Self.monthLabel(for: bucket.timeBucket, locale: locale))
                 .font(.title2)
                 .fontWeight(.semibold)
                 .foregroundColor(.white)
@@ -539,7 +595,7 @@ struct TimelineView: View {
 
     /// Full-width month label (a Section header spans all columns).
     private func sectionHeader(for bucket: TimelineBucket) -> some View {
-        Text(Self.monthLabel(for: bucket.timeBucket))
+        Text(Self.monthLabel(for: bucket.timeBucket, locale: locale))
             .font(.title2)
             .fontWeight(.semibold)
             .foregroundColor(.white)
@@ -804,7 +860,7 @@ struct TimelineView: View {
         return "calendar"
     }
 
-    private var emptyStateTitle: String {
+    private var emptyStateTitle: LocalizedStringKey {
         if favoritesOnly && mediaFilter == .video {
             return "No Favorite Videos Found"
         }
@@ -817,7 +873,7 @@ struct TimelineView: View {
         return "No Media Found"
     }
 
-    private var emptyStateMessage: String {
+    private var emptyStateMessage: LocalizedStringKey {
         if filters.activeCount > 0 {
             return "Try changing the active filters"
         }
@@ -876,15 +932,9 @@ struct TimelineView: View {
         return result
     }
 
-    private static let monthNames: [String] = {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        return formatter.monthSymbols
-    }()
-
     /// Treats the server's bucket as a month identifier, not an instant that
     /// should be shifted into the device's time zone.
-    static func monthLabel(for timeBucket: String) -> String {
+    static func monthLabel(for timeBucket: String, locale: Locale = .current) -> String {
         let prefix = String(timeBucket.prefix(7)) // "yyyy-MM"
         let components = prefix.split(separator: "-", omittingEmptySubsequences: false)
         guard components.count == 2,
@@ -894,6 +944,9 @@ struct TimelineView: View {
               (1...12).contains(month) else {
             return prefix
         }
-        return "\(monthNames[month - 1]) \(components[0])"
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = locale
+        return "\(formatter.monthSymbols[month - 1]) \(components[0])"
     }
 }

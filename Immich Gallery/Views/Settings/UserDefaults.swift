@@ -51,6 +51,7 @@ enum SlideshowImageEffect: String, CaseIterable {
 
     var usesSlideshowDuration: Bool { self != .floating }
     var usesSlideshowOverlays: Bool { self != .photoWall && self != .shiftingTiles }
+    var supportsClockStyles: Bool { self == .immersive || self == .origami }
 
     enum BackgroundStyle: Equatable {
         case selectable, photoBlur, photoBlurAndBlack, darkWall, black
@@ -68,6 +69,34 @@ enum SlideshowImageEffect: String, CaseIterable {
 
     func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
         requiresSlideshowPack && !hasSlideshowPack ? .none : self
+    }
+}
+
+enum SlideshowClockFormat: String, CaseIterable {
+    case off, twelveHour, twentyFourHour
+
+    var displayName: String {
+        switch self {
+        case .off: "Off"
+        case .twelveHour: "12 Hour"
+        case .twentyFourHour: "24 Hour"
+        }
+    }
+
+    init(showClock: Bool, use24HourClock: Bool) {
+        self = !showClock ? .off : (use24HourClock ? .twentyFourHour : .twelveHour)
+    }
+}
+
+enum ImmersiveClockStyle: String, CaseIterable {
+    case immersive, glass, handwritten
+
+    var displayName: String {
+        switch self {
+        case .immersive: "Immersive"
+        case .glass: "Glass"
+        case .handwritten: "Handwritten"
+        }
     }
 }
 
@@ -97,9 +126,17 @@ extension UserDefaults {
         }
         set { set(newValue, forKey: UserDefaultsKeys.autoSlideshowTimeout) }
     }
-    var hideImageOverlay: Bool {
-        get { bool(forKey: UserDefaultsKeys.hideImageOverlay) }
-        set { set(newValue, forKey: UserDefaultsKeys.hideImageOverlay) }
+    func migrateOverlaySettingsIfNeeded() {
+        guard !bool(forKey: UserDefaultsKeys.overlaySettingsMigrated) else { return }
+        // The old master hid both the clock and photo details. Preserve that
+        // visible state before replacing it with independent preferences.
+        if bool(forKey: UserDefaultsKeys.hideImageOverlay) {
+            showCurrentTimeWidget = false
+            photoDateDisplayMode = "none"
+            showLocationOverlay = false
+            showPeopleOverlay = false
+        }
+        set(true, forKey: UserDefaultsKeys.overlaySettingsMigrated)
     }
 
     var showCurrentTimeWidget: Bool {
@@ -108,6 +145,19 @@ extension UserDefaults {
             return bool(forKey: UserDefaultsKeys.showCurrentTimeWidget)
         }
         set { set(newValue, forKey: UserDefaultsKeys.showCurrentTimeWidget) }
+    }
+
+    var slideshowClockFormat: SlideshowClockFormat {
+        get { SlideshowClockFormat(showClock: showCurrentTimeWidget, use24HourClock: use24HourClock) }
+        set {
+            if newValue != .off { use24HourClock = newValue == .twentyFourHour }
+            showCurrentTimeWidget = newValue != .off
+        }
+    }
+
+    var immersiveClockStyle: ImmersiveClockStyle {
+        get { ImmersiveClockStyle(rawValue: string(forKey: UserDefaultsKeys.immersiveClockStyle) ?? "") ?? .immersive }
+        set { set(newValue.rawValue, forKey: UserDefaultsKeys.immersiveClockStyle) }
     }
 
     var photoDateDisplayMode: String {
@@ -121,6 +171,14 @@ extension UserDefaults {
             return bool(forKey: UserDefaultsKeys.showLocationOverlay)
         }
         set { set(newValue, forKey: UserDefaultsKeys.showLocationOverlay) }
+    }
+
+    var showPeopleOverlay: Bool {
+        get {
+            if object(forKey: UserDefaultsKeys.showPeopleOverlay) == nil { return true }
+            return bool(forKey: UserDefaultsKeys.showPeopleOverlay)
+        }
+        set { set(newValue, forKey: UserDefaultsKeys.showPeopleOverlay) }
     }
     
     var slideshowInterval: TimeInterval {

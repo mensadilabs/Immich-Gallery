@@ -137,20 +137,38 @@ private struct ImmersiveMovingSlide: View {
 
 struct ImmersiveClock: View {
     let scale: CGFloat
+    var style: ImmersiveClockStyle = .immersive
     @AppStorage(UserDefaultsKeys.use24HourClock) private var use24HourClock = false
 
     var body: some View {
         SwiftUI.TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .trailing, spacing: 4 * scale) {
+            VStack(alignment: .trailing, spacing: (style == .handwritten ? -4 : 4) * scale) {
                 Text(time(context.date))
-                    .font(.system(size: 104 * scale, weight: .medium, design: .rounded))
+                    .font(style == .handwritten
+                          ? .custom("DancingScript-Bold", size: 104 * scale)
+                          : .system(size: 104 * scale, weight: .medium, design: .rounded))
                     .monospacedDigit()
                 Text(context.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                    .font(.system(size: 30 * scale, weight: .semibold))
+                    .font(style == .handwritten
+                          ? .custom("DancingScript-Bold", size: 36 * scale)
+                          : .system(size: 30 * scale, weight: .semibold))
             }
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.8), radius: 9 * scale, y: 3 * scale)
             .shadow(color: .black.opacity(0.45), radius: 20 * scale, y: 5 * scale)
+            .padding(.horizontal, style == .glass ? 32 * scale : 0)
+            .padding(.vertical, style == .glass ? 20 * scale : 0)
+            .background {
+                if style == .glass {
+                    let shape = RoundedRectangle(cornerRadius: 24 * scale, style: .continuous)
+                    if #available(tvOS 26.0, *) {
+                        Color.clear.glassEffect(.clear.tint(.black.opacity(0.25)), in: shape)
+                    } else {
+                        shape.fill(.ultraThinMaterial)
+                            .overlay(shape.fill(.black.opacity(0.2)))
+                    }
+                }
+            }
             .accessibilityElement(children: .combine)
         }
     }
