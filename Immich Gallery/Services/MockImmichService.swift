@@ -47,15 +47,12 @@ class MockAssetService: AssetService {
         let mockAssets = (1...100).map { index in
             ImmichAsset(
                 id: "mock-asset-\(baseId)-\(index)",
-                deviceAssetId: "mock-device-\(index)",
-                deviceId: "mock-device",
                 ownerId: "mock-owner",
                 libraryId: nil,
                 type: .image,
                 originalPath: "/mock/path\(index)",
                 originalFileName: "mock\(index).jpg",
                 originalMimeType: "image/jpeg",
-                resized: false,
                 thumbhash: nil,
                 fileModifiedAt: "2023-01-\(String(format: "%02d", index))",
                 fileCreatedAt: "2023-01-\(String(format: "%02d", index))",
@@ -78,7 +75,6 @@ class MockAssetService: AssetService {
         
         return SearchResult(
             assets: mockAssets,
-            total: mockAssets.count,
             nextPage: nil
         )
     }

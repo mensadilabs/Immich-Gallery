@@ -37,15 +37,12 @@ struct TechnicalInfoItem: View {
 #Preview {
     let sampleAsset = ImmichAsset(
         id: "sample-1",
-        deviceAssetId: "device-1",
-        deviceId: "device-1",
         ownerId: "owner-1",
         libraryId: "library-1",
         type: .image,
         originalPath: "/sample/path",
         originalFileName: "sample.jpg",
         originalMimeType: "image/jpeg",
-        resized: false,
         thumbhash: nil,
         fileModifiedAt: "2024-01-01T00:00:00Z",
         fileCreatedAt: "2024-01-01T00:00:00Z",

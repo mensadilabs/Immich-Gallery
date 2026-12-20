@@ -118,7 +118,7 @@ class NetworkService: ObservableObject {
         
         guard (200...299).contains(httpResponse.statusCode) else {
             print("NetworkService: HTTP error\(context.isEmpty ? "" : " in \(context)") with status \(httpResponse.statusCode)")
-            let responseMessage = makeResponseMessage(from: data)
+            let responseMessage = Self.makeResponseMessage(from: data)
             if let responseString = String(data: data, encoding: .utf8) {
                 print("NetworkService: Response body: \(responseString)")
             }
@@ -142,16 +142,32 @@ class NetworkService: ObservableObject {
         return data
     }
 
-    private func makeResponseMessage(from data: Data) -> String? {
+    static func makeResponseMessage(from data: Data) -> String? {
         guard !data.isEmpty else { return nil }
 
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let message = json["message"] as? String, !message.isEmpty {
-                return message
+            let details = (json["errors"] as? [[String: Any]] ?? []).compactMap { issue -> String? in
+                guard let message = issue["message"] as? String,
+                      !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                let path = (issue["path"] as? [Any] ?? []).compactMap { component -> String? in
+                    if let string = component as? String { return string }
+                    if let number = component as? NSNumber { return number.stringValue }
+                    return nil
+                }.joined(separator: ".")
+                return path.isEmpty ? message : "\(path): \(message)"
             }
+            if let message = json["message"] as? String, !message.isEmpty {
+                return ([message] + details).joined(separator: "\n")
+            }
+            if let messages = json["message"] as? [String] {
+                let nonempty = messages.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                if !nonempty.isEmpty { return (nonempty + details).joined(separator: "\n") }
+            }
+            if !details.isEmpty { return details.joined(separator: "\n") }
             if let error = json["error"] as? String, !error.isEmpty {
                 return error
             }
+            return nil
         }
 
         let responseString = String(data: data, encoding: .utf8)?

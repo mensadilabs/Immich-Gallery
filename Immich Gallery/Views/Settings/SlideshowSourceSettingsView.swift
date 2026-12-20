@@ -44,7 +44,7 @@ struct SlideshowSourceSettingsView: View {
             let leftSelected = initiallySelectedPersonIDs.contains($0.id)
             let rightSelected = initiallySelectedPersonIDs.contains($1.id)
             if leftSelected != rightSelected { return leftSelected }
-            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            return $0.primaryTitle.localizedCaseInsensitiveCompare($1.primaryTitle) == .orderedAscending
         }
     }
 
@@ -83,7 +83,7 @@ struct SlideshowSourceSettingsView: View {
                                 }
                             }
                             ForEach(sortedPeople) { person in
-                                sourceButton(person.name, selected: personIDs.contains(person.id), focus: .person(person.id)) {
+                                sourceButton(person.primaryTitle, selected: personIDs.contains(person.id), focus: .person(person.id)) {
                                     togglePerson(person.id)
                                 }
                             }
@@ -164,7 +164,7 @@ struct SlideshowSourceSettingsView: View {
                 guard result.hasNextPage == true && !result.people.isEmpty else { break }
                 page += 1
             }
-            people = people.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            people = people.filter { !($0.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
         } catch { loadError = true }
         unavailableAlbumIDs = initiallySelectedAlbumIDs.subtracting(Set(albums.map(\.id))).sorted()
         unavailablePersonIDs = initiallySelectedPersonIDs.subtracting(Set(people.map(\.id))).sorted()

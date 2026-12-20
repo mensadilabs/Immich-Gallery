@@ -145,15 +145,12 @@ struct FolderThumbnailProviderTests {
     private static func makeAsset(id: String, type: AssetType) -> ImmichAsset {
         ImmichAsset(
             id: id,
-            deviceAssetId: nil,
-            deviceId: nil,
             ownerId: "user-1",
             libraryId: nil,
             type: type,
             originalPath: "/library/\(id)",
             originalFileName: id,
             originalMimeType: type == .video ? "video/mp4" : "image/jpeg",
-            resized: true,
             thumbhash: nil,
             fileModifiedAt: "2026-01-01T00:00:00.000Z",
             fileCreatedAt: "2026-01-01T00:00:00.000Z",
@@ -207,12 +204,12 @@ private final class FolderThumbnailAssetService: AssetService {
         sortOrder explicitSortOrder: String? = nil
     ) async throws -> SearchResult {
         requests.append(Request(page: cursor.flatMap(Int.init) ?? 1, folderPath: folderPath))
-        return SearchResult(assets: [defaultAsset], total: 1, nextPage: nil)
+        return SearchResult(assets: [defaultAsset], nextPage: nil)
     }
 
     override func fetchRandomAssets(options: RandomAssetSearchOptions) async throws -> SearchResult {
         randomRequests.append(options)
-        return SearchResult(assets: [defaultAsset], total: 1, nextPage: nil)
+        return SearchResult(assets: [defaultAsset], nextPage: nil)
     }
 
     override func loadImage(assetId: String, size: String = "thumbnail") async throws -> UIImage? {

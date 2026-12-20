@@ -32,7 +32,6 @@ class SearchService: ObservableObject {
         
         return SearchResult(
             assets: result.assets.items,
-            total: result.assets.total,
             nextPage: result.assets.nextPage
         )
     }

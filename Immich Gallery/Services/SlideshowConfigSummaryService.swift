@@ -69,7 +69,7 @@ final class SlideshowConfigSummaryService {
                 group.addTask {
                     do {
                         let person = try await peopleService.getPersonInfo(personId: id)
-                        return (index, "Person: \(person.name)")
+                        return (index, "Person: \(person.primaryTitle)")
                     } catch {
                         return (index, "Unknown person (\(id))")
                     }
