@@ -75,7 +75,6 @@ class MockAssetService: AssetService {
         
         return SearchResult(
             assets: mockAssets,
-            total: mockAssets.count,
             nextPage: nil
         )
     }

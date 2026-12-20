@@ -50,13 +50,13 @@ struct MemoryAssetProvider: AssetProvider {
         let filtered = assetType.map { type in assets.filter { $0.type == type } } ?? assets
         let start = min(max(Int(cursor ?? "0") ?? 0, 0), filtered.count)
         let end = min(start + max(limit, 1), filtered.count)
-        return SearchResult(assets: Array(filtered[start..<end]), total: filtered.count,
+        return SearchResult(assets: Array(filtered[start..<end]),
                             nextPage: end < filtered.count ? String(end) : nil)
     }
 
     func fetchRandomAssets(limit: Int, assetType: AssetType?) async throws -> SearchResult {
         let filtered = assetType.map { type in assets.filter { $0.type == type } } ?? assets
-        return SearchResult(assets: Array(filtered.shuffled().prefix(max(limit, 0))), total: filtered.count, nextPage: nil)
+        return SearchResult(assets: Array(filtered.shuffled().prefix(max(limit, 0))), nextPage: nil)
     }
 
     func fetchAllCities() async throws -> [String] {

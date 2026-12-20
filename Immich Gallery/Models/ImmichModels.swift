@@ -376,7 +376,6 @@ struct AssetSection: Codable {
 // MARK: - Search Result Model
 struct SearchResult: Codable {
     let assets: [ImmichAsset]
-    let total: Int
     let nextPage: String?
 }
 

@@ -362,10 +362,8 @@ struct Immich_GalleryTests {
         #expect(assetService.requestedPages == [1, 3])
         #expect(assetService.requestedAssetTypes.allSatisfy { $0 == nil })
         #expect(firstPage.assets.count == 200)
-        #expect(firstPage.total == 500)
         #expect(firstPage.nextPage == "opaque-page-2")
         #expect(thirdPage.assets.count == 100)
-        #expect(thirdPage.total == 500)
         #expect(thirdPage.nextPage == nil)
     }
 
@@ -607,7 +605,7 @@ private final class PaginatedAlbumAssetService: AssetService {
         let assets = (start..<(start + count)).map { makeAsset(index: $0) }
         let nextPage = page < 3 ? "opaque-page-\(page + 1)" : nil
 
-        return SearchResult(assets: assets, total: 500, nextPage: nextPage)
+        return SearchResult(assets: assets, nextPage: nextPage)
     }
 
     private func makeAsset(index: Int) -> ImmichAsset {
