@@ -116,7 +116,7 @@ class AssetService: ObservableObject {
         let response: SearchResponse = try await networkService.makeRequest(
             endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self
         )
-        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
+        return SearchResult(assets: response.assets.items, total: response.assets.count, nextPage: response.assets.nextCursor)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -294,7 +294,7 @@ class AssetService: ObservableObject {
     ) async throws -> SearchResult {
         let request = Self.timelineSearchRequest(cursor: cursor, size: size, order: order, city: city, state: state, country: country, cameraMake: cameraMake, cameraModel: cameraModel, lensModel: lensModel, year: year, isFavorite: isFavorite, assetType: assetType)
         let response: SearchResponse = try await networkService.makeRequest(endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self)
-        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
+        return SearchResult(assets: response.assets.items, total: response.assets.count, nextPage: response.assets.nextCursor)
     }
 
     static func timelineSearchRequest(

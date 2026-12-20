@@ -96,10 +96,25 @@ struct Immich_GalleryTests {
 
         let asset = try JSONDecoder().decode(ImmichAsset.self, from: json)
 
-        #expect(asset.deviceAssetId == nil)
-        #expect(asset.deviceId == nil)
         #expect(asset.duration == "12")
         #expect(asset.people.isEmpty)
+    }
+
+    @Test func assetResponseDecodesV4PayloadWithNullablePersonFields() throws {
+        let json = """
+        {"id":"asset-1","ownerId":"user-1","type":"IMAGE",
+         "originalPath":"/library/photo.jpg","originalFileName":"photo.jpg",
+         "fileModifiedAt":"2026-07-02T10:00:00.000Z","fileCreatedAt":"2026-07-02T10:00:00.000Z",
+         "localDateTime":"2026-07-02T10:00:00.000Z","updatedAt":"2026-07-02T10:00:00.000Z",
+         "isFavorite":true,"isArchived":false,"isOffline":false,"isTrashed":false,
+         "checksum":"abc","hasMetadata":true,
+         "people":[{"id":"person-1","name":null,"thumbnailPath":null,"isHidden":false}]}
+        """
+        let asset = try JSONDecoder().decode(ImmichAsset.self, from: Data(json.utf8))
+        #expect(asset.isFavorite)
+        #expect(asset.people.count == 1)
+        #expect(asset.people.first?.name == nil)
+        #expect(asset.people.first?.thumbnailPath == nil)
     }
 
     @Test func assetResponseDecodesV2StringDurationAndNullDuration() async throws {
@@ -238,7 +253,7 @@ struct Immich_GalleryTests {
         #expect(album.owner?.name == "Demo User")
     }
 
-    @Test func searchResponseDecodesRequiredTotal() async throws {
+    @Test func searchResponseDecodesLegacyExtraFields() async throws {
         let json = """
         {
           "albums": { "total": 0, "count": 0, "items": [], "facets": [] },
@@ -248,8 +263,81 @@ struct Immich_GalleryTests {
 
         let response = try JSONDecoder().decode(SearchResponse.self, from: json)
 
-        #expect(response.assets.total == 25)
+        #expect(response.assets.count == 0)
         #expect(response.assets.nextPage == "2")
+    }
+
+    @Test func nullableV4UserOwnerAndAuthFieldsDecode() throws {
+        let ownerJSON = """
+        {"id":"user-1","email":"user@example.com","name":null,"profileImagePath":null,
+         "profileChangedAt":"2026-01-01T00:00:00Z","avatarColor":"primary"}
+        """
+        let owner = try JSONDecoder().decode(Owner.self, from: Data(ownerJSON.utf8))
+        #expect(owner.name == nil)
+        #expect(owner.profileImagePath == nil)
+        let albumJSON = """
+        {"id":"album-1","albumName":"Shared","createdAt":"2026-01-01T00:00:00Z",
+         "updatedAt":"2026-01-01T00:00:00Z","assetCount":1,"albumUsers":[{"role":"editor","user":\(ownerJSON)}]}
+        """
+        let album = try JSONDecoder().decode(ImmichAlbum.self, from: Data(albumJSON.utf8))
+        #expect(album.owner?.id == "user-1")
+        #expect(album.owner?.name == nil)
+
+        let userJSON = """
+        {"id":"user-1","email":"user@example.com","name":null,"profileImagePath":null,
+         "profileChangedAt":"2026-01-01T00:00:00Z","avatarColor":"primary",
+         "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z",
+         "isAdmin":false,"shouldChangePassword":false,"status":"active"}
+        """
+        let user = try JSONDecoder().decode(User.self, from: Data(userJSON.utf8))
+        #expect(user.name == nil)
+        #expect(user.profileImagePath == nil)
+
+        let authJSON = """
+        {"accessToken":"token","userId":"user-1","userEmail":"user@example.com",
+         "name":null,"profileImagePath":null,"isAdmin":false,
+         "shouldChangePassword":false,"isOnboarded":true}
+        """
+        let auth = try JSONDecoder().decode(AuthResponse.self, from: Data(authJSON.utf8))
+        #expect(auth.name == nil)
+        #expect(auth.profileImagePath == nil)
+
+        let legacyAuth = authJSON.replacingOccurrences(of: "\"name\":null", with: "\"name\":\"Demo\"")
+            .replacingOccurrences(of: "\"profileImagePath\":null", with: "\"profileImagePath\":\"/avatar\"")
+        let legacy = try JSONDecoder().decode(AuthResponse.self, from: Data(legacyAuth.utf8))
+        #expect(legacy.name == "Demo")
+        #expect(legacy.profileImagePath == "/avatar")
+    }
+
+    @Test func nullableV4PersonFieldsDecodeAndUseSafeLabels() throws {
+        let json = """
+        {"id":"person-1","name":null,"thumbnailPath":null,"isHidden":false}
+        """
+        let person = try JSONDecoder().decode(Person.self, from: Data(json.utf8))
+        #expect(person.name == nil)
+        #expect(person.thumbnailPath == nil)
+        #expect(person.primaryTitle == "Unknown Person")
+        #expect(PhotoWallSlideshowView.wallPeople(in: [person]).isEmpty)
+
+        let legacyJSON = """
+        {"id":"person-2","name":"Alex","thumbnailPath":"/face.jpg","isHidden":false}
+        """
+        let legacy = try JSONDecoder().decode(Person.self, from: Data(legacyJSON.utf8))
+        #expect(legacy.name == "Alex")
+        #expect(legacy.thumbnailPath == "/face.jpg")
+    }
+
+    @Test func validationErrorsSupportStringAndArrayMessages() {
+        func message(_ json: String) -> String? {
+            NetworkService.makeResponseMessage(from: Data(json.utf8))
+        }
+        #expect(message(#"{"message":"Validation failed","errors":[{"code":"invalid_type","path":["size"],"message":"Invalid input: expected number, received string"}]}"#) == "Validation failed\nsize: Invalid input: expected number, received string")
+        #expect(message(#"{"errors":[{"path":["filter","tags",0],"message":"Invalid value"}]}"#) == "filter.tags.0: Invalid value")
+        #expect(message(#"{"message":["email must be an email","password is required"],"error":"Bad Request"}"#) == "email must be an email\npassword is required")
+        #expect(message(#"{"message":"Invalid credentials","error":"Unauthorized"}"#) == "Invalid credentials")
+        #expect(message(#"{"message":[],"error":"Bad Request"}"#) == "Bad Request")
+        #expect(message(#"{"statusCode":400}"#) == nil)
+        #expect(message("  server unavailable  ") == "server unavailable")
     }
 
     @Test func collectionAssetSortOrderDefaultsToNewestFirst() throws {
@@ -525,15 +613,12 @@ private final class PaginatedAlbumAssetService: AssetService {
     private func makeAsset(index: Int) -> ImmichAsset {
         ImmichAsset(
             id: "asset-\(index)",
-            deviceAssetId: nil,
-            deviceId: nil,
             ownerId: "user-1",
             libraryId: nil,
             type: .image,
             originalPath: "/library/asset-\(index).jpg",
             originalFileName: "asset-\(index).jpg",
             originalMimeType: "image/jpeg",
-            resized: true,
             thumbhash: nil,
             fileModifiedAt: "2026-07-02T10:00:00.000Z",
             fileCreatedAt: "2026-07-02T10:00:00.000Z",

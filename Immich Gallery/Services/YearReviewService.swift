@@ -171,8 +171,7 @@ enum YearReviewBuilder {
             guard asset.type == .image else { continue }
             var seenPeople = Set<String>()
             for person in asset.people where !person.isHidden && seenPeople.insert(person.id).inserted {
-                let name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !name.isEmpty else { continue }
+                guard let name = person.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
                 var entry = people[person.id] ?? PersonAccumulator(name: name)
                 entry.count += 1
                 entry.days.insert(day)
@@ -209,8 +208,7 @@ enum YearReviewBuilder {
         for asset in busiest?.value ?? [] where asset.type == .image {
             var seenPeople = Set<String>()
             for person in asset.people where !person.isHidden && seenPeople.insert(person.id).inserted {
-                let name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !name.isEmpty else { continue }
+                guard let name = person.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
                 var entry = busyDayPeople[person.id] ?? PersonAccumulator(name: name)
                 entry.count += 1
                 if entry.photos.count < 5 { entry.photos.append(asset) }

@@ -94,7 +94,10 @@ class StatsService: ObservableObject {
         }
         
         let totalPeople = allPeople.count
-        let namedPeople = allPeople.filter { !$0.name.isEmpty && $0.name.lowercased() != "person" }.count
+        let namedPeople = allPeople.filter { person in
+            guard let name = person.name, !name.isEmpty else { return false }
+            return name.lowercased() != "person"
+        }.count
         let unnamedPeople = totalPeople - namedPeople
         let favoritePeople = allPeople.filter { $0.isFavorite == true }.count
         

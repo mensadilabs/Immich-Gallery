@@ -59,7 +59,6 @@ struct AlbumListView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var firstFavoriteAssetId: String?
-    @State private var lockedAssetsCount: Int = 0
     @State private var selectedAlbum: ImmichAlbum?
     @State private var pendingLockedAlbum: ImmichAlbum?
     @State private var showingLockedPinPrompt = false
@@ -106,7 +105,6 @@ struct AlbumListView: View {
             if albums.isEmpty {
                 loadAlbums()
                 loadFavoritesThumbnail()
-                loadLockedAssetsSummary()
             }
         }
         .sheet(
@@ -181,7 +179,7 @@ struct AlbumListView: View {
             updatedAt: ISO8601DateFormatter().string(from: Date()),
             albumUsers: [],
             assets: [],
-            assetCount: lockedAssetsCount,
+            assetCount: 0,
             ownerId: user.id,
             owner: owner,
             shared: false,
@@ -205,21 +203,6 @@ struct AlbumListView: View {
                 }
             } catch {
                 print("Failed to fetch favorites thumbnail: \(error)")
-            }
-        }
-    }
-
-    private func loadLockedAssetsSummary() {
-        guard authService.isAuthenticated else { return }
-
-        Task {
-            do {
-                let result = try await assetService.fetchLockedAssets(page: 1, limit: nil)
-                await MainActor.run {
-                    lockedAssetsCount = result.total
-                }
-            } catch {
-                print("Failed to fetch locked assets summary: \(error)")
             }
         }
     }
@@ -555,7 +538,7 @@ private struct AlbumLockupCard: View {
 
 private enum AlbumMetadataFormatter {
     static func photoCount(for album: ImmichAlbum) -> String? {
-        guard album.id != "smart_favorites" else { return nil }
+        guard album.id != "smart_favorites", album.id != "smart_locked" else { return nil }
         let count = album.assetCount
         let formatted = count.formatted(.number)
         return count == 1 ? "\(formatted) photo" : "\(formatted) photos"

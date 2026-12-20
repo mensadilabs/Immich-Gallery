@@ -249,7 +249,7 @@ struct FunPuzzleView: View {
         let locations = [asset.exifInfo?.city, asset.exifInfo?.state, asset.exifInfo?.country]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        let people = asset.people.map(\.name).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let people = asset.people.compactMap(\.name).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         return VStack(alignment: .leading, spacing: 25) {
             Text("Nicely done!").font(.largeTitle.bold())
             Label(DateFormatter.formatSpecificISO8601(date, includeTime: false), systemImage: "calendar")

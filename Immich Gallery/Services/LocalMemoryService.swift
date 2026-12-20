@@ -108,7 +108,7 @@ enum LocalMemoryBuilder {
             for candidate in candidates {
                 var seenPeople = Set<String>()
                 for person in candidate.people where seenPeople.insert(person.id).inserted {
-                    let name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let name = clean(person.name) else { continue }
                     let previous = appearances[person.id]
                     appearances[person.id] = (previous?.name ?? name, (previous?.count ?? 0) + 1)
                 }

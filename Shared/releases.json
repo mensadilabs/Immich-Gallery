@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.2",
+    "changes": [
+      {
+        "type": "improvement",
+        "title": "Immich v4 compatibility",
+        "items": [
+          "Updated to support Immich v4."
+        ]
+      }
+    ]
+  },
+  {
     "version": "2.1",
     "changes": [
       {
