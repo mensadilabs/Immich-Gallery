@@ -3,6 +3,13 @@
     "version": "2.2",
     "changes": [
       {
+        "type": "new_feature",
+        "title": "Live Photos on Apple TV",
+        "items": [
+          "Press and hold Select while viewing a Live Photo full-screen to play it; release to return to the still image."
+        ]
+      },
+      {
         "type": "improvement",
         "title": "Immich v4 compatibility",
         "items": [
