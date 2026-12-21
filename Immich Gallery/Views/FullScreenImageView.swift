@@ -94,6 +94,8 @@ struct FullScreenImageView: View {
                                         .transition(.opacity)
                                 }
                             }
+                            .scaleEffect(livePhotoPlayback.isVisible ? 1.04 : 1.0)
+                            .animation(.easeInOut(duration: 0.22), value: livePhotoPlayback.isVisible)
                             .overlay(
                                 // Lock screen style overlay in bottom right
                                 VStack {
