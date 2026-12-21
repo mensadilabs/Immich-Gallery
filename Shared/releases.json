@@ -23,7 +23,8 @@
           "Experimental: Discover locally generated recent moments featuring people in your photos from the past month.",
           "Try Immich Gallery in German (beta) and let us know what you think—we'd love your feedback.",
           "New clock style: Handwritten.",
-          "Pressing right now advances to the next picture."
+          "Pressing right now advances to the next picture.",
+          "Animated GIFs now play when viewed full-screen."
         ]
       },
       {
@@ -31,6 +32,7 @@
         "title": "A better viewing experience",
         "items": [
           "Full-screen photo information is now separate from the slideshow clock.",
+          "Return to the last-viewed photo in the timeline after browsing full-screen, when it is already loaded in the grid.",
           "A nicer Photo Wall.",
           "Choose the new Metallic app background in Settings.",
           "Refreshed cards and navigation across Explore and your collections.",

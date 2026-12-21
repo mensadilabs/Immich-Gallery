@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
 
 struct FullScreenImageView: View {
     let assets: [ImmichAsset]
@@ -14,6 +16,7 @@ struct FullScreenImageView: View {
     @Binding var currentAssetIndex: Int // Add binding to track current index
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
+    @State private var animatedImageData: Data?
     @State private var isLoading = true
     @State private var imageLoadTask: Task<Void, Never>?
     @State private var isLoadingPreviewImage = false
@@ -71,19 +74,26 @@ struct FullScreenImageView: View {
 
                             FullScreenPhotoBackdrop(image: image, size: geometry.size)
 
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .overlay(
-                                    // Lock screen style overlay in bottom right
-                                    VStack {
+                            ZStack {
+                                // Keep the first frame visible while ImageIO
+                                // prepares the animated view's first callback.
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                if let animatedImageData {
+                                    AnimatedAssetView(data: animatedImageData)
+                                }
+                            }
+                            .overlay(
+                                // Lock screen style overlay in bottom right
+                                VStack {
+                                    Spacer()
+                                    HStack {
                                         Spacer()
-                                        HStack {
-                                            Spacer()
-                                            LockScreenStyleOverlay(asset: currentAsset)
-                                        }
+                                        LockScreenStyleOverlay(asset: currentAsset)
                                     }
-                                )
+                                }
+                            )
 
                             if isLoadingPreviewImage {
                                 VStack {
@@ -241,6 +251,8 @@ struct FullScreenImageView: View {
             )
         }
         .onDisappear {
+            imageLoadTask?.cancel()
+            animatedImageData = nil
             NotificationCenter.default.post(
                 name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring),
                 object: nil
@@ -294,6 +306,7 @@ struct FullScreenImageView: View {
 
     private func display(asset: ImmichAsset) {
         imageLoadTask?.cancel()
+        animatedImageData = nil
         currentAsset = asset
         showingExifInfo = false
         showingVideoPlayer = false
@@ -310,9 +323,7 @@ struct FullScreenImageView: View {
         let assetId = currentAsset.id
         if let hydratedAsset = hydratedAssets[assetId] {
             await MainActor.run {
-                if currentAsset.id == assetId {
-                    currentAsset = hydratedAsset
-                }
+                applyHydratedAsset(hydratedAsset, for: assetId)
             }
             return
         }
@@ -327,9 +338,7 @@ struct FullScreenImageView: View {
             let fullAsset = try await assetService.fetchAssetDetails(assetId: assetId)
             await MainActor.run {
                 hydratedAssets[assetId] = fullAsset
-                if currentAsset.id == assetId {
-                    currentAsset = fullAsset
-                }
+                applyHydratedAsset(fullAsset, for: assetId)
             }
         } catch {
             await MainActor.run {
@@ -339,6 +348,14 @@ struct FullScreenImageView: View {
         }
     }
     
+    private func applyHydratedAsset(_ asset: ImmichAsset, for assetId: String) {
+        guard currentAsset.id == assetId else { return }
+        // Reload only when the details reveal an animation missed by the grid.
+        let needsGIFReload = !Self.isGIF(currentAsset) && Self.isGIF(asset)
+        currentAsset = asset
+        if needsGIFReload { loadDisplayImage() }
+    }
+
     private func loadDisplayImage() {
         imageLoadTask?.cancel()
         let assetToLoad = currentAsset
@@ -358,7 +375,8 @@ struct FullScreenImageView: View {
                 }
 
                 print("Loading preview image for asset \(assetToLoad.id)")
-                let previewImage = try await assetService.loadImage(assetId: assetToLoad.id, size: "preview")
+                // A failed preview should not prevent loading the original GIF.
+                let previewImage = try? await assetService.loadImage(assetId: assetToLoad.id, size: "preview")
                 try Task.checkCancellation()
                 await MainActor.run {
                     guard currentAsset.id == assetToLoad.id else { return }
@@ -369,12 +387,30 @@ struct FullScreenImageView: View {
                         print("FullScreenImageView: Preview image unavailable; keeping thumbnail for asset \(assetToLoad.id)")
                     }
                     self.isLoadingPreviewImage = false
-                    self.isLoading = false
+                    if self.image != nil { self.isLoading = false }
                 }
 
                 do {
                     guard currentAsset.id == assetToLoad.id else { return }
                     print("FullScreenImageView: Loading original image for asset \(assetToLoad.id)")
+                    if Self.isGIF(assetToLoad) {
+                        let data = try await assetService.loadOriginalData(assetId: assetToLoad.id)
+                        try Task.checkCancellation()
+                        // Keep the preview as a backdrop and fallback for malformed data.
+                        let decoded = await Task.detached(priority: .userInitiated) {
+                            Self.decodeGIF(data)
+                        }.value
+                        try Task.checkCancellation()
+                        await MainActor.run {
+                            guard currentAsset.id == assetToLoad.id else { return }
+                            if let decoded {
+                                self.image = decoded.image
+                                self.animatedImageData = decoded.isAnimated ? data : nil
+                            }
+                            self.isLoading = false
+                        }
+                        return
+                    }
                     let originalImage = try await assetService.image(for: assetToLoad, quality: .original)
                     try Task.checkCancellation()
                     await MainActor.run {
@@ -385,11 +421,16 @@ struct FullScreenImageView: View {
                         } else {
                             print("FullScreenImageView: Original image unavailable; keeping preview for asset \(assetToLoad.id)")
                         }
+                        self.isLoading = false
                     }
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
                     print("FullScreenImageView: Failed to load original image for asset \(assetToLoad.id); keeping preview: \(error)")
+                    await MainActor.run {
+                        guard currentAsset.id == assetToLoad.id else { return }
+                        self.isLoading = false
+                    }
                 }
             } catch is CancellationError {
                 print("Image loading cancelled for asset \(assetToLoad.id)")
@@ -402,6 +443,19 @@ struct FullScreenImageView: View {
                 }
             }
         }
+    }
+
+    static func isGIF(_ asset: ImmichAsset) -> Bool {
+        asset.originalMimeType?.lowercased() == "image/gif"
+            || (asset.originalFileName as NSString).pathExtension.lowercased() == "gif"
+    }
+
+    nonisolated static func decodeGIF(_ data: Data) -> (image: UIImage, isAnimated: Bool)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source),
+              UTType(type as String)?.conforms(to: .gif) == true,
+              let frame = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return (UIImage(cgImage: frame), CGImageSourceGetCount(source) > 1)
     }
 }
 
