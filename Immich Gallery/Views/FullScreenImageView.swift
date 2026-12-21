@@ -20,6 +20,7 @@ struct FullScreenImageView: View {
     @State private var isLoading = true
     @State private var imageLoadTask: Task<Void, Never>?
     @State private var isLoadingPreviewImage = false
+    @StateObject private var livePhotoPlayback = LivePhotoPlayback()
 
     @State private var currentAsset: ImmichAsset
     @State private var showingSwipeHint = false
@@ -83,6 +84,14 @@ struct FullScreenImageView: View {
                                 if let animatedImageData {
                                     AnimatedAssetView(data: animatedImageData)
                                 }
+                                if livePhotoPlayback.isVisible, let player = livePhotoPlayback.player {
+                                    LivePhotoPlayerView(player: player)
+                                        .frame(
+                                            width: min(geometry.size.width, geometry.size.height * image.size.width / max(image.size.height, 1)),
+                                            height: min(geometry.size.height, geometry.size.width * image.size.height / max(image.size.width, 1))
+                                        )
+                                        .allowsHitTesting(false)
+                                }
                             }
                             .overlay(
                                 // Lock screen style overlay in bottom right
@@ -95,17 +104,28 @@ struct FullScreenImageView: View {
                                 }
                             )
 
-                            if isLoadingPreviewImage {
+                            if currentAsset.livePhotoVideoId != nil || isLoadingPreviewImage {
                                 VStack {
-                                    HStack {
+                                    HStack(spacing: 16) {
                                         Spacer()
-                                        FullScreenLoadingIndicator()
-                                            .padding(.top, 40)
-                                            .padding(.trailing, 60)
+                                        if isLoadingPreviewImage {
+                                            FullScreenLoadingIndicator()
+                                        }
+                                        if currentAsset.livePhotoVideoId != nil {
+                                            Image(systemName: "livephoto")
+                                                .font(.caption.bold())
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 16)
+                                                .padding(.vertical, 10)
+                                                .background(.black.opacity(0.65), in: Capsule())
+                                                .accessibilityLabel("Live Photo. Press and hold Select to play.")
+                                        }
                                     }
+                                    .padding(.top, 40)
+                                    .padding(.trailing, 60)
                                     Spacer()
                                 }
-                                .transition(.opacity)
+                                .allowsHitTesting(false)
                             }
                         }
                     }
@@ -121,6 +141,25 @@ struct FullScreenImageView: View {
                 }
             }
             
+            if currentAsset.type == .image, livePhotoPlayback.errorMessage != nil {
+                VStack {
+                    HStack {
+                        Spacer()
+                        if let error = livePhotoPlayback.errorMessage {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.white)
+                                .padding(10)
+                                .background(.black.opacity(0.65), in: Capsule())
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.top, 100)
+                .padding(.trailing, 60)
+                .allowsHitTesting(false)
+            }
+
             // EXIF info overlay
             if showingExifInfo {
                 VStack {
@@ -135,14 +174,14 @@ struct FullScreenImageView: View {
             }
             
             // Swipe hint overlay
-            if showingSwipeHint && assets.count > 1 {
+            if showingSwipeHint {
                 VStack {
                     Spacer()
                     HStack {
                         Spacer()
                         VStack(spacing: 8) {
                             HStack(spacing: 50) {
-                                HStack(spacing: 5){
+                                HStack(spacing: 5) {
                                     Image(systemName: "arrow.left")
                                         .font(.title2)
                                         .foregroundColor(.white.opacity(0.7))
@@ -166,11 +205,14 @@ struct FullScreenImageView: View {
                                    
                                 }
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(Color.black.opacity(0.6))
-                            .cornerRadius(20)
+                            Label("For Live Photos, hold Select to play", systemImage: "livephoto")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.7))
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.6))
+                        .cornerRadius(20)
                         Spacer()
                     }
                     .padding(.bottom, 100)
@@ -220,6 +262,9 @@ struct FullScreenImageView: View {
             showingExifInfo: $showingExifInfo,
             showingStackPicker: $showingStackPicker,
             canShowStackPicker: stackAssets.count > 1,
+            canPlayLivePhoto: currentAsset.type == .image && currentAsset.livePhotoVideoId != nil,
+            onLivePhotoPress: startLivePhoto,
+            onLivePhotoRelease: { livePhotoPlayback.stop() },
             onNavigate: navigateToImage,
             onLoadImage: loadDisplayImage,
             showingVideoPlayer: showingVideoPlayer,
@@ -242,6 +287,13 @@ struct FullScreenImageView: View {
             await hydrateCurrentAssetIfNeeded()
             await loadStackIfNeeded(for: currentAsset)
         }
+        .onChange(of: currentAsset.livePhotoVideoId, initial: true) { _, videoID in
+            if currentAsset.type == .image, let videoID {
+                livePhotoPlayback.prepare(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
+            } else {
+                livePhotoPlayback.discard()
+            }
+        }
         .onAppear {
             // The full-screen viewer is already a modal media experience. Keep the
             // root auto-slideshow from presenting another full-screen cover over it.
@@ -252,6 +304,7 @@ struct FullScreenImageView: View {
         }
         .onDisappear {
             imageLoadTask?.cancel()
+            livePhotoPlayback.discard()
             animatedImageData = nil
             NotificationCenter.default.post(
                 name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring),
@@ -306,6 +359,7 @@ struct FullScreenImageView: View {
 
     private func display(asset: ImmichAsset) {
         imageLoadTask?.cancel()
+        livePhotoPlayback.discard()
         animatedImageData = nil
         currentAsset = asset
         showingExifInfo = false
@@ -317,6 +371,12 @@ struct FullScreenImageView: View {
         if asset.type == .image {
             loadDisplayImage()
         }
+    }
+
+    private func startLivePhoto() {
+        guard !showingStackPicker, currentAsset.type == .image,
+              let videoID = currentAsset.livePhotoVideoId else { return }
+        livePhotoPlayback.start(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
     }
 
     private func hydrateCurrentAssetIfNeeded() async {
@@ -352,6 +412,9 @@ struct FullScreenImageView: View {
         guard currentAsset.id == assetId else { return }
         // Reload only when the details reveal an animation missed by the grid.
         let needsGIFReload = !Self.isGIF(currentAsset) && Self.isGIF(asset)
+        if currentAsset.livePhotoVideoId != asset.livePhotoVideoId {
+            livePhotoPlayback.discard()
+        }
         currentAsset = asset
         if needsGIFReload { loadDisplayImage() }
     }
@@ -474,6 +537,9 @@ struct ContentAwareModifier: ViewModifier {
     @Binding var showingExifInfo: Bool
     @Binding var showingStackPicker: Bool
     let canShowStackPicker: Bool
+    let canPlayLivePhoto: Bool
+    let onLivePhotoPress: () -> Void
+    let onLivePhotoRelease: () -> Void
     let onNavigate: (Int) -> Void
     let onLoadImage: () -> Void
     let showingVideoPlayer: Bool
@@ -517,12 +583,10 @@ struct ContentAwareModifier: ViewModifier {
                     if !isVideo {
                         onLoadImage()
                     }
-                    if assets.count > 1 {
-                        showingSwipeHint = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                            withAnimation(.easeOut(duration: 0.5)) {
-                                showingSwipeHint = false
-                            }
+                    showingSwipeHint = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        withAnimation(.easeOut(duration: 0.5)) {
+                            showingSwipeHint = false
                         }
                     }
                     isFocused = true
@@ -533,6 +597,18 @@ struct ContentAwareModifier: ViewModifier {
                     if isVideo {
                         onPlayButtonTapped()
                     }
+                }
+                .background {
+                    if canPlayLivePhoto {
+                        LivePhotoSelectHold(
+                            isEnabled: isFocused && !showingStackPicker,
+                            onBegin: onLivePhotoPress,
+                            onEnd: onLivePhotoRelease
+                        )
+                    }
+                }
+                .onChange(of: showingStackPicker) { _, showing in
+                    if showing { onLivePhotoRelease() }
                 }
                 .onChange(of: isFocused) { oldValue, newValue in
                     print("FullScreenImageView focus: \(newValue)")
