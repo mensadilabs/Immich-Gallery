@@ -13,23 +13,23 @@ struct TechnicalInfoItem: View {
     let value: String
     
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.9))
-                
-                
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
                 Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.85))
-            }.frame(width: 180, alignment: .leading)
-            
+            } icon: {
+                Image(systemName: icon)
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundColor(.white.opacity(0.7))
+
             Text(value)
-                .font(.caption)
-                .fontWeight(.semibold)
+                .font(.caption.weight(.medium))
                 .foregroundColor(.white)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
