@@ -116,11 +116,8 @@ struct FullScreenImageView: View {
                                         }
                                         if currentAsset.livePhotoVideoId != nil {
                                             Image(systemName: "livephoto")
-                                                .font(.caption.bold())
+                                                .font(.title2)
                                                 .foregroundStyle(.white)
-                                                .padding(.horizontal, 16)
-                                                .padding(.vertical, 10)
-                                                .background(.black.opacity(0.65), in: Capsule())
                                                 .accessibilityLabel("Live Photo. Press and hold Select to play.")
                                         }
                                     }
