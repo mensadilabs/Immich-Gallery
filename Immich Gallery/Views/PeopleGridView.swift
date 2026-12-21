@@ -476,11 +476,7 @@ struct PersonPhotosView: View {
             .navigationTitle(person.primaryTitle)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: startSlideshow) {
-                        Image(systemName: "play.rectangle")
-                            .foregroundColor(.white)
-                    }
-                    .disabled(personAssets.isEmpty)
+                    SlideshowToolbarButton(isEnabled: !personAssets.isEmpty, action: startSlideshow)
                 }
 
                 ToolbarItem(placement: .navigationBarLeading) {

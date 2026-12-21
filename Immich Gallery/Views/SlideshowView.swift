@@ -16,6 +16,7 @@ struct SlideshowView: View {
     let startingIndex: Int
     let isFavorite: Bool
     let isLocked: Bool
+    let folderPath: String?
     let launchContext: SlideshowLaunchContext?
     private let memoryAssets: [ImmichAsset]?
     private let sourceTitle: String?
@@ -33,7 +34,7 @@ struct SlideshowView: View {
     @State private var slideshowConfig: SlideshowConfig?
     @State private var slideshowConfigurationError: String?
 
-    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, launchContext: SlideshowLaunchContext? = nil, memoryAssets: [ImmichAsset]? = nil, sourceTitle: String? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
+    init(albumId: String? = nil, personId: String? = nil, tagId: String? = nil, city: String? = nil, startingIndex: Int = 0, isFavorite: Bool = false, isLocked: Bool = false, folderPath: String? = nil, launchContext: SlideshowLaunchContext? = nil, memoryAssets: [ImmichAsset]? = nil, sourceTitle: String? = nil, previewEffect: SlideshowImageEffect? = nil, previewOverlays: Bool? = nil) {
         self.albumId = albumId
         self.personId = personId
         self.tagId = tagId
@@ -41,6 +42,7 @@ struct SlideshowView: View {
         self.startingIndex = startingIndex
         self.isFavorite = isFavorite
         self.isLocked = isLocked
+        self.folderPath = folderPath
         self.launchContext = launchContext
         self.memoryAssets = memoryAssets
         self.sourceTitle = sourceTitle
@@ -62,6 +64,7 @@ struct SlideshowView: View {
             city: city,
             isFavorite: isFavorite,
             isLocked: isLocked,
+            folderPath: folderPath,
             assetService: assetService,
             albumService: albumService,
             config: nil
@@ -142,6 +145,7 @@ struct SlideshowView: View {
         if let city = city?.trimmingCharacters(in: .whitespacesAndNewlines), !city.isEmpty { return city }
         if isFavorite || launchContext?.favoritesOnly == true { return "Favorites" }
         if isLocked { return "Locked Folder" }
+        if folderPath != nil { return "Folder" }
         if memoryAssets != nil { return "Memories" }
         if albumId != nil { return "Album" }
         if personId != nil { return "People" }
@@ -778,6 +782,7 @@ struct SlideshowView: View {
         let city: String?
         let isFavorite: Bool
         let isAllPhotosContext: Bool
+        let folderPath: String?
 
         init(
             albumId: String?,
@@ -785,7 +790,8 @@ struct SlideshowView: View {
             tagId: String?,
             city: String?,
             isFavorite: Bool,
-            isAllPhotosContext: Bool = false
+            isAllPhotosContext: Bool = false,
+            folderPath: String? = nil
         ) {
             self.albumId = albumId
             self.personId = personId
@@ -793,12 +799,13 @@ struct SlideshowView: View {
             self.city = city
             self.isFavorite = isFavorite
             self.isAllPhotosContext = isAllPhotosContext
+            self.folderPath = folderPath
         }
 
         /// True when the slideshow was launched against a specific target rather
         /// than the generic all-photos / auto-slideshow entry point.
         var isExplicit: Bool {
-            albumId != nil || personId != nil || tagId != nil || city != nil || isFavorite || isAllPhotosContext
+            albumId != nil || personId != nil || tagId != nil || city != nil || isFavorite || isAllPhotosContext || folderPath != nil
         }
     }
 
@@ -832,6 +839,7 @@ struct SlideshowView: View {
                 tagId: selection.tagId,
                 city: selection.city,
                 isFavorite: selection.isFavorite,
+                folderPath: selection.folderPath,
                 assetService: assetService,
                 albumService: albumService,
                 slideshowContext: launchContext
@@ -864,7 +872,8 @@ struct SlideshowView: View {
             tagId: tagId,
             city: city,
             isFavorite: isFavorite,
-            isAllPhotosContext: launchContext != nil
+            isAllPhotosContext: launchContext != nil,
+            folderPath: folderPath
         )
 
         // Explicit launches already define their slideshow source. Avoid fetching
