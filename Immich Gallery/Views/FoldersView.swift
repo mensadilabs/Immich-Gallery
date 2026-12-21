@@ -536,7 +536,8 @@ struct FolderDetailView: View {
     let folder: ImmichFolder
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
-    @Environment(\.dismiss) private var dismiss
+    @State private var folderAssets: [ImmichAsset] = []
+    @State private var slideshowTrigger = false
 
     private var folderTitle: String {
         folder.primaryTitle.isEmpty ? folder.path : folder.primaryTitle
@@ -559,16 +560,32 @@ struct FolderDetailView: View {
                               tagId: nil,
                               city: nil,
                               isFavorite: false,
-                              onAssetsLoaded: nil)
+                              folderPath: folder.path,
+                              onAssetsLoaded: { folderAssets = $0 },
+                              sourceTitle: folderTitle)
             }
             .navigationTitle(folderTitle)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
+                    SlideshowToolbarButton(isEnabled: !folderAssets.isEmpty) {
+                        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                        slideshowTrigger = true
                     }
                 }
             }
+        }
+        .fullScreenCover(isPresented: $slideshowTrigger) {
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
+                folderPath: folder.path,
+                sourceTitle: folderTitle,
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
+            )
         }
     }
 }

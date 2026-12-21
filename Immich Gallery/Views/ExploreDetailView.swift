@@ -39,11 +39,7 @@ struct ExploreDetailView: View {
             .navigationTitle(city)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: startSlideshow) {
-                        Image(systemName: "play.rectangle")
-                            .foregroundColor(.white)
-                    }
-                    .disabled(cityAssets.isEmpty)
+                    SlideshowToolbarButton(isEnabled: !cityAssets.isEmpty, action: startSlideshow)
                 }
                 
                 ToolbarItem(placement: .navigationBarLeading) {

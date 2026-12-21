@@ -670,11 +670,7 @@ struct AlbumDetailView: View {
             .navigationTitle(album.albumName)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: startSlideshow) {
-                        Image(systemName: "play.rectangle")
-                            .foregroundColor(.white)
-                    }
-                    .disabled(albumAssets.isEmpty)
+                    SlideshowToolbarButton(isEnabled: !albumAssets.isEmpty, action: startSlideshow)
                 }
 
                 ToolbarItem(placement: .navigationBarLeading) {
