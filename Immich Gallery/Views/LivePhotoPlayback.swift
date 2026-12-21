@@ -98,7 +98,9 @@ final class LivePhotoPlayback: ObservableObject {
     private func playPrepared() {
         guard isHolding, let player else { return }
         player.seek(to: .zero)
-        isVisible = true
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isVisible = true
+        }
         player.play()
     }
 
@@ -106,7 +108,9 @@ final class LivePhotoPlayback: ObservableObject {
     func stop() {
         isHolding = false
         player?.pause()
-        isVisible = false
+        withAnimation(.easeInOut(duration: 0.18)) {
+            isVisible = false
+        }
         isLoading = false
     }
 

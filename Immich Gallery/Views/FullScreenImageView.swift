@@ -91,6 +91,7 @@ struct FullScreenImageView: View {
                                             height: min(geometry.size.height, geometry.size.width * image.size.height / max(image.size.width, 1))
                                         )
                                         .allowsHitTesting(false)
+                                        .transition(.opacity)
                                 }
                             }
                             .overlay(
@@ -362,6 +363,9 @@ struct FullScreenImageView: View {
         livePhotoPlayback.discard()
         animatedImageData = nil
         currentAsset = asset
+        if asset.type == .image, let videoID = asset.livePhotoVideoId {
+            livePhotoPlayback.prepare(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
+        }
         showingExifInfo = false
         showingVideoPlayer = false
         // Retain the current image while the next asset loads. Only an initial
