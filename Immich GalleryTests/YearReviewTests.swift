@@ -245,8 +245,8 @@ struct YearReviewTests {
         ) { _, _, cursor in
             requests.append(cursor)
             return cursor == nil
-                ? SearchResult(assets: [first], total: 2, nextPage: "page-2")
-                : SearchResult(assets: [second], total: 2, nextPage: nil)
+                ? SearchResult(assets: [first], nextPage: "page-2")
+                : SearchResult(assets: [second], nextPage: nil)
         }
         #expect(requests.count == 2)
         #expect(requests[1] == "page-2")
@@ -255,7 +255,7 @@ struct YearReviewTests {
         do {
             _ = try await YearReviewService.fetchPages(now: now, calendar: calendar, progress: { _ in }) {
                 _, _, _ in
-                SearchResult(assets: [first], total: 2, nextPage: "same")
+                SearchResult(assets: [first], nextPage: "same")
             }
             Issue.record("A repeated cursor must not produce an incomplete review")
         } catch YearReviewError.repeatedCursor {

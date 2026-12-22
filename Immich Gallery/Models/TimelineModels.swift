@@ -93,15 +93,12 @@ struct TimeBucketAssetResponse: Codable {
 
             result.append(ImmichAsset(
                 id: id[i],
-                deviceAssetId: "",
-                deviceId: "",
                 ownerId: str(ownerId, i),
                 libraryId: nil,
                 type: isImg ? .image : .video,
                 originalPath: "",
                 originalFileName: "",
                 originalMimeType: nil,
-                resized: nil,
                 thumbhash: optStr(thumbhash, i),
                 fileModifiedAt: created,
                 fileCreatedAt: captured,

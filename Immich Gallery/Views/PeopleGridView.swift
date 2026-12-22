@@ -288,7 +288,7 @@ private struct PersonLockupCard: View {
     }
 
     private var coverTaskId: String {
-        "\(person.id)-\(person.thumbnailPath)-\(lockupThumbnailMode)"
+        "\(person.id)-\(person.thumbnailPath ?? "")-\(lockupThumbnailMode)"
     }
 
     private var trailingStatusIconNames: [String] {
@@ -360,7 +360,7 @@ private struct PersonThumbnailBadge: View {
 
     private func loadThumbnail() async {
         do {
-            let loadedThumbnail = try await thumbnailCache.getThumbnail(for: "person-\(person.id)-\(person.thumbnailPath)", size: "face") {
+            let loadedThumbnail = try await thumbnailCache.getThumbnail(for: "person-\(person.id)-\(person.thumbnailPath ?? "")", size: "face") {
                 try await peopleService.loadPersonThumbnail(personId: person.id)
             }
             await MainActor.run {
@@ -374,11 +374,11 @@ private struct PersonThumbnailBadge: View {
 
 private enum PeopleMetadataFormatter {
     static func displayName(for person: Person) -> String {
-        person.name
+        person.name ?? ""
     }
 
     static func accessibilityName(for person: Person) -> String {
-        person.name.isEmpty ? "Unnamed person" : person.name
+        person.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Unnamed person"
     }
 
 }
@@ -470,17 +470,13 @@ struct PersonPhotosView: View {
                     onAssetsLoaded: { loadedAssets in
                         self.personAssets = loadedAssets
                     },
-                    sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name
+                    sourceTitle: person.primaryTitle
                 )
             }
-            .navigationTitle(person.name.isEmpty ? "Unknown Person" : person.name)
+            .navigationTitle(person.primaryTitle)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: startSlideshow) {
-                        Image(systemName: "play.rectangle")
-                            .foregroundColor(.white)
-                    }
-                    .disabled(personAssets.isEmpty)
+                    SlideshowToolbarButton(isEnabled: !personAssets.isEmpty, action: startSlideshow)
                 }
 
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -498,7 +494,7 @@ struct PersonPhotosView: View {
                     set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
                 ),
                 personId: person.id,
-                sourceTitle: person.name.isEmpty ? "Unknown Person" : person.name,
+                sourceTitle: person.primaryTitle,
                 onStart: {
                     NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
                 }

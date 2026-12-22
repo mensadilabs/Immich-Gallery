@@ -1,5 +1,27 @@
 [
   {
+    "version": "2.2",
+    "changes": [
+      {
+        "type": "new_feature",
+        "title": "Live Photos on Apple TV",
+        "items": [
+          "Press and hold Select while viewing a Live Photo full-screen to play it; release to return to the still image."
+        ]
+      },
+      {
+        "type": "improvement",
+        "title": "Immich v4 compatibility",
+        "items": [
+          "Updated to support Immich v4.",
+          "Animated GIFs now play when viewed full-screen.",
+          "Return to the last-viewed photo in the timeline after browsing full-screen, when it is already loaded in the grid."
+        ]
+      }
+    ],
+    "releaseDate": "2026-12-22T00:00:00"
+  },
+  {
     "version": "2.1",
     "changes": [
       {
@@ -25,7 +47,8 @@
           "Improved Shifting Tiles loading, Origami timing and memory slideshow playback."
         ]
       }
-    ]
+    ],
+    "releaseDate": "2026-12-16T06:00:21Z"
   },
   {
     "version": "2.0",
@@ -54,7 +77,8 @@
           "More Liquid Glass touches throughout the slideshow controls and previews."
         ]
       }
-    ]
+    ],
+    "releaseDate": "2026-12-10T20:51:29Z"
   },
   {
     "version": "1.4",

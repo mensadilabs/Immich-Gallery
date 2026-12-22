@@ -84,7 +84,7 @@ struct LockScreenStyleOverlay: View {
             }
             
             Spacer() // Pushes content to the top (or bottom if this is the only spacer)
-            let nonEmptyNames = asset.people.map(\.name).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            let nonEmptyNames = asset.people.compactMap(\.name).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             if (showPeopleOverlay && !nonEmptyNames.isEmpty) || (showLocationOverlay && getLocationString() != nil) || showsPhotoDate {
             VStack(alignment: .trailing, spacing: 0) { // This VStack will get the single background and shadow
                 // MARK: - Group for internal padding (all text/HStacks inside this will share the padding)

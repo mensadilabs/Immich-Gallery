@@ -116,7 +116,7 @@ class AssetService: ObservableObject {
         let response: SearchResponse = try await networkService.makeRequest(
             endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self
         )
-        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
+        return SearchResult(assets: response.assets.items, nextPage: response.assets.nextCursor)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -294,7 +294,7 @@ class AssetService: ObservableObject {
     ) async throws -> SearchResult {
         let request = Self.timelineSearchRequest(cursor: cursor, size: size, order: order, city: city, state: state, country: country, cameraMake: cameraMake, cameraModel: cameraModel, lensModel: lensModel, year: year, isFavorite: isFavorite, assetType: assetType)
         let response: SearchResponse = try await networkService.makeRequest(endpoint: "/api/search/metadata", method: .POST, body: request, responseType: SearchResponse.self)
-        return SearchResult(assets: response.assets.items, total: response.assets.total, nextPage: response.assets.nextCursor)
+        return SearchResult(assets: response.assets.items, nextPage: response.assets.nextCursor)
     }
 
     static func timelineSearchRequest(
@@ -360,7 +360,7 @@ class AssetService: ObservableObject {
         let buckets = try await fetchLockedTimelineBuckets(order: order)
         let total = buckets.reduce(0) { $0 + $1.count }
         guard total > 0 else {
-            return SearchResult(assets: [], total: 0, nextPage: nil)
+            return SearchResult(assets: [], nextPage: nil)
         }
 
         let bucketAssets = try await fetchLockedBucketAssets(for: buckets, order: order)
@@ -377,7 +377,7 @@ class AssetService: ObservableObject {
         }
 
         let nextPage = endIndex < assets.count ? String(page + 1) : nil
-        return SearchResult(assets: pageAssets, total: total, nextPage: nextPage)
+        return SearchResult(assets: pageAssets, nextPage: nextPage)
     }
 
     private func fetchLockedTimelineBuckets(order: String) async throws -> [TimelineBucket] {
@@ -447,6 +447,11 @@ class AssetService: ObservableObject {
                 try await self.loadImage(assetId: asset.id, size: size)
             }
         }
+    }
+
+    /// Fetch the unedited original bytes for formats whose animation must be preserved.
+    func loadOriginalData(assetId: String) async throws -> Data {
+        try await networkService.makeDataRequest(endpoint: "/api/assets/\(assetId)/original")
     }
 
     func loadFullImage(asset: ImmichAsset) async throws -> UIImage? {
@@ -574,7 +579,6 @@ class AssetService: ObservableObject {
         
         return SearchResult(
             assets: assets,
-            total: assets.count,
             nextPage: nil // Random endpoint doesn't have pagination
         )
     }

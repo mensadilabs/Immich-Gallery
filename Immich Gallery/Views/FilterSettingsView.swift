@@ -145,20 +145,28 @@ struct FilterSettingsView: View {
 
             Spacer()
 
-            Button("Reset All") {
+            Button {
                 localSelection.reset()
+            } label: {
+                Text("Reset All")
+                    .font(.headline)
+                    .padding(.horizontal, 24)
+                    .frame(height: 74)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.card)
             .disabled(localSelection.activeCount == 0)
+            .opacity(localSelection.activeCount == 0 ? 0.4 : 1)
 
             Button {
                 selection = localSelection
                 onApply()
             } label: {
                 Text("Apply Filters")
+                    .font(.headline)
                     .padding(.horizontal, 24)
+                    .frame(height: 74)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.card)
         }
     }
 

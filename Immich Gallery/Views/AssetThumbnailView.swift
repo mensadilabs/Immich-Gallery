@@ -216,15 +216,12 @@ struct AssetThumbnailView: View {
     // Create a mock asset for preview
     let mockAsset = ImmichAsset(
         id: "mock-id",
-        deviceAssetId: "mock-device-id",
-        deviceId: "mock-device",
         ownerId: "mock-owner",
         libraryId: nil,
         type: .video,
         originalPath: "/mock/path",
         originalFileName: "mock.jpg",
         originalMimeType: "image/jpeg",
-        resized: false,
         thumbhash: nil,
         fileModifiedAt: "2023-01-01 00:00:00",
         fileCreatedAt: "2023-12-25T14:30:00Z",

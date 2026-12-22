@@ -10,35 +10,19 @@ import SwiftUI
 struct ExifInfoOverlay: View {
     let asset: ImmichAsset
     let onDismiss: () -> Void
-    
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            // Header
-            HStack {
-                Image(systemName: "info.circle.fill")
-                    .foregroundColor(.white)
-                    .font(.title3)
-                Text("Photo Information")
-                    .font(.title2)
-                    .fontWeight(.bold)
-                    .foregroundColor(.white)
-                Spacer()
-            }
-            .padding(.bottom, 8)
-            
-            HStack{
-                
-                TechnicalInfoItem(icon: "tag", label: "Name", value: asset.originalFileName )
+        VStack(alignment: .leading, spacing: 20) {
+            LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 20) {
+                TechnicalInfoItem(icon: "tag", label: "Name", value: asset.originalFileName)
 
                 // Date and time
                 if let dateTimeOriginal = asset.exifInfo?.dateTimeOriginal {
                     TechnicalInfoItem(icon: "calendar", label: "Date", value: DateFormatter.formatSpecificISO8601(dateTimeOriginal, includeTime: true))
                 } else {
                     TechnicalInfoItem(icon: "calendar.badge.exclamationmark", label: "Date (file created)", value: DateFormatter.formatSpecificISO8601(asset.fileCreatedAt, includeTime: true))
-                }}
-            .padding(.bottom, 8)
-            
-            HStack{
+                }
+
                 // Location
                 if let city = asset.exifInfo?.city, let state = asset.exifInfo?.state, let country = asset.exifInfo?.country {
                     TechnicalInfoItem(icon: "map", label: "Location", value: "\(city), \(state), \(country)")
@@ -47,26 +31,22 @@ struct ExifInfoOverlay: View {
                 } else if let country = asset.exifInfo?.country {
                     TechnicalInfoItem(icon: "map", label: "Location", value: country)
                 }
-            } .padding(.bottom, 8)
+
+                if let make = asset.exifInfo?.make, let model = asset.exifInfo?.model {
+                    TechnicalInfoItem(icon: "camera", label: "Camera", value: "\(make) \(model)")
+                }
+
+                if let lensModel = asset.exifInfo?.lensModel {
+                    TechnicalInfoItem(icon: "camera.viewfinder", label: "Lens", value: lensModel)
+                }
+
+                if let width = asset.exifInfo?.exifImageWidth, let height = asset.exifInfo?.exifImageHeight {
+                    TechnicalInfoItem(icon: "lines.measurement.horizontal", label: "Image Size", value: "\(round(Double(width) * Double(height) / 1_000_000 * 10) / 10) MP · \(width) × \(height) px")
+                }
             
-            
-            if let make = asset.exifInfo?.make, let model = asset.exifInfo?.model {
-                TechnicalInfoItem(icon: "camera", label: "Camera", value: "\(make) \(model)").padding(.bottom, 8)
-            }
-            
-            // Lens info
-            if let lensModel = asset.exifInfo?.lensModel {
-                TechnicalInfoItem(icon: "camera.viewfinder", label: "Lens", value: lensModel).padding(.bottom, 8)
-            }
-            
-            if let width = asset.exifInfo?.exifImageWidth, let height = asset.exifInfo?.exifImageHeight {
-                TechnicalInfoItem(icon: "lines.measurement.horizontal", label: "Image Size", value: "\(round(Double(width * height) / 1_000_000 * 10) / 10)MP • \(width)px ×  \(height)px").padding(.bottom, 8)
-            }
-            
-            HStack{
                 // File info
                 if let fileSize = asset.exifInfo?.fileSizeInByte {
-                    TechnicalInfoItem(icon: "scalemass",  label: "File Size", value: formatFileSize(fileSize))
+                    TechnicalInfoItem(icon: "scalemass", label: "File Size", value: formatFileSize(fileSize))
                 }
                 
                 if let fNumber = asset.exifInfo?.fNumber {
@@ -86,27 +66,18 @@ struct ExifInfoOverlay: View {
                 }
             }
         }
-        .padding(.horizontal, 150)
-        .padding(.top, 30)
-        .padding(.bottom, 30)
+        .padding(40)
+        .frame(maxWidth: 1300, alignment: .leading)
         .metadataOverlayBackground()
-        
+        .padding(.horizontal, 60)
+        .padding(.bottom, 48)
     }
-    
-    
-    
+
     private func formatFileSize(_ bytes: Int64) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useMB, .useKB]
         formatter.countStyle = .file
         return formatter.string(fromByteCount: bytes)
-    }
-    
-    private var hasExposureData: Bool {
-        asset.exifInfo?.fNumber != nil || 
-        asset.exifInfo?.focalLength != nil || 
-        asset.exifInfo?.iso != nil || 
-        asset.exifInfo?.exposureTime != nil
     }
 }
 
@@ -134,15 +105,12 @@ private extension View {
 #Preview {
     let sampleAsset = ImmichAsset(
         id: "sample-1",
-        deviceAssetId: "device-1",
-        deviceId: "device-1",
         ownerId: "owner-1",
         libraryId: "library-1",
         type: .image,
         originalPath: "/sample/path",
         originalFileName: "sample.jpg",
         originalMimeType: "image/jpeg",
-        resized: false,
         thumbhash: nil,
         fileModifiedAt: "2024-01-01T00:00:00Z",
         fileCreatedAt: "2024-01-01T00:00:00Z",

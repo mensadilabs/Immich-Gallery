@@ -144,7 +144,7 @@ class UserManager: ObservableObject {
         let savedUser = SavedUser(
             id: userId,
             email: authResponse.userEmail,
-            name: authResponse.name,
+            name: authResponse.name ?? authResponse.userEmail,
             serverURL: serverURL,
             authType: .jwt,
             profileImageData: profileImageData
@@ -178,7 +178,7 @@ class UserManager: ObservableObject {
         let savedUser = SavedUser(
             id: userId,
             email: email,
-            name: userInfo.name,
+            name: userInfo.name ?? userInfo.email,
             serverURL: serverURL,
             authType: .apiKey,
             profileImageData: profileImageData
@@ -321,12 +321,8 @@ class UserManager: ObservableObject {
         }
         
         guard httpResponse.statusCode == 200 || httpResponse.statusCode == 201 else {
-            if let errorResponse = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let message = errorResponse["message"] as? String {
-                throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
-            } else {
-                throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Authentication failed"])
-            }
+            let message = NetworkService.makeResponseMessage(from: data) ?? "Authentication failed"
+            throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
         }
         
         return try JSONDecoder().decode(AuthResponse.self, from: data)
@@ -345,12 +341,8 @@ class UserManager: ObservableObject {
         }
         
         guard httpResponse.statusCode == 200 else {
-            if let errorResponse = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let message = errorResponse["message"] as? String {
-                throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
-            } else {
-                throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "API key validation failed"])
-            }
+            let message = NetworkService.makeResponseMessage(from: data) ?? "API key validation failed"
+            throw NSError(domain: "UserManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: message])
         }
         
         return try JSONDecoder().decode(User.self, from: data)

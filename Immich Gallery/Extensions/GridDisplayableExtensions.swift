@@ -46,7 +46,7 @@ extension ImmichAlbum {
 
 // MARK: - Person grid metadata
 extension Person {
-    var primaryTitle: String { name.isEmpty ? "Unknown Person" : name }
+    var primaryTitle: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown Person" }
     var secondaryTitle: String? { nil }
     var description: String? { nil }
     var thumbnailId: String? { id }

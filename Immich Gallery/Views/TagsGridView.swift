@@ -215,8 +215,9 @@ struct TagDetailView: View {
     let tag: Tag
     @ObservedObject var assetService: AssetService
     @ObservedObject var authService: AuthenticationService
-    @Environment(\.dismiss) private var dismiss
-    
+    @State private var tagAssets: [ImmichAsset] = []
+    @State private var slideshowTrigger = false
+
     var body: some View {
         NavigationView {
             ZStack {
@@ -233,17 +234,31 @@ struct TagDetailView: View {
                               tagId: tag.id,
                               city: nil,
                               isFavorite: false,
-                              onAssetsLoaded: nil,
+                              onAssetsLoaded: { tagAssets = $0 },
                               sourceTitle: tag.name)
             }
             .navigationTitle(tag.name)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
-                        dismiss()
+                    SlideshowToolbarButton(isEnabled: !tagAssets.isEmpty) {
+                        NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                        slideshowTrigger = true
                     }
                 }
             }
+        }
+        .fullScreenCover(isPresented: $slideshowTrigger) {
+            SlideshowEffectBrowser(
+                imageEffect: Binding(
+                    get: { UserDefaults.standard.slideshowImageEffect.rawValue },
+                    set: { UserDefaults.standard.slideshowImageEffect = SlideshowImageEffect(rawValue: $0) ?? .none }
+                ),
+                tagId: tag.id,
+                sourceTitle: tag.name,
+                onStart: {
+                    NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)
+                }
+            )
         }
     }
 }

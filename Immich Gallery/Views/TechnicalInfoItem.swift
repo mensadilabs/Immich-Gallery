@@ -13,23 +13,23 @@ struct TechnicalInfoItem: View {
     let value: String
     
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 20) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.9))
-                
-                
+        VStack(alignment: .leading, spacing: 6) {
+            Label {
                 Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(.white.opacity(0.85))
-            }.frame(width: 180, alignment: .leading)
-            
+            } icon: {
+                Image(systemName: icon)
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundColor(.white.opacity(0.7))
+
             Text(value)
-                .font(.caption)
-                .fontWeight(.semibold)
+                .font(.caption.weight(.medium))
                 .foregroundColor(.white)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -37,15 +37,12 @@ struct TechnicalInfoItem: View {
 #Preview {
     let sampleAsset = ImmichAsset(
         id: "sample-1",
-        deviceAssetId: "device-1",
-        deviceId: "device-1",
         ownerId: "owner-1",
         libraryId: "library-1",
         type: .image,
         originalPath: "/sample/path",
         originalFileName: "sample.jpg",
         originalMimeType: "image/jpeg",
-        resized: false,
         thumbhash: nil,
         fileModifiedAt: "2024-01-01T00:00:00Z",
         fileCreatedAt: "2024-01-01T00:00:00Z",

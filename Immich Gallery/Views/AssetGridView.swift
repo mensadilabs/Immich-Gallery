@@ -37,6 +37,7 @@ struct AssetGridView: View {
     let city: String? // Optional city to filter assets
     let isFavorite: Bool // Whether this is showing favorite assets
     let isLocked: Bool // Whether this is showing locked assets
+    let folderPath: String?
     let sourceTitle: String?
     let onAssetsLoaded: (([ImmichAsset]) -> Void)? // Callback for when assets are loaded
     let allowsSlideshow: Bool
@@ -69,6 +70,7 @@ struct AssetGridView: View {
         city: String?,
         isFavorite: Bool,
         isLocked: Bool = false,
+        folderPath: String? = nil,
         onAssetsLoaded: (([ImmichAsset]) -> Void)?,
         allowsSlideshow: Bool = true,
         sourceTitle: String? = nil
@@ -82,6 +84,7 @@ struct AssetGridView: View {
         self.city = city
         self.isFavorite = isFavorite
         self.isLocked = isLocked
+        self.folderPath = folderPath
         self.onAssetsLoaded = onAssetsLoaded
         self.allowsSlideshow = allowsSlideshow
         self.sourceTitle = sourceTitle
@@ -259,6 +262,7 @@ struct AssetGridView: View {
                     startingIndex: startingIndex,
                     isFavorite: isFavorite,
                     isLocked: isLocked,
+                    folderPath: folderPath,
                     sourceTitle: sourceTitle,
                     onStart: {
                         NotificationCenter.default.post(name: NSNotification.Name(NotificationNames.pauseInactivityMonitoring), object: nil)

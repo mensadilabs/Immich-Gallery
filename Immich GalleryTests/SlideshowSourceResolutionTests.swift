@@ -78,6 +78,21 @@ struct SlideshowSourceResolutionTests {
         #expect(source == .selection(selection))
     }
 
+    @Test func folderSelectionIsNotOverriddenByAutoSlideshowConfig() {
+        let selection = SlideshowView.SlideshowSelection(
+            albumId: nil,
+            personId: nil,
+            tagId: nil,
+            city: nil,
+            isFavorite: false,
+            folderPath: "/library/family"
+        )
+        let config = SlideshowConfig(albumIds: ["kids-auto-config-album-id"], personIds: [])
+
+        #expect(selection.isExplicit)
+        #expect(SlideshowView.resolveSlideshowSource(selection: selection, config: config) == .selection(selection))
+    }
+
     @Test func slideshowStartPositionFetchesPagesUntilFocusedAssetIsFound() async throws {
         let pages = [
             "first": SlideshowAssetPage(items: ["a", "b"], nextCursor: "opaque-next"),

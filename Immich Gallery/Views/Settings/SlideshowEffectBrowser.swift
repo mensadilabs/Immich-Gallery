@@ -12,6 +12,7 @@ struct SlideshowEffectBrowser: View {
     var startingIndex: Int = 0
     var isFavorite = false
     var isLocked = false
+    var folderPath: String? = nil
     var sourceTitle: String? = nil
     var onStart: (() -> Void)? = nil
 
@@ -46,6 +47,7 @@ struct SlideshowEffectBrowser: View {
         startingIndex: Int = 0,
         isFavorite: Bool = false,
         isLocked: Bool = false,
+        folderPath: String? = nil,
         sourceTitle: String? = nil,
         onStart: (() -> Void)? = nil
     ) {
@@ -60,6 +62,7 @@ struct SlideshowEffectBrowser: View {
         self.startingIndex = startingIndex
         self.isFavorite = isFavorite
         self.isLocked = isLocked
+        self.folderPath = folderPath
         self.sourceTitle = sourceTitle
         self.onStart = onStart
     }
@@ -188,6 +191,7 @@ struct SlideshowEffectBrowser: View {
                 startingIndex: startingIndex,
                 isFavorite: isFavorite,
                 isLocked: isLocked,
+                folderPath: folderPath,
                 launchContext: launchContext,
                 sourceTitle: sourceTitle
             )
@@ -216,6 +220,7 @@ struct SlideshowEffectBrowser: View {
                     startingIndex: startingIndex,
                     isFavorite: isFavorite,
                     isLocked: isLocked,
+                    folderPath: folderPath,
                     launchContext: launchContext,
                     sourceTitle: sourceTitle,
                     previewEffect: previewEffect,

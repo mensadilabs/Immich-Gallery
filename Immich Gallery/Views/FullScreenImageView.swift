@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import ImageIO
+import UniformTypeIdentifiers
 
 struct FullScreenImageView: View {
     let assets: [ImmichAsset]
@@ -14,9 +16,11 @@ struct FullScreenImageView: View {
     @Binding var currentAssetIndex: Int // Add binding to track current index
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
+    @State private var animatedImageData: Data?
     @State private var isLoading = true
     @State private var imageLoadTask: Task<Void, Never>?
     @State private var isLoadingPreviewImage = false
+    @StateObject private var livePhotoPlayback = LivePhotoPlayback()
 
     @State private var currentAsset: ImmichAsset
     @State private var showingSwipeHint = false
@@ -71,31 +75,58 @@ struct FullScreenImageView: View {
 
                             FullScreenPhotoBackdrop(image: image, size: geometry.size)
 
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
-                                .overlay(
-                                    // Lock screen style overlay in bottom right
-                                    VStack {
-                                        Spacer()
-                                        HStack {
-                                            Spacer()
-                                            LockScreenStyleOverlay(asset: currentAsset)
-                                        }
-                                    }
-                                )
-
-                            if isLoadingPreviewImage {
+                            ZStack {
+                                // Keep the first frame visible while ImageIO
+                                // prepares the animated view's first callback.
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                                if let animatedImageData {
+                                    AnimatedAssetView(data: animatedImageData)
+                                }
+                                if livePhotoPlayback.isVisible, let player = livePhotoPlayback.player {
+                                    LivePhotoPlayerView(player: player)
+                                        .frame(
+                                            width: min(geometry.size.width, geometry.size.height * image.size.width / max(image.size.height, 1)),
+                                            height: min(geometry.size.height, geometry.size.width * image.size.height / max(image.size.width, 1))
+                                        )
+                                        .allowsHitTesting(false)
+                                        .transition(.opacity)
+                                }
+                            }
+                            .scaleEffect(livePhotoPlayback.isVisible ? 1.04 : 1.0)
+                            .animation(.easeInOut(duration: 0.22), value: livePhotoPlayback.isVisible)
+                            .overlay(
+                                // Lock screen style overlay in bottom right
                                 VStack {
+                                    Spacer()
                                     HStack {
                                         Spacer()
-                                        FullScreenLoadingIndicator()
-                                            .padding(.top, 40)
-                                            .padding(.trailing, 60)
+                                        LockScreenStyleOverlay(asset: currentAsset)
                                     }
+                                }
+                            )
+
+                            if currentAsset.livePhotoVideoId != nil || isLoadingPreviewImage {
+                                VStack {
+                                    HStack(spacing: 16) {
+                                        Spacer()
+                                        if isLoadingPreviewImage {
+                                            FullScreenLoadingIndicator()
+                                        }
+                                        if currentAsset.livePhotoVideoId != nil {
+                                            Image(systemName: "livephoto")
+                                                .font(.system(size: 36))
+                                                .foregroundStyle(.white)
+                                                .frame(width: 48, height: 48)
+                                                .accessibilityLabel("Live Photo. Press and hold Select to play.")
+                                        }
+                                    }
+                                    .padding(.top, 40)
+                                    .padding(.trailing, 60)
                                     Spacer()
                                 }
-                                .transition(.opacity)
+                                .allowsHitTesting(false)
                             }
                         }
                     }
@@ -111,6 +142,25 @@ struct FullScreenImageView: View {
                 }
             }
             
+            if currentAsset.type == .image, livePhotoPlayback.errorMessage != nil {
+                VStack {
+                    HStack {
+                        Spacer()
+                        if let error = livePhotoPlayback.errorMessage {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.white)
+                                .padding(10)
+                                .background(.black.opacity(0.65), in: Capsule())
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.top, 100)
+                .padding(.trailing, 60)
+                .allowsHitTesting(false)
+            }
+
             // EXIF info overlay
             if showingExifInfo {
                 VStack {
@@ -125,14 +175,14 @@ struct FullScreenImageView: View {
             }
             
             // Swipe hint overlay
-            if showingSwipeHint && assets.count > 1 {
+            if showingSwipeHint {
                 VStack {
                     Spacer()
                     HStack {
                         Spacer()
                         VStack(spacing: 8) {
                             HStack(spacing: 50) {
-                                HStack(spacing: 5){
+                                HStack(spacing: 5) {
                                     Image(systemName: "arrow.left")
                                         .font(.title2)
                                         .foregroundColor(.white.opacity(0.7))
@@ -156,11 +206,14 @@ struct FullScreenImageView: View {
                                    
                                 }
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(Color.black.opacity(0.6))
-                            .cornerRadius(20)
+                            Label("For Live Photos, hold Select to play", systemImage: "livephoto")
+                                .font(.caption)
+                                .foregroundColor(.white.opacity(0.7))
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(Color.black.opacity(0.6))
+                        .cornerRadius(20)
                         Spacer()
                     }
                     .padding(.bottom, 100)
@@ -210,6 +263,9 @@ struct FullScreenImageView: View {
             showingExifInfo: $showingExifInfo,
             showingStackPicker: $showingStackPicker,
             canShowStackPicker: stackAssets.count > 1,
+            canPlayLivePhoto: currentAsset.type == .image && currentAsset.livePhotoVideoId != nil,
+            onLivePhotoPress: startLivePhoto,
+            onLivePhotoRelease: { livePhotoPlayback.stop() },
             onNavigate: navigateToImage,
             onLoadImage: loadDisplayImage,
             showingVideoPlayer: showingVideoPlayer,
@@ -232,6 +288,13 @@ struct FullScreenImageView: View {
             await hydrateCurrentAssetIfNeeded()
             await loadStackIfNeeded(for: currentAsset)
         }
+        .onChange(of: currentAsset.livePhotoVideoId, initial: true) { _, videoID in
+            if currentAsset.type == .image, let videoID {
+                livePhotoPlayback.prepare(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
+            } else {
+                livePhotoPlayback.discard()
+            }
+        }
         .onAppear {
             // The full-screen viewer is already a modal media experience. Keep the
             // root auto-slideshow from presenting another full-screen cover over it.
@@ -241,6 +304,9 @@ struct FullScreenImageView: View {
             )
         }
         .onDisappear {
+            imageLoadTask?.cancel()
+            livePhotoPlayback.discard()
+            animatedImageData = nil
             NotificationCenter.default.post(
                 name: NSNotification.Name(NotificationNames.resumeInactivityMonitoring),
                 object: nil
@@ -294,7 +360,12 @@ struct FullScreenImageView: View {
 
     private func display(asset: ImmichAsset) {
         imageLoadTask?.cancel()
+        livePhotoPlayback.discard()
+        animatedImageData = nil
         currentAsset = asset
+        if asset.type == .image, let videoID = asset.livePhotoVideoId {
+            livePhotoPlayback.prepare(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
+        }
         showingExifInfo = false
         showingVideoPlayer = false
         // Retain the current image while the next asset loads. Only an initial
@@ -306,13 +377,17 @@ struct FullScreenImageView: View {
         }
     }
 
+    private func startLivePhoto() {
+        guard !showingStackPicker, currentAsset.type == .image,
+              let videoID = currentAsset.livePhotoVideoId else { return }
+        livePhotoPlayback.start(videoID: videoID, assetService: assetService, authenticationService: authenticationService)
+    }
+
     private func hydrateCurrentAssetIfNeeded() async {
         let assetId = currentAsset.id
         if let hydratedAsset = hydratedAssets[assetId] {
             await MainActor.run {
-                if currentAsset.id == assetId {
-                    currentAsset = hydratedAsset
-                }
+                applyHydratedAsset(hydratedAsset, for: assetId)
             }
             return
         }
@@ -327,9 +402,7 @@ struct FullScreenImageView: View {
             let fullAsset = try await assetService.fetchAssetDetails(assetId: assetId)
             await MainActor.run {
                 hydratedAssets[assetId] = fullAsset
-                if currentAsset.id == assetId {
-                    currentAsset = fullAsset
-                }
+                applyHydratedAsset(fullAsset, for: assetId)
             }
         } catch {
             await MainActor.run {
@@ -339,6 +412,17 @@ struct FullScreenImageView: View {
         }
     }
     
+    private func applyHydratedAsset(_ asset: ImmichAsset, for assetId: String) {
+        guard currentAsset.id == assetId else { return }
+        // Reload only when the details reveal an animation missed by the grid.
+        let needsGIFReload = !Self.isGIF(currentAsset) && Self.isGIF(asset)
+        if currentAsset.livePhotoVideoId != asset.livePhotoVideoId {
+            livePhotoPlayback.discard()
+        }
+        currentAsset = asset
+        if needsGIFReload { loadDisplayImage() }
+    }
+
     private func loadDisplayImage() {
         imageLoadTask?.cancel()
         let assetToLoad = currentAsset
@@ -358,7 +442,8 @@ struct FullScreenImageView: View {
                 }
 
                 print("Loading preview image for asset \(assetToLoad.id)")
-                let previewImage = try await assetService.loadImage(assetId: assetToLoad.id, size: "preview")
+                // A failed preview should not prevent loading the original GIF.
+                let previewImage = try? await assetService.loadImage(assetId: assetToLoad.id, size: "preview")
                 try Task.checkCancellation()
                 await MainActor.run {
                     guard currentAsset.id == assetToLoad.id else { return }
@@ -369,12 +454,30 @@ struct FullScreenImageView: View {
                         print("FullScreenImageView: Preview image unavailable; keeping thumbnail for asset \(assetToLoad.id)")
                     }
                     self.isLoadingPreviewImage = false
-                    self.isLoading = false
+                    if self.image != nil { self.isLoading = false }
                 }
 
                 do {
                     guard currentAsset.id == assetToLoad.id else { return }
                     print("FullScreenImageView: Loading original image for asset \(assetToLoad.id)")
+                    if Self.isGIF(assetToLoad) {
+                        let data = try await assetService.loadOriginalData(assetId: assetToLoad.id)
+                        try Task.checkCancellation()
+                        // Keep the preview as a backdrop and fallback for malformed data.
+                        let decoded = await Task.detached(priority: .userInitiated) {
+                            Self.decodeGIF(data)
+                        }.value
+                        try Task.checkCancellation()
+                        await MainActor.run {
+                            guard currentAsset.id == assetToLoad.id else { return }
+                            if let decoded {
+                                self.image = decoded.image
+                                self.animatedImageData = decoded.isAnimated ? data : nil
+                            }
+                            self.isLoading = false
+                        }
+                        return
+                    }
                     let originalImage = try await assetService.image(for: assetToLoad, quality: .original)
                     try Task.checkCancellation()
                     await MainActor.run {
@@ -385,11 +488,16 @@ struct FullScreenImageView: View {
                         } else {
                             print("FullScreenImageView: Original image unavailable; keeping preview for asset \(assetToLoad.id)")
                         }
+                        self.isLoading = false
                     }
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
                     print("FullScreenImageView: Failed to load original image for asset \(assetToLoad.id); keeping preview: \(error)")
+                    await MainActor.run {
+                        guard currentAsset.id == assetToLoad.id else { return }
+                        self.isLoading = false
+                    }
                 }
             } catch is CancellationError {
                 print("Image loading cancelled for asset \(assetToLoad.id)")
@@ -402,6 +510,19 @@ struct FullScreenImageView: View {
                 }
             }
         }
+    }
+
+    static func isGIF(_ asset: ImmichAsset) -> Bool {
+        asset.originalMimeType?.lowercased() == "image/gif"
+            || (asset.originalFileName as NSString).pathExtension.lowercased() == "gif"
+    }
+
+    nonisolated static func decodeGIF(_ data: Data) -> (image: UIImage, isAnimated: Bool)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let type = CGImageSourceGetType(source),
+              UTType(type as String)?.conforms(to: .gif) == true,
+              let frame = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        return (UIImage(cgImage: frame), CGImageSourceGetCount(source) > 1)
     }
 }
 
@@ -420,6 +541,9 @@ struct ContentAwareModifier: ViewModifier {
     @Binding var showingExifInfo: Bool
     @Binding var showingStackPicker: Bool
     let canShowStackPicker: Bool
+    let canPlayLivePhoto: Bool
+    let onLivePhotoPress: () -> Void
+    let onLivePhotoRelease: () -> Void
     let onNavigate: (Int) -> Void
     let onLoadImage: () -> Void
     let showingVideoPlayer: Bool
@@ -463,12 +587,10 @@ struct ContentAwareModifier: ViewModifier {
                     if !isVideo {
                         onLoadImage()
                     }
-                    if assets.count > 1 {
-                        showingSwipeHint = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                            withAnimation(.easeOut(duration: 0.5)) {
-                                showingSwipeHint = false
-                            }
+                    showingSwipeHint = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        withAnimation(.easeOut(duration: 0.5)) {
+                            showingSwipeHint = false
                         }
                     }
                     isFocused = true
@@ -479,6 +601,18 @@ struct ContentAwareModifier: ViewModifier {
                     if isVideo {
                         onPlayButtonTapped()
                     }
+                }
+                .background {
+                    if canPlayLivePhoto {
+                        LivePhotoSelectHold(
+                            isEnabled: isFocused && !showingStackPicker,
+                            onBegin: onLivePhotoPress,
+                            onEnd: onLivePhotoRelease
+                        )
+                    }
+                }
+                .onChange(of: showingStackPicker) { _, showing in
+                    if showing { onLivePhotoRelease() }
                 }
                 .onChange(of: isFocused) { oldValue, newValue in
                     print("FullScreenImageView focus: \(newValue)")
@@ -734,15 +868,12 @@ struct VideoThumbnailView: View {
 #Preview {
     let sampleAsset = ImmichAsset(
         id: "sample-1",
-        deviceAssetId: "device-1",
-        deviceId: "device-1",
         ownerId: "owner-1",
         libraryId: "library-1",
         type: .image,
         originalPath: "/sample/path",
         originalFileName: "sample.jpg",
         originalMimeType: "image/jpeg",
-        resized: false,
         thumbhash: nil,
         fileModifiedAt: "2024-01-01T00:00:00Z",
         fileCreatedAt: "2024-01-01T00:00:00Z",
@@ -790,15 +921,12 @@ struct VideoThumbnailView: View {
         sampleAsset,
         ImmichAsset(
             id: "sample-2",
-            deviceAssetId: "device-2",
-            deviceId: "device-2",
             ownerId: "owner-1",
             libraryId: "library-1",
             type: .image,
             originalPath: "/sample/path2",
             originalFileName: "sample2.jpg",
             originalMimeType: "image/jpeg",
-            resized: false,
             thumbhash: nil,
             fileModifiedAt: "2024-01-02T00:00:00Z",
             fileCreatedAt: "2024-01-02T00:00:00Z",

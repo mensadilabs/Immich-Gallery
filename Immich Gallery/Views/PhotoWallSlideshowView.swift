@@ -42,8 +42,8 @@ struct PhotoWallSlideshowView: View {
         var seen = Set<String>()
         var result: [WallPerson] = []
         for person in people where !person.isHidden {
-            let name = person.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, seen.insert(person.id).inserted else { continue }
+            guard let name = person.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty, seen.insert(person.id).inserted else { continue }
             result.append(WallPerson(id: person.id, name: name))
             if result.count == limit { break }
         }

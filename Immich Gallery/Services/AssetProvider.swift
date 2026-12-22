@@ -103,7 +103,7 @@ final class TimelineMonthAssetProvider: AssetProvider {
         let pageAssets = startIndex < endIndex ? Array(assets[startIndex..<endIndex]) : []
         let nextPage = endIndex < assets.count ? String(page + 1) : nil
 
-        return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
+        return SearchResult(assets: pageAssets, nextPage: nextPage)
     }
 
     func fetchAllCities() async throws -> [String] {
@@ -314,7 +314,7 @@ class LockedAssetProvider: AssetProvider {
         let pageAssets = startIndex < endIndex ? Array(assets[startIndex..<endIndex]) : []
         let nextPage = endIndex < assets.count ? String(page + 1) : nil
 
-        return SearchResult(assets: pageAssets, total: assets.count, nextPage: nextPage)
+        return SearchResult(assets: pageAssets, nextPage: nextPage)
     }
 
     func fetchAllCities() async throws -> [String] {

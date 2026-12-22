@@ -24,11 +24,10 @@ struct MetadataSearchRequestTests {
 
     @Test func decodesStructuredResponseWithoutDeprecatedTotal() throws {
         let json = """
-        {"albums":{"total":0,"count":0,"items":[],"facets":[]},
-         "assets":{"count":0,"items":[],"facets":[],"nextCursor":"opaque-token","nextPage":null}}
+        {"assets":{"count":0,"items":[],"nextCursor":"opaque-token","nextPage":null}}
         """
         let response = try JSONDecoder().decode(SearchResponse.self, from: Data(json.utf8))
         #expect(response.assets.nextCursor == "opaque-token")
-        #expect(response.assets.total == 0)
+        #expect(response.assets.count == 0)
     }
 }
