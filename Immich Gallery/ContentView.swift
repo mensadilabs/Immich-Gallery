@@ -77,8 +77,6 @@ extension Notification.Name {
 struct ContentView: View {
     // Auto slideshow state
     @Environment(\.scenePhase) private var scenePhase
-    // Delayed callbacks must read current state, not a captured Environment value.
-    @State private var isSceneActive = false
     @AppStorage(UserDefaultsKeys.autoSlideshowTimeout) private var autoSlideshowTimeout: Int = 0
     @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -90,9 +88,11 @@ struct ContentView: View {
     @State private var isResettingPrivacyScreen = false
     @FocusState private var isPrivacyPINFocused: Bool
     @State private var inactivityTask: Task<Void, Never>?
+    @State private var launchSlideshowTask: Task<Void, Never>?
     @State private var isInactivityMonitoringPaused = false
     @State private var suppressNextTabActivity = false
     @State private var showingAutoSlideshow = false
+    @State private var autoSlideshowRequest: UUID?
     @StateObject private var userManager = UserManager()
     @StateObject private var networkService: NetworkService
     @StateObject private var authService: AuthenticationService
@@ -363,11 +363,12 @@ struct ContentView: View {
             isInactivityMonitoringPaused = false
             recordUserActivity()
         }
-        .onAppear {
-            isSceneActive = scenePhase == .active
+        .onChange(of: autoSlideshowRequest) { _, request in
+            if request != nil {
+                presentAutoSlideshow()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
-            isSceneActive = phase == .active
             switch phase {
             case .active:
                 recordUserActivity()
@@ -387,6 +388,8 @@ struct ContentView: View {
         }
         .onDisappear {
             cancelIdleSlideshowTasks()
+            launchSlideshowTask?.cancel()
+            launchSlideshowTask = nil
         }
         .fullScreenCover(isPresented: $showingLanguagePrompt, onDismiss: {
             if languagePromptCompleted && !isPrivacyLockVisible {
@@ -529,7 +532,7 @@ struct ContentView: View {
         guard
             autoSlideshowTimeout > 0,
             authService.isAuthenticated,
-            isSceneActive,
+            scenePhase == .active,
             !isInactivityMonitoringPaused,
             !showingLanguagePrompt
         else { return }
@@ -557,7 +560,7 @@ struct ContentView: View {
             selectedTab = TabName.photos.rawValue
         }
 
-        presentAutoSlideshow()
+        autoSlideshowRequest = UUID()
     }
 
     private func cancelIdleSlideshowTasks() {
@@ -574,15 +577,24 @@ struct ContentView: View {
             selectedTab = TabName.photos.rawValue
         }
         // Give the root view time to finish its initial presentation.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-            presentAutoSlideshow()
+        launchSlideshowTask?.cancel()
+        launchSlideshowTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            // Handle the request in onChange so it reads the current scene phase.
+            autoSlideshowRequest = UUID()
+            launchSlideshowTask = nil
         }
     }
 
     private func presentAutoSlideshow() {
         guard
             authService.isAuthenticated,
-            isSceneActive,
+            scenePhase == .active,
             !isInactivityMonitoringPaused,
             !showingLanguagePrompt,
             !showingAutoSlideshow
