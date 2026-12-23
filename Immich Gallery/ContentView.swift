@@ -88,9 +88,11 @@ struct ContentView: View {
     @State private var isResettingPrivacyScreen = false
     @FocusState private var isPrivacyPINFocused: Bool
     @State private var inactivityTask: Task<Void, Never>?
+    @State private var launchSlideshowTask: Task<Void, Never>?
     @State private var isInactivityMonitoringPaused = false
     @State private var suppressNextTabActivity = false
     @State private var showingAutoSlideshow = false
+    @State private var autoSlideshowRequest: UUID?
     @StateObject private var userManager = UserManager()
     @StateObject private var networkService: NetworkService
     @StateObject private var authService: AuthenticationService
@@ -361,6 +363,11 @@ struct ContentView: View {
             isInactivityMonitoringPaused = false
             recordUserActivity()
         }
+        .onChange(of: autoSlideshowRequest) { _, request in
+            if request != nil {
+                presentAutoSlideshow()
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
@@ -381,6 +388,8 @@ struct ContentView: View {
         }
         .onDisappear {
             cancelIdleSlideshowTasks()
+            launchSlideshowTask?.cancel()
+            launchSlideshowTask = nil
         }
         .fullScreenCover(isPresented: $showingLanguagePrompt, onDismiss: {
             if languagePromptCompleted && !isPrivacyLockVisible {
@@ -551,7 +560,7 @@ struct ContentView: View {
             selectedTab = TabName.photos.rawValue
         }
 
-        presentAutoSlideshow()
+        autoSlideshowRequest = UUID()
     }
 
     private func cancelIdleSlideshowTasks() {
@@ -568,8 +577,17 @@ struct ContentView: View {
             selectedTab = TabName.photos.rawValue
         }
         // Give the root view time to finish its initial presentation.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
-            presentAutoSlideshow()
+        launchSlideshowTask?.cancel()
+        launchSlideshowTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            // Handle the request in onChange so it reads the current scene phase.
+            autoSlideshowRequest = UUID()
+            launchSlideshowTask = nil
         }
     }
 
