@@ -77,6 +77,8 @@ extension Notification.Name {
 struct ContentView: View {
     // Auto slideshow state
     @Environment(\.scenePhase) private var scenePhase
+    // Delayed callbacks must read current state, not a captured Environment value.
+    @State private var isSceneActive = false
     @AppStorage(UserDefaultsKeys.autoSlideshowTimeout) private var autoSlideshowTimeout: Int = 0
     @AppStorage(UserDefaultsKeys.launchIntoSlideshow) private var launchIntoSlideshow: Bool = false
     @AppStorage("privacyScreenEnabled") private var privacyScreenEnabled = false
@@ -361,7 +363,11 @@ struct ContentView: View {
             isInactivityMonitoringPaused = false
             recordUserActivity()
         }
+        .onAppear {
+            isSceneActive = scenePhase == .active
+        }
         .onChange(of: scenePhase) { _, phase in
+            isSceneActive = phase == .active
             switch phase {
             case .active:
                 recordUserActivity()
@@ -523,7 +529,7 @@ struct ContentView: View {
         guard
             autoSlideshowTimeout > 0,
             authService.isAuthenticated,
-            scenePhase == .active,
+            isSceneActive,
             !isInactivityMonitoringPaused,
             !showingLanguagePrompt
         else { return }
@@ -576,7 +582,7 @@ struct ContentView: View {
     private func presentAutoSlideshow() {
         guard
             authService.isAuthenticated,
-            scenePhase == .active,
+            isSceneActive,
             !isInactivityMonitoringPaused,
             !showingLanguagePrompt,
             !showingAutoSlideshow
