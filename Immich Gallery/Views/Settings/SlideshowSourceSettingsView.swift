@@ -119,8 +119,11 @@ struct SlideshowSourceSettingsView: View {
     private func sourceButton(_ title: String, selected: Bool, focus: SourceFocus, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Text(title).lineLimit(1)
-                Spacer()
+                Text(title)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 12)
                 if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)

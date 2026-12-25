@@ -949,7 +949,7 @@ struct SettingsView: View {
                     applyVisibleTabs(selection, defaultTab: defaultTab)
                 }
             }
-            .sheet(isPresented: $showingSlideshowSources, onDismiss: {
+            .fullScreenCover(isPresented: $showingSlideshowSources, onDismiss: {
                 Task { await refreshSlideshowConfig() }
             }) {
                 if let store = slideshowConfigStore {
