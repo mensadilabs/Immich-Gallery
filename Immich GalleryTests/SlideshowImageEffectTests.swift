@@ -124,6 +124,26 @@ struct SlideshowImageEffectTests {
         #expect(SlideshowImageEffect.floating.backgroundStyle == .black)
     }
 
+    @Test func photoBlurIsSelectableOnlyForStandardEffects() {
+        #expect(SlideshowBackground.allCases.map(\.rawValue) == ["auto", "black", "white", "gray", "blue", "purple", "blur"])
+        for effect in SlideshowImageEffect.allCases + [.floating] {
+            #expect(effect.usesSelectedPhotoBlur(background: "blur") == [.none, .reflections, .kenBurnsPlus].contains(effect))
+            for background in SlideshowBackground.allCases where background != .blur {
+                #expect(!effect.usesSelectedPhotoBlur(background: background.rawValue))
+            }
+        }
+    }
+
+    @Test func photoBlurPreferencePersistsWithoutChangingTheDefault() {
+        withDefaults { defaults in
+            #expect(defaults.slideshowBackgroundColor == "black")
+            defaults.slideshowBackgroundColor = SlideshowBackground.blur.rawValue
+            #expect(defaults.slideshowBackgroundColor == "blur")
+            defaults.slideshowBackgroundColor = "blue"
+            #expect(defaults.slideshowBackgroundColor == "blue")
+        }
+    }
+
     @Test func sharedDimmingOnlyAppliesDuringSlideshowPlayback() {
         #expect(SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: false))
         #expect(!SlideshowView.shouldApplySlideshowDimming(hasImage: true, isLoading: true))
@@ -324,7 +344,10 @@ struct SlideshowImageEffectTests {
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: false) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .origami, isEffectPreview: true) == .preview)
         #expect(SlideshowView.queuedImageQuality(for: .photoWall, isEffectPreview: false) == .thumbnail)
-        #expect(SlideshowView.queuedImageQuality(for: .none, isEffectPreview: false) == .original)
+        for effect in [SlideshowImageEffect.none, .reflections, .kenBurnsPlus] {
+            #expect(SlideshowView.queuedImageQuality(for: effect, isEffectPreview: false) == .preview)
+            #expect(SlideshowView.queuedImageQuality(for: effect, isEffectPreview: true) == .preview)
+        }
     }
 
     @Test func randomAssetRequestsOnlyFillTheNeededBatch() {

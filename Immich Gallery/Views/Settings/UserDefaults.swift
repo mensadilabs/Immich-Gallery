@@ -67,9 +67,17 @@ enum SlideshowImageEffect: String, CaseIterable {
         }
     }
 
+    func usesSelectedPhotoBlur(background: String) -> Bool {
+        backgroundStyle == .selectable && background == SlideshowBackground.blur.rawValue
+    }
+
     func availableForPlayback(hasSlideshowPack: Bool) -> SlideshowImageEffect {
         requiresSlideshowPack && !hasSlideshowPack ? .none : self
     }
+}
+
+enum SlideshowBackground: String, CaseIterable {
+    case auto, black, white, gray, blue, purple, blur
 }
 
 enum SlideshowClockFormat: String, CaseIterable {

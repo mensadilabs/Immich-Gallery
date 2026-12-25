@@ -99,19 +99,7 @@ private struct ImmersiveMovingSlide: View {
         let height = min(size.height * 0.92, availableWidth / max(totalAspect, 0.01))
 
         return ZStack {
-            Image(uiImage: slide.primary)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(1.12)
-                .blur(radius: max(1, size.width * 0.025))
-                .clipped()
-
-            LinearGradient(
-                colors: [.black.opacity(0.35), .clear, .black.opacity(0.42)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            PhotoBlurBackdrop(image: slide.primary, size: size)
 
             HStack(spacing: spacing) {
                 ForEach(Array(images.enumerated()), id: \.offset) { _, image in

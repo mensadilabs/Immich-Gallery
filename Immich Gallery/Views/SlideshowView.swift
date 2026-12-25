@@ -79,6 +79,9 @@ struct SlideshowView: View {
     @State private var imageQueue: [(asset: ImmichAsset, image: UIImage, dominantColor: Color?)] = []
     @State private var assetQueue: [ImmichAsset] = []
     @State private var currentImageData: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
+    @State private var outgoingBackdrop: UIImage?
+    @State private var backdropIncomingOpacity = 1.0
+    @State private var backdropTransitionTask: Task<Void, Never>?
     @State private var immersiveCompanion: (asset: ImmichAsset, image: UIImage, dominantColor: Color?)?
     @State private var immersiveSlide: ImmersiveSlide?
     @State private var immersiveOutgoingSlide: ImmersiveSlide?
@@ -177,8 +180,7 @@ struct SlideshowView: View {
         if isEffectPreview { return .preview }
         switch effect {
         case .photoWall, .shiftingTiles: return .thumbnail
-        case .coverFlow, .floating, .origami, .immersive: return .preview
-        default: return .original
+        case .none, .reflections, .kenBurnsPlus, .coverFlow, .floating, .origami, .immersive: return .preview
         }
     }
 
@@ -351,6 +353,20 @@ struct SlideshowView: View {
             (imageEffect == .immersive ? Color.black : (slideshowBackgroundColor == "auto" ? dominantColor : getBackgroundColor(slideshowBackgroundColor)))
                 .ignoresSafeArea()
                 .animation(.easeInOut(duration: 0.6), value: dominantColor)
+
+            if imageEffect.usesSelectedPhotoBlur(background: slideshowBackgroundColor),
+               !isLoading, let imageData = currentImageData {
+                GeometryReader { geometry in
+                    ZStack {
+                        if let outgoingBackdrop {
+                            PhotoBlurBackdrop(image: outgoingBackdrop, size: geometry.size)
+                        }
+                        PhotoBlurBackdrop(image: imageData.image, size: geometry.size)
+                            .opacity(outgoingBackdrop == nil ? 1 : backdropIncomingOpacity)
+                    }
+                }
+                .ignoresSafeArea()
+            }
 
             if currentImageData == nil && !isLoading {
                 VStack(spacing: 16) {
@@ -691,6 +707,9 @@ struct SlideshowView: View {
             let newBackgroundColor = UserDefaults.standard.slideshowBackgroundColor
             let previousBackgroundColor = slideshowBackgroundColor
             slideshowBackgroundColor = newBackgroundColor
+            if newBackgroundColor != previousBackgroundColor {
+                resetBackdropTransition()
+            }
             artModeLevel = ArtModeLevel(rawValue: UserDefaults.standard.artModeLevel) ?? .off
             let selectedEffect = previewEffect ?? UserDefaults.standard.slideshowImageEffect
             imageEffect = previewEffect ?? selectedEffect.availableForPlayback(hasSlideshowPack: purchaseManager.hasSlideshowPack)
@@ -947,6 +966,7 @@ struct SlideshowView: View {
         loadAssetsTask = nil
         immersiveTransitionTask?.cancel()
         immersiveTransitionTask = nil
+        resetBackdropTransition()
         origamiReplenishmentTask?.cancel()
         origamiReplenishmentTask = nil
         origamiReplenishmentID = nil
@@ -1473,9 +1493,16 @@ struct SlideshowView: View {
                 return
             }
 
-            // Discard current image to free memory before retaining the next one
-            self.currentImageData = nil
+            // Retain the old backdrop only for the duration of the crossfade.
+            let previousBackdrop = self.imageEffect.usesSelectedPhotoBlur(background: self.slideshowBackgroundColor)
+                ? self.currentImageData?.image : nil
+            self.resetBackdropTransition()
+            self.outgoingBackdrop = previousBackdrop
+            self.backdropIncomingOpacity = previousBackdrop == nil ? 1 : 0
             self.currentImageData = self.imageQueue.removeFirst()
+            if previousBackdrop != nil {
+                self.animateBackdropTransition()
+            }
             self.emptyQueueRetryCount = 0
 
             // Set dominant color if available
@@ -1504,6 +1531,27 @@ struct SlideshowView: View {
             }
 
             print("SlideshowView: Advanced to next image, queue size: \(self.imageQueue.count)")
+        }
+    }
+
+    private func resetBackdropTransition() {
+        backdropTransitionTask?.cancel()
+        backdropTransitionTask = nil
+        outgoingBackdrop = nil
+        backdropIncomingOpacity = 1
+    }
+
+    private func animateBackdropTransition() {
+        backdropTransitionTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: slideAnimationDuration)) {
+                backdropIncomingOpacity = 1
+            }
+            try? await Task.sleep(for: .seconds(slideAnimationDuration))
+            guard !Task.isCancelled else { return }
+            outgoingBackdrop = nil
+            backdropTransitionTask = nil
         }
     }
 

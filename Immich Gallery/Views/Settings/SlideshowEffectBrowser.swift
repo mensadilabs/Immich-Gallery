@@ -311,8 +311,8 @@ struct SlideshowEffectBrowser: View {
                 case .selectable:
                     HStack(spacing: 10) {
                         Picker("Background", selection: $slideshowBackgroundColor) {
-                            ForEach(["auto", "black", "white", "gray", "blue", "purple"], id: \.self) { color in
-                                Text(LocalizedStringKey(color.capitalized)).tag(color)
+                            ForEach(SlideshowBackground.allCases, id: \.self) { background in
+                                Text(LocalizedStringKey(background.rawValue.capitalized)).tag(background.rawValue)
                             }
                         }
                         .pickerStyle(.menu)
@@ -336,12 +336,20 @@ struct SlideshowEffectBrowser: View {
                                         .foregroundStyle(.white)
                                         .font(.system(size: 15, weight: .semibold))
                                 }
+                            } else if slideshowBackgroundColor == SlideshowBackground.blur.rawValue {
+                                ZStack {
+                                    Circle().fill(.gray.gradient)
+                                    Image(systemName: "photo.fill")
+                                        .foregroundStyle(.white)
+                                        .font(.system(size: 13, weight: .semibold))
+                                }
                             } else {
                                 Circle().fill(backgroundColor(for: slideshowBackgroundColor))
                             }
                         }
                         .frame(width: 28, height: 28)
                         .overlay(Circle().stroke(.white.opacity(0.45), lineWidth: 1))
+                        .accessibilityHidden(true)
                     }
                 }
             }

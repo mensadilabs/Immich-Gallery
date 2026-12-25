@@ -73,7 +73,7 @@ struct FullScreenImageView: View {
                         ZStack {
                             SharedOpaqueBackground()
 
-                            FullScreenPhotoBackdrop(image: image, size: geometry.size)
+                            PhotoBlurBackdrop(image: image, size: geometry.size)
 
                             ZStack {
                                 // Keep the first frame visible while ImageIO
@@ -695,35 +695,6 @@ private struct PieLoadingWedge: Shape {
                     startAngle: .degrees(-90), endAngle: .degrees(135), clockwise: false)
         path.closeSubpath()
         return path
-    }
-}
-
-/// Matches the Immersive slideshow's blurred photo backdrop without changing
-/// the photo's fit, video playback, or the other slideshow styles.
-private struct FullScreenPhotoBackdrop: View {
-    let image: UIImage
-    let size: CGSize
-
-    var body: some View {
-        ZStack {
-            Image(uiImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .frame(width: size.width, height: size.height)
-                .scaleEffect(1.12)
-                .blur(radius: max(1, size.width * 0.025))
-                .clipped()
-
-            LinearGradient(
-                colors: [.black.opacity(0.35), .clear, .black.opacity(0.42)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        .frame(width: size.width, height: size.height)
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 
