@@ -97,8 +97,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.photoDateDisplayMode) private var photoDateDisplayMode = "dateAndTime"
     @AppStorage(UserDefaultsKeys.showLocationOverlay) private var showLocationOverlay = true
     @AppStorage(UserDefaultsKeys.showPeopleOverlay) private var showPeopleOverlay = true
-    @State private var slideshowInterval: Double = UserDefaults.standard.object(forKey: "slideshowInterval") as? Double ?? 8.0
-    @AppStorage("slideshowBackgroundColor") private var slideshowBackgroundColor = "white"
     @AppStorage(UserDefaultsKeys.showPhotosTab) private var showPhotosTab = true
     @AppStorage(UserDefaultsKeys.showAlbumsTab) private var showAlbumsTab = true
     @AppStorage(UserDefaultsKeys.showPeopleTab) private var showPeopleTab = true
@@ -111,7 +109,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.defaultStartupTab) private var defaultStartupTab = "photos"
     @AppStorage("use24HourClock") private var use24HourClock = true
     @AppStorage(UserDefaultsKeys.slideshowImageEffect) private var slideshowImageEffect = UserDefaults.standard.slideshowImageEffect.rawValue
-    @AppStorage("enableSlideshowShuffle") private var enableSlideshowShuffle = false
     @AppStorage(UserDefaultsKeys.reverseFullscreenHorizontalNavigation) private var reverseFullscreenHorizontalNavigation = false
     @AppStorage(UserDefaultsKeys.videoPlaybackMode) private var videoPlaybackMode = VideoPlaybackMode.preferTranscoded.rawValue
     @AppStorage(UserDefaultsKeys.loopVideos) private var loopVideos = false
@@ -136,9 +133,6 @@ struct SettingsView: View {
     @AppStorage(UserDefaultsKeys.artModeNightDimPercentage) private var artModeNightDimPercentage = 35
     @AppStorage("artModeDayStart") private var artModeDayStart = 7
     @AppStorage("artModeNightStart") private var artModeNightStart = 20
-    @FocusState private var isMinusFocused: Bool
-    @FocusState private var isPlusFocused: Bool
-    @FocusState private var focusedColor: String?
 
     private func dimLevelControls(_ percentage: Binding<Int>, label: String, onChange: (() -> Void)? = nil) -> some View {
         HStack(spacing: 12) {
@@ -707,22 +701,12 @@ struct SettingsView: View {
                                 }
 
                                 SlideshowSettings(
-                                    slideshowInterval: $slideshowInterval,
-                                    slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
                                     imageEffect: $slideshowImageEffect,
-                                    enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: true,
-                                    showsInlineControls: false,
-                                    showsClockControl: false,
-                                    isMinusFocused: $isMinusFocused,
-                                    isPlusFocused: $isPlusFocused,
-                                    focusedColor: $focusedColor
+                                    showsClockControl: false
                                 )
-                                .onChange(of: slideshowInterval) { _, newValue in
-                                    UserDefaults.standard.set(newValue, forKey: "slideshowInterval")
-                                }
 
                                 SettingsRow(
                                     icon: "clock",
@@ -794,18 +778,11 @@ struct SettingsView: View {
                                 }
 
                                 SlideshowSettings(
-                                    slideshowInterval: $slideshowInterval,
-                                    slideshowBackgroundColor: $slideshowBackgroundColor,
                                     use24HourClock: $use24HourClock,
                                     showCurrentTimeWidget: $showCurrentTimeWidget,
                                     imageEffect: $slideshowImageEffect,
-                                    enableShuffle: $enableSlideshowShuffle,
                                     showsEffectPicker: false,
-                                    showsInlineControls: false,
-                                    showsClockControl: true,
-                                    isMinusFocused: $isMinusFocused,
-                                    isPlusFocused: $isPlusFocused,
-                                    focusedColor: $focusedColor
+                                    showsClockControl: true
                                 )
                             })
                         }
